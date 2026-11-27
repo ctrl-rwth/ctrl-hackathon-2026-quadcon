@@ -1,0 +1,98 @@
+"""LadderRecords -> one self-contained HTML protocol in the structure of nesseler's checklist."""
+from __future__ import annotations
+
+import datetime as dt
+import html
+
+from .decide import V_CHECK, V_NOT_OK, V_OK
+from .record import CRITERIA, DEFECT, NOT_ASSESSED, OK, UNCERTAIN, LadderRecord
+
+_CSS = """
+:root{--bg:#f3f4f1;--card:#fff;--ink:#1d2320;--muted:#5b655f;--line:#d6dad4;--ok:#1b7745;--oks:#e0f1e6;
+--chk:#8f5400;--chks:#faedd3;--bad:#ad2a20;--bads:#fae3e0;--na:#5b655f;--nas:#e9ece8}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,Segoe UI,Helvetica,Arial,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:24px 16px 60px}h1{font-size:26px;margin:0 0 4px}h2{font-size:20px;margin:0}
+.meta{color:var(--muted);margin:0 0 18px}.sum{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 22px}
+.pill{display:inline-block;padding:3px 10px;border-radius:4px;font-weight:600;border:1px solid currentColor}
+.OK{color:var(--ok);background:var(--oks)}.PLEASE_CHECK{color:var(--chk);background:var(--chks)}.NOT_OK{color:var(--bad);background:var(--bads)}
+.card{background:var(--card);border:1px solid var(--line);margin:0 0 20px;padding:16px 18px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+table{border-collapse:collapse;width:100%;margin:10px 0}th,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--muted);white-space:nowrap}.s{font-weight:600;white-space:nowrap}
+.s-ok{color:var(--ok)}.s-defect{color:var(--bad)}.s-uncertain{color:var(--chk)}.s-not_assessed{color:var(--na)}
+.photos{display:flex;gap:8px;flex-wrap:wrap}.photos img{height:150px;border:1px solid var(--line)}
+ul{margin:6px 0 0;padding-left:20px}.de{color:var(--muted)}
+"""
+
+_STATUS_TEXT = {OK: "OK", DEFECT: "Defect", UNCERTAIN: "Uncertain", NOT_ASSESSED: "Not assessed by robot"}
+_VERDICT_TEXT = {V_OK: "OK to use", V_CHECK: "Please check", V_NOT_OK: "Not OK"}
+
+
+def _e(x) -> str:
+    return html.escape("" if x is None else str(x))
+
+
+def _imgs(names: list[str], photo_dir: str) -> str:
+    if not names:
+        return ""
+    return '<div class="photos">' + "".join(
+        f'<a href="{_e(photo_dir)}/{_e(n)}"><img src="{_e(photo_dir)}/{_e(n)}" alt="{_e(n)}"></a>' for n in names) + "</div>"
+
+
+def _sticker_text(r: LadderRecord) -> str:
+    s = r.sticker
+    if s.found is None:
+        return "Label not seen"
+    if s.found is False:
+        return "No sticker found"
+    if s.dirty:
+        return "Label dirty"
+    if s.grid_empty:
+        return "Inspection grid empty"
+    if s.next_month and s.next_year:
+        return f"Next inspection {s.next_month:02d}/{s.next_year}"
+    return "Not readable"
+
+
+def _card(r: LadderRecord, photo_dir: str) -> str:
+    v = r.verdict or V_CHECK
+    rows = []
+    for key, (de, en) in CRITERIA.items():
+        c = r.criteria[key]
+        rows.append(f'<tr><td>{_e(en)}<br><span class="de">{_e(de)}</span></td>'
+                    f'<td class="s s-{c.status}">{_STATUS_TEXT[c.status]}</td><td>{_e(c.note)}{_imgs(c.evidence, photo_dir)}</td></tr>')
+    angle = "—"
+    if r.angle.value_deg is not None:
+        sig = f" ± {r.angle.sigma_deg:.1f}°" if r.angle.sigma_deg is not None else ""
+        angle = f"{r.angle.value_deg:.1f}°{sig} ({r.angle.n_points} points, {_e(r.angle.view) or 'view n/a'})"
+    base = "—" if r.base_height_m is None else f"{r.base_height_m * 100:.0f} cm above the floor"
+    pos = "—" if r.position_map is None else f"x {r.position_map[0]:.2f} m, y {r.position_map[1]:.2f} m"
+    reasons = "".join(f"<li>{_e(x)}</li>" for x in r.reasons) or "<li>All required items observed and passed.</li>"
+    return f"""<section class="card" id="{_e(r.ladder_id)}">
+<div class="head"><h2>{_e(r.ladder_id)}</h2><span class="pill {v}">{_VERDICT_TEXT[v]}</span></div>
+<table>
+<tr><th>Inventory number</th><td>{_e(r.inventory_number) or '—'}</td><th>Type</th><td>{_e(r.ladder_type)}</td></tr>
+<tr><th>Material</th><td>{_e(r.material) or '—'}</td><th>Rungs/steps</th><td>{_e(r.rung_count) or '—'}</td></tr>
+<tr><th>Manufacturer</th><td>{_e(r.manufacturer) or '—'}</td><th>Position</th><td>{pos}</td></tr>
+<tr><th>Inspection sticker</th><td>{_e(_sticker_text(r))}{_imgs(r.sticker.evidence, photo_dir)}</td><th>Seen</th><td>{_e(r.last_seen) or '—'}</td></tr>
+<tr><th>Leaning angle</th><td>{angle}{_imgs(r.angle.evidence, photo_dir)}</td><th>Base</th><td>{base}</td></tr>
+</table>
+<table><tr><th>Criterion</th><th>Result</th><th>Remark and evidence</th></tr>{''.join(rows)}</table>
+<strong>Why this result</strong><ul>{reasons}</ul>
+{_imgs(r.photos, photo_dir)}
+</section>"""
+
+
+def render(records: list[LadderRecord], site: str = "Test course", photo_dir: str = "photos",
+           now: dt.datetime | None = None) -> str:
+    now = now or dt.datetime.now()
+    counts = {v: sum(1 for r in records if (r.verdict or V_CHECK) == v) for v in (V_OK, V_CHECK, V_NOT_OK)}
+    summary = "".join(f'<span class="pill {v}">{_VERDICT_TEXT[v]}: {n}</span>' for v, n in counts.items())
+    cards = "".join(_card(r, photo_dir) for r in records)
+    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Ladder inspection protocol</title>
+<style>{_CSS}</style></head><body><main>
+<h1>Ladder inspection protocol</h1>
+<p class="meta">{_e(site)} · generated {now:%d.%m.%Y %H:%M} · {len(records)} ladders · structure follows the checklist for ladders and steps (BGI 694 template).
+"OK" refers to the items the robot can observe; items marked "Not assessed by robot" still need a person.</p>
+<div class="sum">{summary}</div>{cards}</main></body></html>"""
