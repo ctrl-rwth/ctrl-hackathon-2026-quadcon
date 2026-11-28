@@ -13,7 +13,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from . import fixtures, ladders, textures
+from . import fixtures, ladders, people, textures
 from . import layout as L
 from . import sensors as S
 
@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent
 B2_XML = ROOT / "assets" / "b2" / "b2.xml"
 DEFAULT_BUILD_DIR = ROOT.parent / "out" / "sim"
 ROBOT_PREFIX = "b2/"
+PEOPLE_PREFIX = "people/"
 
 # Where the sensor head sits on the body: the B2 model has its front sensor here. CONFIRM
 HEAD_X = 0.342              # m ahead of the body centre
@@ -257,9 +258,26 @@ def _robot_spec(sensors: S.Sensors) -> tuple[mujoco.MjSpec, bool]:
     return spec, is_b2
 
 
+def _add_people(spec: mujoco.MjSpec, walkers) -> None:
+    """One mocap body per person (sim/people.py), after the robot so that no other geom id
+    changes. Geom group 0 like the site, so the LiDAR hits them; no contacts (the base is
+    kinematic, collisions with people are checked in SimRobot)."""
+    kinds = {"capsule": mujoco.mjtGeom.mjGEOM_CAPSULE, "sphere": mujoco.mjtGeom.mjGEOM_SPHERE}
+    for w in walkers:
+        body = spec.worldbody.add_body(name=f"{PEOPLE_PREFIX}{w.name}", mocap=True, pos=[*w.route[0], 0.0])
+        for part in people.model_parts(w):
+            where = {"fromto": list(part["fromto"])} if "fromto" in part else {"pos": list(part["pos"])}
+            body.add_geom(name=f"{PEOPLE_PREFIX}{w.name}/{part['name']}", type=kinds[part["kind"]],
+                          size=[part["size"], 0, 0], rgba=list(part["rgba"]), contype=0, conaffinity=0,
+                          group=0, density=0, **where)
+
+
 def build(site: L.Site | None = None, build_dir: Path = DEFAULT_BUILD_DIR,
-          sensors: S.Sensors | None = None) -> tuple[mujoco.MjModel, dict]:
-    """Compile the site with the robot. Returns (model, info); also writes `site.xml` to `build_dir`."""
+          sensors: S.Sensors | None = None, walkers=()) -> tuple[mujoco.MjModel, dict]:
+    """Compile the site with the robot. Returns (model, info); also writes `site.xml` to `build_dir`.
+
+    `walkers` (sim/people.py) are added as moving bodies; they are not part of the site and not
+    in `site.xml`. Without them the model is exactly the one without people."""
     site = site or L.default_site()
     sensors = sensors or S.active()
     build_dir = Path(build_dir).resolve()
@@ -271,5 +289,7 @@ def build(site: L.Site | None = None, build_dir: Path = DEFAULT_BUILD_DIR,
     x, y, _ = site.start_pose
     frame = spec.worldbody.add_frame(pos=[x, y, 0])
     spec.attach(robot, prefix=ROBOT_PREFIX, frame=frame)
+    _add_people(spec, walkers)
     model = spec.compile()
-    return model, {"site": site, "is_b2_model": is_b2, "build_dir": build_dir, "sensors": sensors}
+    return model, {"site": site, "is_b2_model": is_b2, "build_dir": build_dir, "sensors": sensors,
+                   "walkers": tuple(walkers)}
