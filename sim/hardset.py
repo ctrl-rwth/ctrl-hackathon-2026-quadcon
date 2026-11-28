@@ -469,3 +469,52 @@ def run_site(name: str, out_dir: Path, detector, detector_name: str, seed: int =
                                 "label_reads": reads, "item_inspector": "MOCK: ground truth with injected errors (sim/standins.py)"})
     robot.close()
     return {"site": hs.name, "frames": len(poses), "skipped": skipped, "records": len(patrol.tracks())}
+
+
+# ------------------------------------------------------------------ training sites (tools/render_dataset.py)
+
+def training_site(seed: int) -> L.Site:
+    """A random room for training images, with what the detector misses or confuses: Tritte,
+    two-sided stepladders (to be seen from the side), platform ladders, leaning ladders with rungs
+    or steps, and every distractor kind. Never one of the evaluation seeds."""
+    assert seed not in EVAL_SEEDS, f"seed {seed} is an evaluation seed: never train on it"
+    rng = np.random.default_rng(10_000 + seed)
+    w, d = 13.0, 9.0
+    ladders_, things = [], []
+    spots = [(x, y) for x in (2.2, 4.8, 7.4, 10.0) for y in (2.4, 5.4)]
+    order = list(rng.permutation(len(spots)))
+    n_ladders = 5
+    for k in range(n_ladders):                                    # free-standing: stools and stepladders
+        xy = spots[order.pop()]
+        yaw = float(rng.uniform(-180, 180))
+        pick = int(rng.integers(5))
+        aid = k + 1
+        if pick == 0:
+            lad = step_stool(f"L{aid}", aid, xy, yaw, "Tritt", steps=int(rng.integers(2, 4)), height_m=float(rng.uniform(0.4, 0.7)))
+        elif pick == 1:
+            lad = layher_1043(f"L{aid}", aid, int(rng.integers(3, 5)), xy, yaw, "Layher 1043 Tritt")
+        elif pick == 2:
+            lad = layher_1043(f"L{aid}", aid, int(rng.integers(5, 9)), xy, yaw, "Layher 1043 two-sided")
+        elif pick == 3:
+            lad = layher_1064(f"L{aid}", aid, int(rng.choice([3, 5, 7])), xy, yaw, "Layher 1064 platform")
+        else:
+            lad = L.Ladder(f"L{aid}", aid, L.STEP, "stepladder", "train", xy, yaw, float(rng.uniform(1.4, 2.1)), kind="step",
+                           two_sided=bool(rng.random() < 0.5), sticker=OK_LABEL, label_height=0.6)
+        ladders_.append(lad)
+    for k, (wall_x, rung_type) in enumerate(((float(rng.uniform(1.5, 5.5)), "rung"), (float(rng.uniform(7.5, 11.5)), str(rng.choice(["rung", "step"]))))):
+        aid = n_ladders + k + 1
+        ladders_.append(guenzburger(f"L{aid}", aid, int(rng.integers(8, 12)), (wall_x, d), -90.0, float(rng.uniform(62, 76)),
+                                    "leaning", rung_type=rung_type))
+    wall_kinds = ["mesh_fence", "radiator"]                       # long or wall-mounted: against the south wall
+    kinds = list(rng.permutation([k for k in D.KINDS if k not in wall_kinds + ["staircase"]]))
+    for k, xy in enumerate(spots[i] for i in order):              # the spots left: compact distractors in the open
+        if not kinds:
+            break
+        things.append(D.make(str(kinds.pop()), f"distractor_{k}", xy, float(rng.uniform(-180, 180))))
+    wall_kinds.append(str(kinds.pop()) if kinds else "shelf")
+    for k, kind in enumerate(wall_kinds):
+        depth, _ = D.front_size(kind)
+        things.append(D.make(kind, f"wall_distractor_{k}", (2.5 + 4.2 * k, depth / 2 + 0.03), 90.0))
+    if rng.random() < 0.7:
+        things.append(D.staircase("staircase_0", (w - 2.8, float(rng.choice([3.9, 7.2]))), 180.0))   # between the rows of spots
+    return site(f"Training room, seed {seed}", w, d, ladders=ladders_, distractors=things, start=(0.8, 0.8, 0.0))
