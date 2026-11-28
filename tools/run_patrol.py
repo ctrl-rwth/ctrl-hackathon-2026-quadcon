@@ -2,17 +2,27 @@
 """Run the whole pipeline: sensor source -> ladders -> records -> filled protocol -> evaluation.
 
     python tools/run_patrol.py --source sim --site s1 --out out/patrol/s1
+    python tools/run_patrol.py --source sim --site s1 --out out/patrol/s1_truth --pose truth --map floorplan
     python tools/run_patrol.py --source bag --folder out/bag/<name> --out out/patrol/bag
     python tools/run_patrol.py --source live --out out/patrol/live        (not possible yet: says what is missing)
 
-sim   drives the simulated robot: survey, then a visit to every ladder found. The label reader
-      and the item inspector are stand-ins that read ground truth with injected errors
-      (sim/standins.py); the detector, the geometry, the tracking and the decision are real.
+sim   the patrol of ssp/mission.py in closed loop on the simulated robot:
+        1. the mapping drive (tools/sim_teach.py, the teleoperator's stand-in) and the map built
+           from it (ssp/mapping.py), unless --teach names a folder that has both already
+        2. a fresh robot on the taught start walks the taught waypoints and inspects every ladder
+           it finds, steered by LiDAR scans and IMU samples only
+      --pose estimated (default): the pose comes from ssp/localize.py. --pose truth: from the simulator.
+      --map built (default): plans on the grid of the built map. --map floorplan: on the site's floor plan.
+      The two other values exist to compare with; they are the only places where the loop is given
+      the truth. The label reader and the item inspector are stand-ins that read ground truth with
+      injected errors (sim/standins.py); the detector, the geometry, the tracking and the decision
+      are real. The truth is also used after the run, for scoring: navigation.json, evaluation.md.
 bag   plays an extracted bag (tools/extract_frames.py, and tools/run_odometry.py for poses).
       Nothing can be driven, so no label close-up is possible and no item is judged.
 
 Writes into --out: records.json, ladder_<id>.json, pdf/, protocol.html, photos/, run.json,
-and for sim ground_truth.json, top_view.png and evaluation.md (tools/evaluate.py).
+and for sim ground_truth.json, navigation.json (every stop and its reason, pose errors,
+collisions), trajectory.csv, top_view.png and evaluation.md (tools/evaluate.py).
 """
 from __future__ import annotations
 
@@ -47,19 +57,74 @@ def track_table(patrol: Patrol) -> list[dict]:
     return rows
 
 
+TEACH_SEED = 1000            # the mapping drive gets its own sensor noise: seed of the run + this
+
+
 def run_sim(a, out: Path) -> dict:
     import cv2
-    from sim import fixtures, generate, mission, standins, truth
-    from sim.robot import SimRobot
+    import numpy as np
+    import sim_teach                                       # tools/sim_teach.py
+    from sim import closedloop, fixtures, generate, score, standins, truth
+    from sim.adapters import sim_with
+    from ssp import localize, mapping, mission, navconfig
     from ssp import observations as O
     from ssp.detector import YoloLadderDetector
+    from ssp.follow import Follower, FollowerConfig
+    from ssp.imu import ImuTrack
+    from ssp.planner import Planner, PlannerConfig
 
     site = generate.get_site(a.site)
-    robot = SimRobot(site=site, seed=a.seed, build_dir=out / "sim_build")
+    cfg = navconfig.load(a.config)
+    geometry = navconfig.section(cfg, "robot", mission.Geometry)
+    mission_cfg = navconfig.section(cfg, "mission", mission.MissionConfig)
+
+    # 1. The mapping drive (a person with a joystick on the real robot) and the map built from it.
+    teach = Path(a.teach) if a.teach else out / "teach"
+    if not (teach / "clouds.csv").is_file():
+        print(f"mapping drive -> {teach}", flush=True)
+        sim_teach.record(teach, a.site, seed=a.seed + TEACH_SEED)
+    if (teach / "map" / "meta.json").is_file():
+        built = mapping.Map.load(teach / "map")
+    else:
+        print(f"map -> {teach / 'map'}", flush=True)
+        built = mapping.build(mapping.Run.load(teach), threads=a.threads)
+        built.save(teach / "map")
+    # Where the map lies in the world. This is truth: used for scoring, and by --pose truth and --map floorplan.
+    frame, fit = score.map_frame(built, teach)
+
+    # 2. A fresh robot on the taught start, and the stack.
+    # --disturb: how the simulated base reacts to commands, and people walking through (sim/disturb.py).
+    robot, base = sim_with(a.disturb, disturb_seed=a.seed, site=site, seed=a.seed, build_dir=out / "sim_build")
+    io = closedloop.SimIO(robot, base)
+    imu = ImuTrack(keep_s=60.0)
+    if a.pose == "estimated":
+        localizer = localize.Localizer(localize.ScanMatcher(built.points, threads=a.threads),
+                                       localize.start_pose(cfg["localisation"]["start_pose"], built), imu)
+    else:
+        localizer = closedloop.TruthLocalizer(io, frame, built.lidar_height_m)
+    grid = built.grid if a.map == "built" else closedloop.floorplan_grid(site, frame, built.grid)
+    planner = Planner(grid, navconfig.section(cfg, "planner", PlannerConfig))
+    follower = Follower(navconfig.section(cfg, "follower", FollowerConfig), io.base.watchdog.limits, built.lidar_height_m)
     patrol = Patrol(YoloLadderDetector(a.weights, imgsz=a.imgsz), out)
     reader, inspector = standins.MockLabelReader(a.seed), standins.MockInspector(a.seed)
     observer = fixtures.MockSiteObserver(a.seed) if site.fixtures else None
-    stats = mission.run(robot, patrol, reader, inspector, observer=observer, today=site.date)
+    m = mission.Mission(io, localizer, imu, planner, follower, patrol, reader, inspector, geometry, mission_cfg, observer, site.date)
+    route = mission.teach_waypoints(mission.centre_path(built.path, geometry), mission_cfg.waypoint_every_m, mission_cfg.waypoint_every_deg)
+    if a.max_waypoints:
+        route = route[:a.max_waypoints]
+    # The view: saved as view.rrd in every run unless --no-rrd; --view also opens the window. It only reads.
+    view = None
+    if not a.no_rrd:
+        from ssp import viz
+        s = robot.sensors
+        camera = viz.camera_in_lidar((s.camera_ahead_of_lidar_m, s.colour_lateral_m, s.camera_height_m - s.lidar_height_m), s.camera_pitch_down_deg)
+        view = viz.PatrolView(viz.Viewer(out / "view.rrd", spawn=a.view, name=f"ssp_patrol_{a.site}", scan_points=12000 if a.view else 4000),
+                              rings=lambda: io.rings, truth=lambda: tuple(frame.to_map(np.array([io.lidar_truth()[:2]]))[0]),
+                              scan_every=1 if a.view else 5, camera=camera)
+        view.start(built, route)
+        m.on_tick, m.on_frame = view.tick, view.frame
+    stats = m.run(route)
+
     site_obs = O.summarise(stats.pop("site_batches")) if observer else None
     records, result = decide_and_write(patrol, site.date, site.name, pdf=not a.no_pdf, observations=site_obs)
     if site_obs is not None:
@@ -71,31 +136,69 @@ def run_sim(a, out: Path) -> dict:
             "truth": fixtures.truth(site.fixtures)}, indent=1), encoding="utf-8")
     messages = notify_all(out, records, site_obs)
     (out / "tracks.json").write_text(json.dumps(track_table(patrol), indent=1), encoding="utf-8")
+    if view is not None:
+        view.verdicts(records)
+        view.viewer.close()
+    # Ground truth, with the ladders' places in the frame the records use (the map's), for tools/evaluate.py.
     rows = truth.truth_rows(site)
+    for row in rows:
+        row["position_world"] = row["position_map"]
+        row["position_map"] = [round(float(v), 3) for v in frame.to_map(np.array([row["position_world"]]))[0]]
     (out / "ground_truth.json").write_text(json.dumps(rows, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    # Top view: the path, where the pipeline put each ladder (circle) and where it really is (cross).
+    # Scoring of the navigation against the truth.
+    errors = closedloop.pose_errors(m.track_log, io.truth, frame)
+    # Collisions, counted two ways. The simulator's own count: contacts of its disc of 0.42 m around
+    # the body centre (sim/robot.py, drive). And the same run looked at with the B2's outline.
+    collisions = {"disc_0.42m": {**robot.collision_summary(),
+                                 "with": sorted({f"{c.kind}: {c.what}" for c in robot.collisions})},
+                  "body_outline": closedloop.body_contacts(io.truth, site)}
+    nav = {"pose": a.pose, "map": a.map, "settings": str(a.config or navconfig.DEFAULT_PATH), "teach": str(teach), "map_against_truth": fit,
+           "disturbances": base.disturb.describe() if base.disturb is not None else "none",
+           "waypoints": stats["waypoints"], "waypoints_reached": stats["waypoints_reached"], "lost": stats["lost"],
+           "stops": stats["stops"], "pose_errors": errors, "moves_refused_by_the_simulator": io.refused, "collisions": collisions,
+           "planner_inflation_m": planner.config.inflate_m, "stop_strip_half_width_m": follower.config.stop_half_width_m,
+           "events": m.events}
+    (out / "navigation.json").write_text(json.dumps(nav, indent=1), encoding="utf-8")
+    est, tru = np.array(m.track_log, float).reshape(-1, 5), np.array(io.truth, float).reshape(-1, 4)
+    true_in_map = frame.to_map(tru[:, 1:3]) if len(tru) else np.zeros((0, 2))
+    with open(out / "trajectory.csv", "w", encoding="utf-8") as f:
+        f.write("stamp,x,y,yaw,valid,true_x,true_y,true_yaw\n")
+        for e, t, xy in zip(est, tru, true_in_map):
+            f.write(f"{e[0]:.3f},{e[1]:.4f},{e[2]:.4f},{e[3]:.5f},{int(e[4])},{xy[0]:.4f},{xy[1]:.4f},{t[3] - frame.turn:.5f}\n")
+
+    # Top view: the true path, the path the localiser believed, where the pipeline put each
+    # ladder (circle) and where it really is (cross).
     top = cv2.cvtColor(robot.overview(1600, 1000), cv2.COLOR_RGB2BGR)
     cam = robot.model.camera("overview")
-    f = 500 / math.tan(math.radians(float(cam.fovy[0]) / 2))
-    px = lambda x, y: (int(800 + f * (x - cam.pos[0]) / cam.pos[2]), int(500 - f * (y - cam.pos[1]) / cam.pos[2]))
-    path = stats.pop("path")
-    for p, q in zip(path, path[1:]):
-        cv2.line(top, px(*p), px(*q), (40, 170, 60), 1, cv2.LINE_AA)
+    f_px = 500 / math.tan(math.radians(float(cam.fovy[0]) / 2))
+    px = lambda x, y: (int(800 + f_px * (x - cam.pos[0]) / cam.pos[2]), int(500 - f_px * (y - cam.pos[1]) / cam.pos[2]))
+    for p, q in zip(tru[:-1], tru[1:]):
+        cv2.line(top, px(p[1], p[2]), px(q[1], q[2]), (40, 170, 60), 1, cv2.LINE_AA)                 # true: green
+    believed = frame.to_world(est[:, 1:3]) if len(est) else np.zeros((0, 2))
+    for p, q in zip(believed[:-1], believed[1:]):
+        cv2.line(top, px(*p), px(*q), (0, 150, 240), 1, cv2.LINE_AA)                                 # believed: orange
     for row in rows:
-        cv2.drawMarker(top, px(*row["position_map"]), (255, 255, 255), cv2.MARKER_TILTED_CROSS, 16, 2)
+        cv2.drawMarker(top, px(*row["position_world"]), (255, 255, 255), cv2.MARKER_TILTED_CROSS, 16, 2)
     colour = {"OK": (60, 170, 40), "PLEASE_CHECK": (0, 150, 240), "NOT_OK": (40, 40, 220)}
     for r in records:
-        cv2.circle(top, px(*r.position_map), 14, colour.get(r.verdict, (200, 200, 200)), 3)
-        cv2.putText(top, r.ladder_id[-8:], (px(*r.position_map)[0] + 16, px(*r.position_map)[1] + 5), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+        if r.position_map is None:
+            continue
+        wx, wy = frame.to_world(np.array([r.position_map]))[0]
+        cv2.circle(top, px(wx, wy), 14, colour.get(r.verdict, (200, 200, 200)), 3)
+        cv2.putText(top, r.ladder_id[-8:], (px(wx, wy)[0] + 16, px(wx, wy)[1] + 5), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
     cv2.imwrite(str(out / "top_view.png"), top)
     robot.close()
+    position = errors.get("position_error_m", {})
     return {"source": "sim", "site": a.site, "site_name": site.name, "sensor_preset": robot.sensors.name,
             "label_reader": "MOCK: ground truth with injected errors (sim/standins.py)",
             "item_inspector": "MOCK: ground truth with injected errors (sim/standins.py)",
-            "pose": "simulator truth", "map": "site floor plan (not built from sensor data)",
+            "pose": "estimated: every scan registered against the built map (ssp/localize.py)" if a.pose == "estimated" else "simulator truth",
+            "map": "built from the mapping drive (ssp/mapping.py)" if a.map == "built" else "site floor plan (not built from sensor data)",
             "detector": f"{a.weights} imgsz {a.imgsz}", "reader_calls": reader.calls, "inspector_calls": inspector.calls,
-            "vlm_image_calls": 0, **stats, "frames_observed": patrol.frames_seen, "boxes": patrol.boxes_seen,
+            "vlm_image_calls": 0, **stats, "pose_error_rms_m": position.get("rms"), "pose_error_max_m": position.get("max"),
+            "moves_refused_by_the_simulator": io.refused, "collisions": collisions,
+            "frames_observed": patrol.frames_seen, "boxes": patrol.boxes_seen,
             "records": len(records), "errors": result["errors"], "today": site.date.isoformat(), **messages}
 
 
@@ -144,6 +247,15 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--site", default="default", help="sim: default, s1..s5 or seed:<n>")
     ap.add_argument("--seed", type=int, default=0, help="sim: seed of the sensor noise and of the stand-in readers")
+    ap.add_argument("--pose", choices=("estimated", "truth"), default="estimated", help="sim: where the pose comes from")
+    ap.add_argument("--map", choices=("built", "floorplan"), default="built", help="sim: what is planned on")
+    ap.add_argument("--teach", help="sim: folder of a mapping drive (tools/sim_teach.py), with map/ if built already; default <out>/teach")
+    ap.add_argument("--config", help="sim: navigation settings (default: config/nav.yaml)")
+    ap.add_argument("--max-waypoints", type=int, default=0, help="sim: walk only the first N taught waypoints (a short try)")
+    ap.add_argument("--disturb", help="sim: robustness case, e.g. delay, slow, fast, dead_band, slip, people, all, or a comma list (sim/disturb.py)")
+    ap.add_argument("--view", action="store_true", help="sim: watch the run in Rerun (ssp/viz.py) while it goes")
+    ap.add_argument("--no-rrd", action="store_true", help="sim: do not save <out>/view.rrd")
+    ap.add_argument("--threads", type=int, default=0, help="sim: threads for the registration; 0 = all cores (use 2 when several runs go side by side)")
     ap.add_argument("--folder", help="bag: folder from tools/extract_frames.py")
     ap.add_argument("--every", type=int, default=2, help="bag: use every Nth extracted frame")
     ap.add_argument("--date", help="bag: inspection date YYYY-MM-DD (default: today)")

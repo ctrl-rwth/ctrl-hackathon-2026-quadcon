@@ -136,7 +136,7 @@ class LidarOdometry:
     """KISS-ICP's registration loop with our motion guess. Poses are the LiDAR's, in the frame
     of `start_pose`, at the time of the LAST point of each scan."""
 
-    def __init__(self, start_pose: np.ndarray | None = None, imu: ImuTrack | None = None):
+    def __init__(self, start_pose: np.ndarray | None = None, imu: ImuTrack | None = None, threads: int = 0):
         from kiss_icp.config import KISSConfig
         from kiss_icp.mapping import VoxelHashMap
         from kiss_icp.preprocess import Preprocessor
@@ -146,7 +146,7 @@ class LidarOdometry:
         config.data.max_range, config.data.min_range = MAX_RANGE_M, MIN_RANGE_M
         self._threshold = AdaptiveThreshold(config)
         self._preprocessor = Preprocessor(MAX_RANGE_M, MIN_RANGE_M, True, 0)
-        self._icp = Registration(max_num_iterations=500, convergence_criterion=1e-4, max_num_threads=0)
+        self._icp = Registration(max_num_iterations=500, convergence_criterion=1e-4, max_num_threads=threads)     # 0: all cores
         self._local = VoxelHashMap(VOXEL_M, MAX_RANGE_M, POINTS_PER_VOXEL)
         self.pose = np.eye(4) if start_pose is None else proper_pose(start_pose)
         self.imu = imu
@@ -242,8 +242,9 @@ class Map:
         return img
 
 
-def build(run: Run, lidar_height_m: float | None = None, progress: Callable[[int, int], None] | None = None) -> Map:
-    """The map of one drive. lidar_height_m: only needed if the first scan does not show the floor."""
+def build(run: Run, lidar_height_m: float | None = None, progress: Callable[[int, int], None] | None = None, threads: int = 0) -> Map:
+    """The map of one drive. lidar_height_m: only needed if the first scan does not show the floor.
+    threads: for the registration; 0 = all cores (fewer when several maps are built side by side)."""
     from kiss_icp.mapping import VoxelHashMap
     rng = np.random.default_rng(0)
     odometry, cloud = None, VoxelHashMap(VOXEL_M, 1e9, POINTS_PER_VOXEL)
@@ -256,7 +257,7 @@ def build(run: Run, lidar_height_m: float | None = None, progress: Callable[[int
                 raise ValueError("the first scan does not show the floor: give lidar_height_m")
             up, height = floor if floor is not None else (np.array([0.0, 0.0, 1.0]), lidar_height_m)
             start_pose = level_frame(up, height)
-            odometry = LidarOdometry(start_pose, run.imu)
+            odometry = LidarOdometry(start_pose, run.imu, threads)
         pose, frame = odometry.add(scan.xyz, scan.t)
         stamps.append(float(scan.t.max()))
         poses.append(pose)

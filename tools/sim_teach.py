@@ -32,17 +32,12 @@ from sim.robot import SimRobot  # noqa: E402
 TURN_STEPS = 6               # the full turn at each point is made in this many parts
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("out_dir")
-    ap.add_argument("--site", default="default")
-    ap.add_argument("--seed", type=int, default=0, help="sensor noise")
-    ap.add_argument("--no-turns", action="store_true", help="do not turn around at the tour's points")
-    a = ap.parse_args()
-    out = Path(a.out_dir)
-    site = generate.get_site(a.site)
+def record(out: Path, site_name: str = "default", seed: int = 0, turns: bool = True) -> dict:
+    """Drive the tour of `site_name` and record it into `out`. Returns what teach.json holds."""
+    out = Path(out)
+    site = generate.get_site(site_name)
     cfg = mission.MissionConfig()
-    robot = SimRobot(site=site, seed=a.seed, build_dir=out / "sim_build")
+    robot = SimRobot(site=site, seed=seed, build_dir=out / "sim_build")
     rec = Recorder(robot, out, labels=False)
     base = SimBase(robot)
     grid = nav.Grid(site, cfg.plan_inflate_m)
@@ -55,18 +50,28 @@ def main() -> int:
         if not navi.go_to(x, y):
             continue
         reached += 1
-        if not a.no_turns:
+        if turns:
             yaw0 = robot.pose.yaw
             for k in range(1, TURN_STEPS + 1):
                 navi.turn_to(yaw0 + k * 2 * math.pi / TURN_STEPS)
     navi.go_to(*start[:2], yaw=start[2])
     navi.settle(5)
     rec.close()
-    info = {"site": a.site, "seed": a.seed, "points": len(points), "points_reached": reached, "seconds": robot.time,
+    info = {"site": site_name, "seed": seed, "points": len(points), "points_reached": reached, "seconds": robot.time,
             "driver": "scripted, with the true pose and the floor plan (stands in for a person with a joystick)"}
     (out / "teach.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
     robot.close()
-    print(json.dumps(info))
+    return info
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("out_dir")
+    ap.add_argument("--site", default="default")
+    ap.add_argument("--seed", type=int, default=0, help="sensor noise")
+    ap.add_argument("--no-turns", action="store_true", help="do not turn around at the tour's points")
+    a = ap.parse_args()
+    print(json.dumps(record(Path(a.out_dir), a.site, a.seed, not a.no_turns)))
     return 0
 
 
