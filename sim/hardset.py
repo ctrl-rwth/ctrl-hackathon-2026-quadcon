@@ -15,6 +15,7 @@
                                                           half open with a slack spreader, Stufenanlegeleiter at 72 deg
     H14  lying_ladders                                    flat, on one rail, fallen onto a big bag (truth PLEASE_CHECK)
     H15-H17  lighting_normal / _backlight / _low_light    the same three ladders before a window, three lightings
+    H18  people_crossing                                  people walk between the camera and the ladders
     REG01-REG03                                           the standard sites default, s1, s2 (regression)
 
 `run_site` drives no robot: the camera is put at each pose of the site's passes (the robot
@@ -103,6 +104,7 @@ class HardSite:
     site: L.Site
     passes: tuple[Pass, ...] = ()
     extra: dict = field(default_factory=dict)  # notes for the report
+    walkers: tuple = ()                        # sim/people.Walker: people walking through while the camera looks
 
 
 # ------------------------------------------------------------------ ladders with a source
@@ -383,6 +385,45 @@ def lighting_site(key: str, preset: str) -> HardSite:
                     s, tuple(front_pass(l) for l in ladders_))
 
 
+def walker_rows(walkers) -> list[dict]:
+    """Each leg of a person's route as a floor strip of class "person" (is_ladder = false)."""
+    from .people import PERSON_RADIUS
+    out = []
+    for w in walkers:
+        for k, (a, b) in enumerate(zip(w.route, w.route[1:])):
+            out.append({"name": f"{w.name}_{k}", "class": "person", "is_ladder": False,
+                        "centre": [round((a[0] + b[0]) / 2, 3), round((a[1] + b[1]) / 2, 3)],
+                        "size": [round(math.dist(a, b), 3), 2 * PERSON_RADIUS],
+                        "yaw_deg": math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])), "height_m": None})
+    return out
+
+
+CROSS_AHEAD_M = 1.0           # a person crosses this far in front of the ladder. CONFIRM
+CROSS_HALF_M = 2.5            # ... from this far on one side to as far on the other
+
+
+def h18() -> HardSite:
+    """People in high-vis vests walking between the camera and the ladders while the camera
+    walks up: occlusion (one track split in two?) and a person as a record."""
+    from .people import OUTFITS, Walker
+    lean = guenzburger("A1", 24, 10, (2.5, 8.0), -90.0, 70.0, "leaning ladder, a person crosses in front")
+    step = L.Ladder("S1", 25, L.STEP, "stepladder, a person crosses in front", "hardset", (6.5, 5.0), -90.0, 1.9, kind="step",
+                    sticker=OK_LABEL, label_height=L.DEFAULT_LABEL_HEIGHT)
+    stool = layher_1043("T1", 26, 3, (10.5, 5.0), -90.0, "Layher 1043 2x3, a person crosses in front")
+    ladders_ = (lean, step, stool)
+    walkers = []
+    for k, lad in enumerate(ladders_):
+        (cx, cy), a = lad.footprint()[0], math.radians(lad.aisle_yaw_deg)
+        fx, fy = cx + (CROSS_AHEAD_M + 0.4) * math.cos(a), cy + (CROSS_AHEAD_M + 0.4) * math.sin(a)
+        side = (-math.sin(a), math.cos(a))
+        route = ((fx - CROSS_HALF_M * side[0], fy - CROSS_HALF_M * side[1]), (fx + CROSS_HALF_M * side[0], fy + CROSS_HALF_M * side[1]))
+        vest, helmet = OUTFITS[k % len(OUTFITS)]
+        walkers.append(Walker(f"worker_{k}", route, speed=1.15, dwell_s=1.0, start_m=0.6 * k, vest_rgba=vest, helmet_rgba=helmet))
+    s = site("H18 people_crossing", 13.0, 8.0, ladders=ladders_, start=(1.0, 0.8, 0.0))
+    return HardSite("H18", "people_crossing", "people walking between the camera and the ladder: occlusion, a person as a record",
+                    s, tuple(front_pass(l) for l in ladders_), walkers=tuple(walkers))
+
+
 def regression(name: str) -> HardSite:
     from . import generate
     base = generate.get_site(REG_SITES[name])
@@ -391,7 +432,7 @@ def regression(name: str) -> HardSite:
 
 
 BUILDERS = {"H04": h04, "H05": h05, "H06": h06, "H07": h07, "H08": h08, "H09": h09, "H10": h10, "H11": h11, "H12": h12, "H13": h13, "H14": h14, "H15": lambda: lighting_site("H15", "normal"),
-            "H16": lambda: lighting_site("H16", "backlight"), "H17": lambda: lighting_site("H17", "low_light"),
+            "H16": lambda: lighting_site("H16", "backlight"), "H17": lambda: lighting_site("H17", "low_light"), "H18": h18,
             **{k: (lambda k=k: regression(k)) for k in REG_SITES}}
 NAMES = tuple(BUILDERS)
 
@@ -434,14 +475,14 @@ def run_site(name: str, out_dir: Path, detector, detector_name: str, seed: int =
 
     from . import standins, truth
     from .adapters import SimSource
-    from .robot import SimRobot
+    from .robot import ROBOT_RADIUS, SimRobot
     hs = get(name)
     bag_dir, insp_dir = Path(out_dir) / "bag" / hs.name, Path(out_dir) / "inspect" / hs.name
     for d in (bag_dir, insp_dir):
         if d.exists():
             shutil.rmtree(d)
         d.mkdir(parents=True)
-    robot = SimRobot(site=hs.site, seed=seed, build_dir=Path(out_dir) / "build" / hs.name)
+    robot = SimRobot(site=hs.site, seed=seed, build_dir=Path(out_dir) / "build" / hs.name, people=list(hs.walkers))
     source = SimSource(robot)
     patrol = Patrol(detector, bag_dir)
     light, poses, skipped = {}, [], 0
@@ -451,6 +492,9 @@ def run_site(name: str, out_dir: Path, detector, detector_name: str, seed: int =
             if robot.collides(bx, by):
                 skipped += 1
                 continue
+            if len(robot.crowd):                                       # people walk on between two frames
+                robot.crowd.step(FRAME_DT_S, (bx, by), ROBOT_RADIUS)
+                robot._write_people(robot.data)
             robot.set_pose(bx, by, yaw)
             robot.time += FRAME_DT_S
             obs = source.grab()
@@ -458,7 +502,7 @@ def run_site(name: str, out_dir: Path, detector, detector_name: str, seed: int =
                 light[obs.name] = _light(obs)
             poses.append({"frame": obs.name, "pass": p.note, "x": round(bx, 3), "y": round(by, 3), "yaw": round(yaw, 4)})
     rows = truth.truth_rows(hs.site)
-    objects = truth.object_rows(hs.site)
+    objects = truth.object_rows(hs.site) + walker_rows(hs.walkers)
 
     def write(folder: Path, mode: str, extra: dict) -> None:
         records, result = decide_and_write(patrol, hs.site.date, f"hardset {hs.name}", pdf=False)

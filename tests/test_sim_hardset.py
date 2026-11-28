@@ -16,7 +16,7 @@ _spec = importlib.util.spec_from_file_location("evaluate_tool", ROOT / "tools" /
 evaluate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(evaluate)
 
-NAMED = ("H04", "H05", "H06", "H07", "H08", "H09", "H10", "H11", "H12", "H13", "H14", "H15", "H16", "H17")
+NAMED = ("H04", "H05", "H06", "H07", "H08", "H09", "H10", "H11", "H12", "H13", "H14", "H15", "H16", "H17", "H18")
 
 
 def test_all_named_sites_exist():
@@ -222,3 +222,21 @@ def test_normal_lighting_is_what_every_site_had_before(tmp_path):
     site = L.default_site()
     xml = scene.site_xml(site, textures.write_all(site, tmp_path / "tex"))
     assert 'ambient="0.42 0.42 0.42"' in xml and xml.count("<light ") == 6
+
+
+def test_people_cross_between_camera_and_ladder_and_count_as_persons():
+    hs = hardset.get("H18")
+    assert len(hs.walkers) == len(hs.site.ladders)
+    rows = hardset.walker_rows(hs.walkers)
+    assert rows and all(r["class"] == "person" and not r["is_ladder"] for r in rows)
+    for lad, w in zip(hs.site.ladders, hs.walkers):
+        mid = ((w.route[0][0] + w.route[-1][0]) / 2, (w.route[0][1] + w.route[-1][1]) / 2)
+        p = next(p for p in hs.passes if math.dist(p.target, lad.footprint()[0]) < 0.1)
+        ahead = math.dist(mid, p.target)
+        assert p.near < ahead + 0.5 and ahead < p.far                      # the route lies between camera and ladder
+
+
+def test_a_record_on_a_person_is_counted_as_one(tmp_path):
+    person = hardset.walker_rows(hardset.get("H18").walkers)[0]
+    f = _folder(tmp_path, [_rec(person["centre"])], [], [person])
+    assert evaluate.hardset_folder(f)["false_by_class"] == {"person": 1}
