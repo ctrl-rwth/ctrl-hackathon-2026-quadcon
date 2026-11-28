@@ -76,6 +76,8 @@ SensorSource -> detector -> measure (floor, angle, base) -> tracker -> label rea
 | `sim/standins.py`, `sim/fixtures.py` | Stand-ins for the vision-language model: they read ground truth with injected errors. |
 | `tools/sim_gallery.py` | One contact sheet per site: every ladder with its ground truth. |
 | `tools/teach_and_replay.py` | Teach a route, map it with the LiDAR, replay it on that map. |
+| `tools/render_dataset.py` | Synthetic ladder pictures with outlines from generated sites (never the evaluation sites). |
+| `tools/train_detector.py`, `tools/eval_detector.py` | Fine-tune the detector on Open Images and synthetic pictures; compare weights on labelled pictures. See `NIGHT_REPORT.md` before using the result. |
 
 **What is real and what is a stand-in in a simulated run.** Real: the detector (pretrained, no
 training), depth registration, floor fit, angle and base height, tracking, viewpoint choice, the

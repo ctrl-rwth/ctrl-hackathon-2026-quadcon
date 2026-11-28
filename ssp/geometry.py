@@ -161,6 +161,8 @@ WALL_MIN_SHARE = 0.20        # a wall holds at least this share of the non-floor
 VOXEL_M = 0.06               # connected pieces are found on a grid this fine. CONFIRM
 SLAB_MIN_AREA_M2 = 0.25      # horizontal area under the ladder that makes it "stands on something". CONFIRM
 SLAB_MIN_HEIGHT_M = 0.08     # lower level patches are not trusted either way (EUR pallet: 14.4 cm). CONFIRM
+FEET_MAX_BINS = 12           # 4 cm bins across the base: feet fill a few, a pallet's side fills many. CONFIRM
+ANGLE_MAX_WIDTH_M = 0.6      # a patch wider than this that is not clearly elongated is not a ladder's shape. CONFIRM
 SLAB_CELL_M = 0.04
 PLANAR_THICKNESS_M = 0.09    # rms thickness below this = one flat ladder (leaning type). CONFIRM
 SLICE_M = 0.05               # height slices for the front-of-slice filter
@@ -419,6 +421,13 @@ def _what_it_stands_on(points: np.ndarray, heights: np.ndarray, up: np.ndarray, 
     horizontal = np.linalg.norm(rel - np.outer(rel @ up, up), axis=1)
     floor_seen = int(((horizontal < 0.25) & (heights < FLOOR_BAND_M) & (heights > -0.05)).sum())
     if lowest <= FLOOR_BAND_M + 0.03 and floor_seen > 20:
+        # Ladder feet are small: two or four spots, each a rail wide. Something that is wide and
+        # continuous right at the floor is the side of a pallet or a box under the ladder.
+        base = points[ladder][hL < FLOOR_BAND_M + 0.08]
+        bins = len(np.unique(np.floor((base @ side) / SLAB_CELL_M).astype(np.int64)))
+        if bins > FEET_MAX_BINS:
+            notes.append(f"something {bins * SLAB_CELL_M:.1f} m wide at the base: a pallet edge or a box, cannot tell")
+            return None, False, notes
         return 0.0, False, notes                          # the ladder's lowest points merge into the floor
     if floor_seen > 40:
         # The lowest point we kept is above a floor we can see. That is either a ladder on
@@ -494,6 +503,11 @@ def measure_scene(points: np.ndarray, floor, min_points: int = 150, min_length_m
         return SceneMeasurement(False, f"visible length only {length:.2f} m", notes=tuple(notes), **common)
     if not planar:
         notes.append(f"points are not on one plane (thickness {thickness * 100:.0f} cm): no angle")
+        return SceneMeasurement(True, angle_deg=None, sigma_deg=None, notes=tuple(notes), **common)
+    if not elongated and width > ANGLE_MAX_WIDTH_M:
+        # A wide, squarish patch: a big bag or a box in front of the ladder, or the ladder merged
+        # with it. Its tilt says nothing about the ladder.
+        notes.append(f"points form a patch {length:.1f} x {width:.1f} m, not a ladder shape: no angle")
         return SceneMeasurement(True, angle_deg=None, sigma_deg=None, notes=tuple(notes), **common)
     angle = theta_axis if elongated else theta_plane
     perp = np.sqrt(max(w[0] + w[1], 0.0)) if elongated else thickness

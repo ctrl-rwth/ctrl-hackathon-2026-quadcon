@@ -25,6 +25,9 @@ CELL_M = 0.10
 OBSTACLE_Z = (0.15, 1.6)        # metres above the floor. CONFIRM
 MIN_HITS = 4                    # points in a cell before it counts as occupied. CONFIRM
 MIN_SCANS = 2                   # ... from at least this many scans (one scan of a person walking by is not a wall)
+# ... and not seen through much more often than hit. With poses that are a little wrong a wall is
+# drawn several times side by side; the copies are hit by a few scans and looked through by many.
+MIN_HIT_SHARE = 0.25            # scans that hit the cell / scans whose rays passed through it. CONFIRM
 MAX_RANGE_M = 6.0               # points further away are not used. CONFIRM
 # The body pitches and rolls by a degree or two while walking, so far floor points appear to
 # rise: at 6 m, 1.7 deg is 18 cm. The lower height limit therefore grows with range. CONFIRM
@@ -82,14 +85,15 @@ def build(scans: list[np.ndarray], poses: list[tuple[float, float, float]], lida
         p = pts[keep]
         world.append(np.column_stack([x + c * p[:, 0] - s * p[:, 1], y + s * p[:, 0] + c * p[:, 1]]))
         origins.append((x, y))
-    allp = np.concatenate(world)
-    lo = np.minimum(allp.min(0), np.array(origins).min(0)) - margin_m
-    hi = np.maximum(allp.max(0), np.array(origins).max(0)) + margin_m
+    allp = np.vstack(world + [np.array(origins, float)])     # the origins too: scans may hold no obstacle at all
+    lo, hi = allp.min(0) - margin_m, allp.max(0) + margin_m
     shape = tuple(np.ceil((hi - lo) / cell_m).astype(int))
     hits = np.zeros(shape, np.int32)
     scans_hit = np.zeros(shape, np.int32)
-    free = np.zeros(shape, bool)
+    passes = np.zeros(shape, np.int32)              # scans whose rays went through the cell
     for p, o in zip(world, origins):
+        if not len(p):
+            continue                                # a scan without a single obstacle point
         ij = np.floor((p - lo) / cell_m).astype(int)
         np.add.at(hits, (ij[:, 0], ij[:, 1]), 1)
         uniq = np.unique(ij, axis=0)
@@ -98,16 +102,18 @@ def build(scans: list[np.ndarray], poses: list[tuple[float, float, float]], lida
         ends = p[::ray_step]
         vec = ends - np.array(o)
         n = np.maximum(1, (np.linalg.norm(vec, axis=1) / (cell_m * 0.7)).astype(int))
+        through = np.zeros(shape, bool)
         for k in range(1, int(n.max())):
             alive = k < n - 1                      # stop one sample short of the obstacle itself
             if not alive.any():
                 break
             q = np.array(o) + vec[alive] * (k / n[alive])[:, None]
             qi = np.floor((q - lo) / cell_m).astype(int)
-            free[qi[:, 0], qi[:, 1]] = True
+            through[qi[:, 0], qi[:, 1]] = True
+        passes += through
     cells = np.full(shape, UNKNOWN, np.uint8)
-    cells[free] = FREE
-    cells[(hits >= MIN_HITS) & (scans_hit >= MIN_SCANS)] = OCCUPIED
+    cells[passes > 0] = FREE
+    cells[(hits >= MIN_HITS) & (scans_hit >= MIN_SCANS) & (scans_hit >= MIN_HIT_SHARE * passes)] = OCCUPIED
     return GridMap((float(lo[0]), float(lo[1])), cells, cell_m)
 
 

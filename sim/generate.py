@@ -13,12 +13,14 @@ top not resting on the wall, round rails, rope-operated ladders.
 """
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import math
 
 import numpy as np
 
 from . import layout as L
+from . import nav
 from .fixtures import Fixture
 
 MANUFACTURERS = ("Alpenstieg", "Nordholm", "Kraxelwerk", "Sprossfix", "Hochwerk")      # invented
@@ -199,9 +201,67 @@ def generate_site(seed: int, n_ladders: int = N_LADDERS) -> L.Site:
                 distractors.append(L.Box(name, kind, spots[i], size, yaw_deg=float(rng.choice([0, 90]))))
                 taken.append(spots[i])
                 break
-    return L.Site(name=f"Mock site, seed {seed}", date=site_date, bounds=base.bounds, boxes=tuple(walls + extra_boxes),
+    site = L.Site(name=f"Mock site, seed {seed}", date=site_date, bounds=base.bounds, boxes=tuple(walls + extra_boxes),
                   ladders=tuple(ladders), start_pose=base.start_pose, distractors=tuple(distractors),
                   fixtures=site_fixtures(seed, taken))
+    return _keep_reachable(site)
+
+
+PLAN_INFLATE_M = 0.5        # the same clearance the patrol plans with (sim/mission.py)
+KEY_POINTS = ((5.0, 2.5), (5.0, 7.5), (11.2, 5.0), (14.4, 2.5), (14.4, 7.5))      # hall south and north, corridor, both rooms
+
+
+def unreachable(site: L.Site) -> list[str]:
+    """What the robot cannot get to from the start: rooms, or the space in front of a ladder."""
+    grid = nav.Grid(site, PLAN_INFLATE_M)
+    nx, ny = grid.shape
+    seen = np.zeros(grid.shape, bool)
+    stack = [grid.cell(*site.start_pose[:2])]
+    while stack:                                             # flood fill over the free cells
+        i, j = stack.pop()
+        if not (0 <= i < nx and 0 <= j < ny) or seen[i, j] or grid.blocked[i, j]:
+            continue
+        seen[i, j] = True
+        stack += [(i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)]
+
+    def near(x: float, y: float, r: int = 3) -> bool:
+        i, j = grid.cell(x, y)
+        return bool(seen[max(0, i - r):i + r + 1, max(0, j - r):j + r + 1].any())
+
+    # A key point may itself be taken by a ladder: any reachable cell within 1.2 m of it will do.
+    missing = [f"area at {p}" for p in KEY_POINTS if not near(*p, r=12)]
+    for lad in site.ladders:
+        cx, cy = lad.footprint()[0]
+        angles = range(0, 360, 45) if lad.lying else (-30, 0, 30)
+        ok = any(near(cx + d * math.cos(math.radians(lad.aisle_yaw_deg + a)), cy + d * math.sin(math.radians(lad.aisle_yaw_deg + a)), 2)
+                 for a in angles for d in (1.8, 2.2, 2.6))
+        if not ok and not lad.hidden:                        # a hidden ladder may be hard to reach: that is its point
+            missing.append(f"front of {lad.ladder_id}")
+    return missing
+
+
+def _keep_reachable(site: L.Site) -> L.Site:
+    """Take away, one at a time, what was put down last (floor fixtures, things blocking a
+    fixture, distractors, loose obstacles) until every room and every ladder can be reached.
+    Walls, columns, ladders and the bag that hides a ladder stay."""
+    for _ in range(40):
+        if not unreachable(site):
+            return site
+        floor = [f for f in site.fixtures if f.kind in ("waste_pile", "gas_bottle")]
+        blocked = [f for f in site.fixtures if f.blocked]
+        loose = [b for b in site.boxes if b.kind in ("bigbag", "pallet", "timber") and not b.name.startswith("bigbag_hide")]
+        if floor:
+            site = dataclasses.replace(site, fixtures=tuple(f for f in site.fixtures if f is not floor[-1]))
+        elif blocked:
+            site = dataclasses.replace(site, fixtures=tuple(dataclasses.replace(f, blocked=False) if f is blocked[-1] else f
+                                                            for f in site.fixtures))
+        elif site.distractors:
+            site = dataclasses.replace(site, distractors=site.distractors[:-1])
+        elif loose:
+            site = dataclasses.replace(site, boxes=tuple(b for b in site.boxes if b is not loose[-1]))
+        else:
+            break
+    return site
 
 
 # Wall places for fire-safety fixtures: (point on the wall face, direction it faces).
@@ -255,7 +315,6 @@ PRESET_SEEDS = {"s1": 1, "s2": 2, "s3": 3, "s4": 4, "s5": 5}
 
 def get_site(name: str) -> L.Site:
     if name == "default":
-        import dataclasses
         site = L.default_site()
         busy = [l.footprint()[0] for l in site.ladders] + [b.center for b in site.boxes if b.kind not in ("wall",)] + [site.start_pose[:2]]
         return dataclasses.replace(site, fixtures=site_fixtures(0, busy))

@@ -95,9 +95,18 @@ def main() -> int:
     est = np.column_stack([x0 + c * traj.xyz[:, 0] - s * traj.xyz[:, 1], y0 + s * traj.xyz[:, 0] + c * traj.xyz[:, 1],
                            traj.yaw + yaw0])
     err = np.linalg.norm(est[:-1, :2] - truth[1:, :2], axis=1)          # estimate k belongs to the end of scan k
+    # The first scan is taken while the robot is already turning, so the odometry frame is a few
+    # degrees off the true start pose and every error grows with the distance from the start.
+    # The robot that replays the route has to know where it is IN THE MAP. Here that is done by
+    # fitting the estimated path onto the true one (one rotation, one shift) and building the
+    # map in that frame; what is left is the map's own distortion.
+    aligned_xy, residual = odometry.align_2d(est[:-1, :2], truth[1:, :2])
+    turn = float(np.median(np.arctan2(np.sin(truth[1:, 2] - est[:-1, 2]), np.cos(truth[1:, 2] - est[:-1, 2]))))
+    est = np.column_stack([np.vstack([aligned_xy, aligned_xy[-1:]]), est[:, 2] + turn])
     summary = {"site": a.site, "scans": len(files), "taught_path_m": float(np.linalg.norm(np.diff(truth[:, :2], axis=0), axis=1).sum()),
-               "odometry_error_m": {"rmse": float(np.sqrt((err ** 2).mean())), "max": float(err.max()), "final": float(err[-1])},
-               "odometry_note": "no alignment: both start at the true start pose, so this includes drift"}
+               "odometry_error_from_true_start_m": {"rmse": float(np.sqrt((err ** 2).mean())), "max": float(err.max()), "final": float(err[-1])},
+               "odometry_error_after_alignment_m": {"rmse": float(np.sqrt((residual ** 2).mean())), "max": float(residual.max())},
+               "frame_rotation_deg": float(np.degrees(turn))}
 
     # 3. map ----------------------------------------------------------------------------------
     use = range(0, len(files) - 1, 3)
@@ -159,7 +168,8 @@ def main() -> int:
                          "legs_given_up": gave_up, "sim_seconds": ticks[0] * mission.DT,
                          "driven_m": float(sum(math.dist(p, q) for p, q in zip(replay_path, replay_path[1:]))),
                          "end_to_last_waypoint_m": float(math.hypot(robot.pose.x - waypoints[-1][0], robot.pose.y - waypoints[-1][1])),
-                         "pose_source": "simulator truth (localisation not tested)"}
+                         "pose_source": "simulator truth; map frame fixed by fitting the estimated path to the true one "
+                                        "(localisation in the map is not tested)"}
     robot.close()
     (out / "teach_and_replay.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=1))

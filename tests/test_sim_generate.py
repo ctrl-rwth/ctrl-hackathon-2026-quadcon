@@ -74,3 +74,20 @@ def test_unknown_site_name_is_an_error():
     with pytest.raises(ValueError):
         generate.get_site("s99")
     assert len(generate.get_site("seed:42").ladders) == 12
+
+
+@pytest.mark.parametrize("name", ("default",) + tuple(PRESETS))
+def test_every_room_and_every_ladder_can_be_reached(name):
+    assert generate.unreachable(generate.get_site(name)) == []
+
+
+def test_a_loose_obstacle_that_cuts_the_site_in_two_is_taken_away():
+    import dataclasses
+    site = generate.get_site("s3")
+    barrier = L.Box("timber_across", "timber", (10.6, 5.0), (0.3, 10.0, 0.3))        # from wall to wall
+    cut = dataclasses.replace(site, boxes=site.boxes + (barrier,), fixtures=(), distractors=())
+    assert generate.unreachable(cut)
+    fixed = generate._keep_reachable(cut)
+    assert generate.unreachable(fixed) == [] and barrier not in fixed.boxes
+    assert {b.name for b in fixed.boxes if b.kind in ("wall", "column")} == {b.name for b in cut.boxes if b.kind in ("wall", "column")}
+    assert fixed.ladders == cut.ladders

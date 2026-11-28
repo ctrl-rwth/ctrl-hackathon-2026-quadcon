@@ -1,4 +1,4 @@
-"""People in evidence frames: found, counted as "someone is present", and blurred.
+"""People in evidence frames: found, counted as "someone is present", and pixelated.
 
 Nothing here identifies anyone. There is no face recognition, no description and no tracking
 of a person from frame to frame; a frame that is kept as evidence for something else has the
@@ -36,9 +36,16 @@ def blur_regions(rgb: np.ndarray, boxes: list[tuple[float, float, float, float]]
 
 
 class PersonDetector:
-    """Boxes of people, from the same Open Images model that finds the ladders."""
+    """Boxes of people. Default: YOLOv8m trained on COCO, at 1280 px.
 
-    def __init__(self, weights: str = "yolov8m-oiv7.pt", imgsz: int = 640, conf: float = 0.2):
+    Measured on 61 frames of the organisers' bag (every 6th): the COCO model at 640 px found a
+    person in 43 frames, the Open Images model (the one that finds the ladders) in 37, and in
+    none that the COCO model missed. A person standing behind a ladder, seen between the rungs,
+    was found only at 1280 px. Fails when: a person is mostly hidden, far away or cut by the
+    image border. A missed person is not blurred, so evidence photos still need a look before
+    they leave the team. conf is low on purpose: blurring too much costs little. CONFIRM"""
+
+    def __init__(self, weights: str = "yolov8m.pt", imgsz: int = 1280, conf: float = 0.15):
         from ultralytics import YOLO
         self.model = YOLO(weights)
         self.classes = [i for i, n in self.model.names.items() if n.lower() in PERSON_CLASSES]

@@ -122,7 +122,7 @@ def run_bag(a, out: Path) -> dict:
     from ssp.privacy import PersonDetector
     source = FolderSource(a.folder, CameraMount(a.camera_ahead_of_lidar, a.camera_left_of_lidar), every=a.every)
     patrol = Patrol(YoloLadderDetector(a.weights, imgsz=a.imgsz), out,
-                    anonymiser=None if a.no_blur else PersonDetector(a.weights))
+                    anonymiser=None if a.no_blur else PersonDetector())   # its own weights, whatever finds the ladders
     with_pose = 0
     for obs in source.frames():
         with_pose += obs.pose is not None

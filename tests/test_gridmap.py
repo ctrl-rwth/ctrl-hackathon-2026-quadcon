@@ -83,3 +83,22 @@ def test_inflation_grows_obstacles_by_the_robot_radius():
     b = grid.blocked(0.5)
     assert b[20, 25] and b[20, 15] and b[24, 23] and not b[20, 26] and not b[25, 25]
     assert grid.image().shape == (40, 40)
+
+
+def test_a_cell_seen_through_far_more_often_than_hit_is_not_a_wall():
+    """Poses that are a little wrong draw a wall twice. The copy is hit by a few scans and
+    looked through by the rest; it must not close a passage."""
+    near = np.array([[2.0, 0.0, 0.2]] * 30)
+    far = np.array([[4.0, 0.0, 0.2]] * 30)
+    here = (0.0, 0.0, 0.0)
+    grid = M.build([near] * 2 + [far] * 12, [here] * 14, lidar_height_m=0.72)
+    assert grid.cells[grid.index(2.0, 0.0)] == M.FREE and grid.cells[grid.index(4.0, 0.0)] == M.OCCUPIED
+    solid = M.build([near] * 6 + [far] * 6, [here] * 12, lidar_height_m=0.72)       # hit as often as seen through
+    assert solid.cells[solid.index(2.0, 0.0)] == M.OCCUPIED
+
+
+def test_far_floor_seen_by_a_tilted_body_is_not_an_obstacle():
+    tilt = math.radians(1.7)
+    floor = np.array([[r, 0.0, -0.72 + r * math.tan(tilt)] for r in np.arange(3.0, 6.0, 0.05)] * 6)
+    grid = M.build([floor] * 3, [(0.0, 0.0, 0.0)] * 3, lidar_height_m=0.72)
+    assert (grid.cells != M.OCCUPIED).all()

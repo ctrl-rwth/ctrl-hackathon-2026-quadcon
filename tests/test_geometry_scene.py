@@ -176,3 +176,26 @@ def test_points_in_box_backprojects_and_grows():
     assert pts[:, 0].min() == pytest.approx(-0.2) and pts[:, 0].max() == pytest.approx(0.18)
     assert len(G.points_in_box(depth, (90, 40, 110, 60), k, grow=0.5)) == 1600
     assert len(G.points_in_box(depth, (300, 40, 310, 60), k)) == 0
+
+
+def test_a_pallet_seen_only_by_its_side_is_not_called_the_floor():
+    """Camera too low and too far to see the pallet's top: only its front face is visible, right
+    under the feet. It joins the ladder down to the floor. Saying "stands on the floor" here
+    would hide a NOT_OK; anything but 0.0 is acceptable."""
+    foot_y = 3.0 - 3.0 * math.cos(math.radians(70.0))
+    parts = [leaning_ladder(70.0, base_z=0.144),
+             plane_patch([-0.8, 3.0, 0.0], [1.6, 0, 0], [0, 0, 2.6], 20000),
+             plane_patch([-0.8, 1.2, 0.0], [1.6, 0, 0], [0, foot_y - 0.03 - 1.2, 0], 8000),
+             plane_patch([-0.6, foot_y - 0.03, 0.0], [1.2, 0, 0], [0, 0, 0.144], 3000, noise=0.006)]   # the pallet's front face
+    m = measure(to_camera(np.vstack(parts)))
+    assert m.base_height_m is None or m.base_height_m > 0.05
+
+
+def test_a_wide_squarish_patch_gives_no_angle():
+    """A big bag in front of a ladder fills the box: a tilted patch about as wide as it is tall.
+    Its tilt is not the ladder's angle."""
+    bag = plane_patch([-0.5, 2.0, 0.0], [1.0, 0, 0], [0, 0.25, 0.95], 9000)                  # leans back 75 degrees
+    floor = plane_patch([-0.8, 1.2, 0.0], [1.6, 0, 0], [0, 1.8, 0], 8000)
+    wall = plane_patch([-0.8, 3.0, 0.0], [1.6, 0, 0], [0, 0, 2.6], 12000)
+    m = measure(to_camera(np.vstack([bag, floor, wall])))
+    assert m.angle_deg is None
