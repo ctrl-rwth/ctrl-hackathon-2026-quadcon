@@ -8,3 +8,4 @@ data/
 *.pt
 runs/
 bags/
+bags_robot/
