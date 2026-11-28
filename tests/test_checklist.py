@@ -124,6 +124,14 @@ def test_wrongly_marked_not_applicable_goes_back_to_open(tmp_path):
     assert java_protocol.verdicts([r], tmp_path, TODAY) == ["PLEASE_CHECK"]
 
 
+def test_hard_defect_wins_when_profile_excludes_component(tmp_path):
+    r = full_record("leaning")
+    r.items["SPREADER_DAMAGE"] = Check(DEFECT, "Torn strap", 0.95, PHOTO, "vlm")
+    items.normalise(r)
+    assert r.items["SPREADER_DAMAGE"].status == DEFECT
+    assert java_protocol.verdicts([r], tmp_path, TODAY) == ["NOT_OK"]
+
+
 # ------------------------------------------------------------------ backwards compatibility
 def test_older_records_still_load():
     records = load_records("examples/records.json")

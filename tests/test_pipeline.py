@@ -61,6 +61,18 @@ def test_two_ladders_side_by_side_facing_the_same_way_are_not_merged():
     assert len(t.confirmed()) == 2
 
 
+def test_track_id_is_never_reused_after_a_merge():
+    t = Tracker()
+    for _ in range(3):
+        t.add(sighting(5.5, 3.0, facing=0.0))
+        t.add(sighting(4.5, 3.0, facing=math.pi))
+    other = t.add(sighting(10.0, 3.0))
+    t.merge_close()
+    assert [track.track_id for track in t.tracks] == [1, other.track_id]
+    new = t.add(sighting(15.0, 3.0))
+    assert new.track_id > other.track_id
+
+
 def test_a_vertical_structure_is_not_a_ladder():
     column = lambda: SimpleNamespace(valid=True, angle_deg=89.3, sigma_deg=1.5, width_m=0.4)
     steep = lambda: SimpleNamespace(valid=True, angle_deg=81.0, sigma_deg=1.5, width_m=0.4)
@@ -175,6 +187,7 @@ def test_an_item_passes_only_when_two_independent_looks_say_so():
          "FEET_COMPLETE": Check(OK, "", 0.9, ["b.jpg"], "vlm")}
     one = Patrol.fuse_items([a])
     assert {c.status for c in one.values()} == {UNCERTAIN} and "2 independent looks" in one["RAILS_DAMAGE"].note
+    assert Patrol.fuse_items([a, a])["RAILS_DAMAGE"].status == UNCERTAIN
     two = Patrol.fuse_items([a, b])
     assert two["RAILS_DAMAGE"].status == OK and two["RAILS_DAMAGE"].confidence == 0.75          # the weaker of the two
     assert two["RAILS_DAMAGE"].evidence == ["a.jpg", "b.jpg"]

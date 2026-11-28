@@ -234,7 +234,13 @@ class Patrol:
         for item_id in dict.fromkeys(k for look in looks for k in look):
             checks = [look[item_id] for look in looks if item_id in look]
             defects = [c for c in checks if c.status == DEFECT]
-            oks = sorted((c for c in checks if c.status == OK), key=lambda c: -(c.confidence or 0.0))
+            reported_ok = sorted((c for c in checks if c.status == OK), key=lambda c: -(c.confidence or 0.0))
+            oks = []
+            used_photos = set()
+            for check in reported_ok:
+                if check.evidence and used_photos.isdisjoint(check.evidence):
+                    oks.append(check)
+                    used_photos.update(check.evidence)
             if defects:
                 out[item_id] = max(defects, key=lambda c: 1.0 if c.confidence is None else c.confidence)
             elif len(oks) >= MIN_OK_LOOKS:
@@ -243,6 +249,8 @@ class Patrol:
             elif oks:
                 out[item_id] = Check(UNCERTAIN, f"no defect seen in {len(oks)} look; {MIN_OK_LOOKS} independent looks are needed",
                                      oks[0].confidence, list(oks[0].evidence), oks[0].source)
+            elif reported_ok:
+                out[item_id] = Check(UNCERTAIN, "positive finding has no photo", source=reported_ok[0].source)
             else:
                 out[item_id] = checks[0]
         return out

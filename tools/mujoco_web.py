@@ -169,9 +169,14 @@ class LocalDriver:
             time.sleep(max(0, TICK - (time.monotonic() - begin)))
 
 
-def serve(workshops, port, origins):
+def serve(workshops, port, requested_origins):
+    config = json.loads((ROOT / "config" / "mujoco_web.json").read_text(encoding="utf-8"))
+    bind_host = config["bind_host"]
+    hosts = [bind_host, *config["host_aliases"]]
+    origins = set(requested_origins) or {f"http://{host}:{frontend_port}"
+                                         for host in hosts for frontend_port in config["frontend_ports"]}
     drivers = {name: LocalDriver(workshop) for name, workshop in workshops.items()}
-    accepted_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    accepted_hosts = {f"{host}:{port}" for host in hosts}
 
     class Handler(BaseHTTPRequestHandler):
         def reply(self, status, value=None):
@@ -253,11 +258,11 @@ def serve(workshops, port, origins):
         def log_message(self, _format, *_args):
             return
 
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = ThreadingHTTPServer((bind_host, port), Handler)
     workers = [threading.Thread(target=driver.run, daemon=True) for driver in drivers.values()]
     for worker in workers:
         worker.start()
-    print(f"MuJoCo ({', '.join(drivers)}) · http://127.0.0.1:{port} · {', '.join(sorted(origins))}", flush=True)
+    print(f"MuJoCo ({', '.join(drivers)}) · http://{bind_host}:{port} · {', '.join(sorted(origins))}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -296,9 +301,7 @@ def main():
         if args.mode == "export":
             (PUBLIC / "maps.json").write_text(json.dumps(cards, ensure_ascii=False, indent=2) + "\n")
         else:
-            origins = set(args.origin) or {f"http://{host}:{port}"
-                                           for host in ("127.0.0.1", "localhost") for port in (5173, 8090)}
-            serve(workshops, args.port, origins)
+            serve(workshops, args.port, args.origin)
 
 
 if __name__ == "__main__":

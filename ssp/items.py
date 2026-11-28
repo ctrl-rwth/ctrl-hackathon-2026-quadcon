@@ -22,20 +22,22 @@ def ensure_items(rec: LadderRecord) -> LadderRecord:
 def normalise(rec: LadderRecord) -> LadderRecord:
     """Make the items consistent with the checklist rules. Never turns anything into "ok".
 
-    - An item that does not exist on this ladder becomes `not_applicable`.
+    - A reported defect survives even when the current profile excludes the item.
+    - An otherwise unreported or intact item that does not exist becomes `not_applicable`.
     - An item marked `not_applicable` although it applies (or might) goes back to `not_assessed`.
-    - An item a camera cannot judge becomes `not_assessed` with a fixed note. A reported defect
-      is kept: dropping it could hide a real problem.
+    - An item a camera cannot judge becomes `not_assessed` with a fixed note.
     """
     ensure_items(rec)
     for item in C.ITEMS:
         chk = rec.items[item.id]
+        if chk.status == DEFECT:
+            continue
         applies = C.applicability(item, rec.ladder_type, rec.material, rec.has_wheels, rec.has_accessories)
         if applies == C.NOT_APPLICABLE:
             rec.items[item.id] = Check(NOT_APPLICABLE, note=_why_not(item, rec))
         elif chk.status == NOT_APPLICABLE:
             rec.items[item.id] = Check(NOT_ASSESSED, note="applicability not established")
-        elif item.id in C.ROBOT_CANNOT and chk.status != DEFECT:
+        elif item.id in C.ROBOT_CANNOT:
             rec.items[item.id] = Check(NOT_ASSESSED, note=C.NOT_ASSESSABLE_NOTE)
     sync_criteria(rec)
     return rec
