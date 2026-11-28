@@ -320,4 +320,20 @@ class TelegramNotifierTest {
         assertTrue(s.contains("⚠️ 1 PLEASE CHECK"), s);
         assertTrue(s.contains("(3.2 Funktionsfähigkeit)"), s);
     }
+
+    @Test
+    void controlRoomExtrasMarkSimulationLinkAndSilence() {
+        notifier.notifyLadder(OutputTestData.result(Verdict.OK, photo), pdf, "Halle 2",
+                new TelegramNotifier.Extras(true, "http://leitstand.local/ladders/LE734255", true));
+        String text = sender.text(0);
+        assertTrue(text.contains("<b>[SIMULATION]</b>"), text);
+        assertTrue(text.contains("<a href=\"http://leitstand.local/ladders/LE734255\">Im Leitstand ansehen</a>"), text);
+        assertTrue(text.contains("name=\"disable_notification\"\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\ntrue"), "OK is silent");
+
+        sender.bodies.clear();
+        notifier.notifyLadder(OutputTestData.result(Verdict.NOT_OK, photo), pdf, "Halle 2",
+                new TelegramNotifier.Extras(false, null, true));
+        assertFalse(sender.text(0).contains("disable_notification"), "NOT OK always with sound");
+        assertFalse(sender.text(0).contains("[SIMULATION]"));
+    }
 }
