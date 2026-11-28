@@ -119,3 +119,44 @@ def test_two_halves_that_meet_at_the_top_are_seen_and_a_wall_is_not_taken_for_on
     assert shape.a_frame is False and abs(shape.wall_gap_m - 0.08) < 0.1
     # The same wall, not recognised as one: its distance does not change with height, so it is not a second half.
     assert G.ladder_shape(points, heights, up, mask, np.zeros(8000, bool)).a_frame is None
+
+
+# ------------------------------------------------------------------ the kind of ladder with the LiDAR map
+def _cells(xs, ys, zs):
+    g = np.meshgrid(xs, ys, zs, indexing="ij")
+    return np.stack([a.ravel() for a in g], axis=1)
+
+
+def _seen(number, shapes, top=1.9, n=4):
+    """A track at (2, 0) seen from the origin: leaning at 68 deg, so its top is 0.77 m behind its foot."""
+    t = Track(number, [view(f"m{number}_{k}", (2.0, 0.0), sh, top=top) for k, sh in zip(range(n), shapes * n)])
+    for s in t.sightings:
+        s.robot_xy = (0.0, 0.0)
+    return t
+
+
+def test_a_wall_behind_the_top_makes_a_one_plane_ladder_leaning_and_free_standing_with_deep_feet_a_step_ladder():
+    from ssp import maptype
+    far = _cells(np.arange(7.0, 7.1, 0.05), np.arange(-2, 2, 0.05), np.arange(0.3, 2.0, 0.05))          # the room goes on
+    wall = _cells(np.arange(2.85, 2.95, 0.05), np.arange(-2, 2, 0.05), np.arange(0.0, 2.6, 0.05))       # 0.1 m behind the top
+    feet_line = _cells(np.arange(2.0, 2.1, 0.05), np.arange(-0.25, 0.25, 0.05), np.arange(0.1, 0.45, 0.05))
+    feet_both = np.vstack([feet_line, feet_line + [1.1, 0, 0]])
+    top_xy, u, height = maptype.top_of(_seen(1, [NOTHING]))
+    assert abs(top_xy[0] - (2.0 + 1.9 / np.tan(np.radians(68.0)))) < 0.01 and abs(top_xy[1]) < 1e-9 and height == 1.9
+    assert maptype.surface_behind(np.vstack([wall, far]), top_xy, u)[0] is True
+    assert maptype.surface_behind(far, top_xy, u)[0] is False                    # the LiDAR saw past the ladder
+    assert maptype.surface_behind(feet_line, top_xy, u)[0] is None               # the map does not reach
+    assert maptype.kind(_seen(1, [NOTHING]), np.vstack([wall, feet_line]))[0] == "leaning"
+    assert maptype.kind(_seen(1, [NOTHING]), np.vstack([far, feet_both]))[0] == "step"
+    assert maptype.kind(_seen(1, [NOTHING]), np.vstack([far, feet_line]))[0] == "unknown"     # free-standing, but no depth at the feet
+    assert maptype.kind(_seen(1, [NOTHING]), None)[0] == "unknown"                            # no map: the views alone
+    # The views and the map must not contradict each other.
+    assert maptype.kind(_seen(1, [TWO]), np.vstack([far, feet_both]))[0] == "step"
+    assert maptype.kind(_seen(1, [TWO]), np.vstack([wall, feet_line]))[0] == "step"           # two planes: the wall does not make it lean
+    assert maptype.kind(_seen(1, [WALL]), np.vstack([far, feet_both]))[0] == "unknown"        # views: leaning, map: step
+    assert maptype.kind(_seen(1, [NOTHING], top=0.7), np.vstack([wall, feet_line]))[0] == "stool"
+    # A ladder cut off by every picture: its visible top says nothing, neither "stool" nor where a wall would be.
+    cut = _seen(1, [NOTHING], top=0.9)
+    for sighting in cut.sightings:
+        sighting.whole, sighting.cut_sides = False, 1
+    assert maptype.top_of(cut) is None and maptype.kind(cut, np.vstack([wall, feet_line]))[0] == "unknown"

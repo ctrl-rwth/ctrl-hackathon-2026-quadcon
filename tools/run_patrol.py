@@ -44,7 +44,7 @@ from pathlib import Path
 os.environ.setdefault("MUJOCO_GL", "cgl" if sys.platform == "darwin" else "egl")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from ssp import openai_budget  # noqa: E402
+from ssp import maptype, openai_budget  # noqa: E402
 from ssp.interfaces import CameraMount, FolderSource, LiveSource, NotConfigured  # noqa: E402
 from ssp.java_protocol import JavaProtocolError  # noqa: E402
 from ssp.patrol import Patrol, decide_and_write  # noqa: E402
@@ -72,7 +72,7 @@ def track_table(patrol: Patrol) -> list[dict]:
                     **({"a_frame": sh.a_frame, "back_points": sh.back_points, "back_slope": r3(sh.back_slope), "back_gap": r3(sh.back_gap_m),
                         "back_meet": r3(sh.back_meet_m), "width_low": r3(sh.width_low_m), "width_top": r3(sh.width_top_m),
                         "wall_gap": r3(sh.wall_gap_m)} if sh is not None else {}), "box": [round(float(v), 1) for v in sg.box]}
-        rows[-1].update(shape=list(t.shape()), footprint_m=round(t.footprint_m(), 2), views=[view(sg) for sg in t.sightings])     # what the type was decided from
+        rows[-1].update(shape=list(t.shape()), kind=list(maptype.kind(t, patrol.map_points)), footprint_m=round(t.footprint_m(), 2), views=[view(sg) for sg in t.sightings])     # what the type was decided from
     return rows
 
 
@@ -294,15 +294,19 @@ def notify_all(out: Path, site_obs, telegram: bool) -> dict:
 
 def run_bag(a, out: Path) -> dict:
     from ssp.privacy import PersonDetector
-    # yolo: every --every-th frame (2). dino is slower: every --every-th frame (3) while the robot
-    # moves and every frame while it stands still (ssp.patrol.FrameSampler). CONFIRM
+    # A recording is looked at offline, with no clock running: dino sees every frame (yolo every
+    # 2nd, as before). --every N thins it; dino then still takes every frame while the robot
+    # stands (ssp.patrol.FrameSampler), which is what a live source will use with every 3rd frame.
+    from ssp import maptype
     from ssp.patrol import FrameSampler
-    every = a.every or (3 if a.detector == "dino" else 2)
-    sampler = FrameSampler(every) if a.detector == "dino" else None
+    every = a.every or (1 if a.detector == "dino" else 2)
+    sampler = FrameSampler(every) if a.detector == "dino" and every > 1 else None
     source = FolderSource(a.folder, CameraMount(a.camera_ahead_of_lidar, a.camera_left_of_lidar), every=1 if sampler else every)
     detector, detector_name = make_detector(a, out)
-    patrol = Patrol(detector, out,
+    patrol = Patrol(detector, out, min_sightings=2,
                     anonymiser=None if a.no_blur else PersonDetector())   # its own weights, whatever finds the ladders
+    patrol.map_points = maptype.scan_map(a.folder)          # the LiDAR scans of the drive in the frame of its poses
+    print(f"LiDAR map: {'none (no scans or no trajectory)' if patrol.map_points is None else f'{len(patrol.map_points)} cells of 5 cm'}", flush=True)
     with_pose = 0
     for obs in source.frames():
         if sampler is not None and not sampler.use(obs):
@@ -325,19 +329,25 @@ def run_bag(a, out: Path) -> dict:
     (out / "tracks.json").write_text(json.dumps(track_table(patrol), indent=1), encoding="utf-8")
     sent = sum(c.sent for c in vision)
     summary = [{"ladder_id": r.ladder_id, "type": r.ladder_type, "verdict": r.verdict, "angle_deg": None if r.angle.value_deg is None else round(r.angle.value_deg, 1),
-                "photo": r.photos[0] if r.photos else None, "position": r.position_map, "sightings": len(t.sightings), "why_type": t.shape()[1],
+                "sigma_deg": None if r.angle.sigma_deg is None else round(r.angle.sigma_deg, 1),
+                "photo": r.photos[0] if r.photos else None, "position": r.position_map, "sightings": len(t.sightings),
+                "why_type": maptype.kind(t, patrol.map_points)[1], "notes": [x for x in r.remarks if x.startswith(("seen twice", "angle to the floor", "no full view", "kind of ladder"))],
                 "merged": patrol.merged_notes.get(n)} for n, (t, r) in enumerate(zip(patrol.tracks(), records), start=1)]
     for row in summary:
         print("record:", json.dumps(row, ensure_ascii=False), flush=True)
+    once = [{"track": t.track_id, "sightings": len(t.sightings), "frames": [s.frame for s in t.sightings],
+             "position": [round(v, 2) for v in t.position], "conf_max": round(max(s.conf for s in t.sightings), 2)} for t in patrol.seen_once()]
+    for row in once:
+        print("not a record (seen too rarely):", json.dumps(row), flush=True)
     inspector = "none" if not vision else (f"visual model ({sent} of {len(vision)} ladders sent to OpenAI)" if sent or not a.dry_vision
                                            else "none (--dry-vision: photos chosen, nothing sent)")
     return {"source": "bag", "folder": str(a.folder), "label_reader": "none (no close-up in a recording, no API key)",
             "item_inspector": inspector, "vision_photos": {c.ladder_id: c.crop for c in vision}, "ladders": summary,
-            "vetoed_as_staircase": [{k: v for k, v in row.items()} for row in vetoed],
+            "vetoed_as_staircase": [{k: v for k, v in row.items()} for row in vetoed], "tracks_not_records": once,
             "openai_requests": openai_budget.spent(), "pose": "KISS-ICP trajectory (LiDAR), camera offset from the tape measure. CONFIRM",
             "detector": detector_name, "vlm_image_calls": sent, "frames_observed": patrol.frames_seen,
             "frames": (f"every {every}. frame while moving, every frame while standing still: {sampler.used} of {sampler.seen} used, "
-                       f"{sampler.standing} standing still") if sampler else f"every {every}. frame",
+                       f"{sampler.standing} standing still") if sampler else ("every frame" if every == 1 else f"every {every}. frame"),
             "frames_with_pose": with_pose, "boxes": patrol.boxes_seen, "tracks_unconfirmed": len(patrol.tracker.tracks),
             "people_blurred_in_evidence": not a.no_blur, "evidence_photos_with_people": patrol.photos_with_people,
             "records": len(records), "errors": result["errors"], "today": today.isoformat(), **notify_all(out, None, a.telegram)}
@@ -363,7 +373,7 @@ def main() -> int:
                          "its sums in an order that depends on the machine's load, and two runs differ in the 14th digit")
     ap.add_argument("--folder", help="bag: folder from tools/extract_frames.py")
     ap.add_argument("--every", type=int, default=0,
-                    help="bag: use every Nth extracted frame (default: 2 with yolo; 3 with dino, which also takes every frame while the robot stands still)")
+                    help="bag: use every Nth extracted frame (default: every frame with dino, every 2nd with yolo)")
     ap.add_argument("--date", help="bag: inspection date YYYY-MM-DD (default: today)")
     ap.add_argument("--camera-ahead-of-lidar", type=float, default=0.08, help="bag: metres, tape measure. CONFIRM")
     ap.add_argument("--camera-left-of-lidar", type=float, default=-0.012, help="bag: metres. CONFIRM")

@@ -31,6 +31,7 @@ from . import items as item_rules
 from .floor import Floor, FloorTracker
 from .interfaces import Observation
 from .record import DEFECT, OK, SETUP_LEANING, SETUP_STANDING, UNCERTAIN, Angle, Check, LadderRecord, Sticker
+from . import maptype
 from .tracker import EVIDENCE_MARGIN_PX, Sighting, Track, Tracker, merge_two_sided
 
 # A track below either of these is still reported (a ladder too few is worse than a record too
@@ -154,7 +155,7 @@ def camera_point_to_ground(p: np.ndarray, floor: Floor) -> tuple[float, float, f
 
 class Patrol:
     def __init__(self, detector, out_dir: str | Path, min_conf: float = 0.25, max_blur_rate: float = 0.6,
-                 anonymiser=None):
+                 anonymiser=None, min_sightings: int | None = None):
         """anonymiser: object with anonymise(rgb) -> (rgb, person_seen), e.g. ssp.privacy.PersonDetector.
         If given, every photo kept as evidence has people made unrecognisable first."""
         self.detector = detector
@@ -171,6 +172,11 @@ class Patrol:
         self.frames_seen = 0
         self.boxes_seen = 0
         self.last_floor: Floor | None = None
+        # Sightings a track needs to become a record (default: ssp.tracker.MIN_SIGHTINGS). A recording
+        # is looked at once and nobody goes back: there 2 is used, with a note, so that no ladder is
+        # dropped silently.
+        self.min_sightings = min_sightings
+        self.map_points: np.ndarray | None = None   # the LiDAR map (ssp.maptype.scan_map), if there is one: for the kind of ladder
         self.merged_notes: dict[int, str] = {}      # record number -> which tracks became one (not a doubt: for the run's report)
 
     # ------------------------------------------------------------------ observing
@@ -241,7 +247,13 @@ class Patrol:
 
     def tracks(self) -> list[Track]:
         """The confirmed tracks, the two tracks of a two-sided ladder seen from two sides as one."""
-        return merge_two_sided(self.tracker.confirmed())
+        confirmed = self.tracker.confirmed() if self.min_sightings is None else self.tracker.confirmed(self.min_sightings)
+        return merge_two_sided(confirmed, kind_of=lambda t: maptype.kind(t, self.map_points)[0])
+
+    def seen_once(self) -> list[Track]:
+        """Tracks that are not records because they were seen too rarely: to be listed, never dropped silently."""
+        kept = {t.track_id for t in self.tracks()} | {m for t in self.tracks() for m in getattr(t, "merged_from", [])}
+        return [t for t in self.tracker.tracks if t.track_id not in kept and not t.vertical_structure()]
 
     def findings_for(self, track: Track) -> _Findings:
         return self.findings.setdefault(track.track_id, _Findings())
@@ -402,6 +414,8 @@ class Patrol:
             appearance, disagreements = self.fuse_appearance(f.appearances)
             remarks = list(f.notes) + disagreements
             n_seen, best_conf = track.evidence()
+            if n_seen == 2:
+                remarks.append("seen twice only")
             if n_seen < WEAK_SIGHTINGS or best_conf < WEAK_CONFIDENCE:
                 remarks.append(f"seen only {n_seen} times, detector confidence at most {best_conf:.2f}: may not be a ladder")
             close = [s.measurement for s in track.sightings if s.measurement is not None and s.measurement.valid
@@ -418,7 +432,7 @@ class Patrol:
                 return a or b
             # The kind of ladder: what the label and a look at the picture say, otherwise what the
             # geometry shows. A leaning angle is only looked at for a ladder known to lean.
-            shape, shape_why = track.shape()
+            shape, shape_why = maptype.kind(track, self.map_points)
             ladder_type = agree(label.ladder_type if label else None, appearance.ladder_type, "type")
             if ladder_type and shape != "unknown" and (ladder_type in LEANING_FAMILY) != (shape in LEANING_FAMILY):
                 remarks.append(f"type: label or picture says {ladder_type}, the geometry says {shape} ({shape_why})")
@@ -451,6 +465,14 @@ class Patrol:
                 rec.angle = self.fuse_angle(track)
                 if rec.angle.value_deg is None and rec.angle.view:
                     remarks.append(f"leaning angle: {rec.angle.view}")
+            if rec.angle.value_deg is None and ladder_type == "unknown":
+                # Not judged (the kind of ladder is not known), but not thrown away either.
+                measured = [(s.frame, s.measurement.angle_deg, s.measurement.sigma_deg) for s in track.sightings
+                            if s.measurement is not None and s.measurement.valid and s.measurement.angle_deg is not None]
+                if measured:
+                    shown = ", ".join(f"{a:.1f} +- {sd:.1f} deg ({f})" for f, a, sd in measured[:6])
+                    remarks.append(f"angle to the floor measured in {len(measured)} view(s), not judged: {shown}"
+                                   + (" ..." if len(measured) > 6 else ""))
             rec.base_height_m, why = self.fuse_base(track)
             if rec.base_height_m is None:
                 remarks.append(f"base height: {why}")

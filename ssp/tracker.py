@@ -172,7 +172,7 @@ def pick_evidence(candidates: list[tuple[float, float, object]]):
     return max((c for c in candidates if c[0] >= EVIDENCE_SAME_SIZE * largest), key=lambda c: c[1])[2]
 
 
-def merge_two_sided(tracks: list[Track]) -> list[Track]:
+def merge_two_sided(tracks: list[Track], kind_of=None) -> list[Track]:
     """Two tracks of one two-sided ladder -> one. Seen from the front and from the side, a
     two-sided ladder's foot is put in two places further apart than the tracker's merge radius.
 
@@ -185,7 +185,7 @@ def merge_two_sided(tracks: list[Track]) -> list[Track]:
     merged = True
     while merged:
         merged = False
-        kinds = {t.track_id: t.shape()[0] for t in out}
+        kinds = {t.track_id: (kind_of(t) if kind_of is not None else t.shape()[0]) for t in out}      # kind_of: e.g. with the map
         pairs = sorted((math.dist(a.position, b.position), i, j) for i, a in enumerate(out) for j, b in enumerate(out) if i < j)
         for d, i, j in pairs:
             a, b = out[i], out[j]
