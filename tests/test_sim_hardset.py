@@ -1,0 +1,131 @@
+"""The hard set (sim/hardset.py) and its scoring (tools/evaluate.py --hardset). No detector, no Java."""
+import importlib.util
+import json
+import math
+from pathlib import Path
+
+import mujoco
+import pytest
+
+from sim import distractors as D
+from sim import hardset, ladders, scene, textures, truth
+from sim import layout as L
+
+ROOT = Path(__file__).resolve().parent.parent
+_spec = importlib.util.spec_from_file_location("evaluate_tool", ROOT / "tools" / "evaluate.py")
+evaluate = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(evaluate)
+
+NAMED = ("H04", "H05", "H06", "H07", "H08", "H09", "H10")
+
+
+def test_all_named_sites_exist():
+    assert set(NAMED) | {"REG01", "REG02", "REG03"} == set(hardset.NAMES)
+    assert hardset.get("h05").title == "two_sided_stepladder_approached_front_then_side"
+    with pytest.raises(ValueError):
+        hardset.get("H99")
+
+
+@pytest.mark.parametrize("name", NAMED)
+def test_site_compiles_and_every_ladder_is_walked_up_to(name, tmp_path):
+    hs = hardset.get(name)
+    files = textures.write_all(hs.site, tmp_path / "tex")
+    mujoco.MjModel.from_xml_string(scene.site_xml(hs.site, files))
+    for lad in hs.site.ladders:
+        centre = lad.footprint()[0]
+        near = [p for p in hs.passes if math.dist(p.target, centre) < 1.0]
+        assert near, f"{name} {lad.ladder_id}: no pass walks up to it"
+        assert all(len(p.camera_poses()) >= 3 for p in near)       # a track needs 3 sightings (ssp/tracker.py)
+
+
+def test_layher_dimensions_follow_the_source():
+    t = hardset.layher_1043("X", 1, 3, (0, 0), 0, "x")
+    assert t.checklist_type == "stool"                           # 3 steps, standing 0.25 m: a Tritt (DGUV 208-016)
+    assert t.width_m == pytest.approx(0.46) and t.rail_size == (0.076, 0.030) and t.rung_count == 3
+    assert t.length_m == pytest.approx(0.75 * math.sin(math.radians(L.STEP_FRONT_DEG)), abs=1e-3)
+    s = hardset.layher_1043("Y", 2, 6, (0, 0), 0, "y")
+    assert s.checklist_type == "step" and s.two_sided and s.standing_height_m == 0.95
+    parts = [p.name for p in ladders.ladder_parts(s)]
+    assert sum(n.startswith("step_") for n in parts) == 6 and sum(n.startswith("rear_step_") for n in parts) == 6
+    assert "platform" not in parts                                # the top tread is the sixth step
+    p = hardset.layher_1064("P", 3, 5, (0, 0), 0, "p")
+    assert p.checklist_type == "platform" and p.length_m == 1.20
+
+
+def test_generic_ladders_are_unchanged_by_the_new_fields():
+    lad = L.default_site().ladders[4]                             # L5, a generic stepladder
+    assert lad.rail_size == (L.RAIL_D, L.RAIL_W) and lad.width_m == L.STEP_WIDTH and lad.n_steps is None
+    assert "platform" in [p.name for p in ladders.ladder_parts(lad)]
+
+
+def test_staircase_is_a_flight_of_steps(tmp_path):
+    stair = D.staircase("st", (3.0, 2.0), 0.0, steps=10)
+    assert D.staircase_steps(stair.size) == 10
+    assert stair.size[2] == pytest.approx(10 * D.STAIR_RISER_M)
+    site = hardset.site("t", 6, 5, distractors=(stair, D.slatted_chair("c", (4.5, 4.0), 180)))
+    files = textures.write_all(site, tmp_path / "tex")
+    m = mujoco.MjModel.from_xml_string(scene.site_xml(site, files))
+    names = [m.geom(i).name for i in range(m.ngeom)]
+    assert sum(n.startswith("st/step") for n in names) == 10 and any(n.startswith("c/back") for n in names)
+
+
+def test_objects_are_not_ladders_and_ladders_carry_their_footprint():
+    h08 = hardset.get("H08").site
+    assert not h08.ladders and truth.truth_rows(h08) == []        # no ladder: nothing to decide, no Java call
+    classes = {o["class"] for o in truth.object_rows(h08)}
+    assert {"column", "bigbag", "shelf", "scaffold", "slatted_chair", "exit_door", "first_aid"} <= classes
+    assert all(o["is_ladder"] is False for o in truth.object_rows(h08))
+    row = hardset.get("H09").site.ground_truth()[1]
+    assert row["n_steps"] == 5 and row["two_sided"] and row["standing_height_m"] == 0.70
+
+
+def _folder(tmp_path, records, rows, objects, name="T"):
+    f = tmp_path / name
+    f.mkdir(parents=True)
+    (f / "records.json").write_text(json.dumps(records))
+    (f / "ground_truth.json").write_text(json.dumps(rows))
+    (f / "objects.json").write_text(json.dumps(objects))
+    (f / "run.json").write_text(json.dumps({"site": name, "mode": "bag"}))
+    return f
+
+
+def _row(verdict="PLEASE_CHECK", setup="standing", angle=None):
+    return {"ladder_id": "S1", "state": "two-sided", "kind": "step", "setup": setup, "truth_verdict": verdict, "truth_safe": True,
+            "base_height_m": 0.0, "footprint": {"centre": [4.0, 3.5], "size": [1.2, 0.56], "yaw_deg": 0.0},
+            "record": {"ladder_type": "step", "angle": {"value_deg": angle}}}
+
+
+def _rec(xy, verdict="PLEASE_CHECK", angle=None, kind="unknown"):
+    return {"ladder_id": "U", "position_map": xy, "ladder_type": kind, "angle": {"value_deg": angle}, "base_height_m": 0.0,
+            "verdict": verdict}
+
+
+def test_two_records_on_one_stepladder_are_a_duplicate_and_its_angle_is_flagged(tmp_path):
+    shelf = {"name": "shelf_1", "class": "shelf", "centre": [7.0, 3.5], "size": [1.0, 0.4], "yaw_deg": 0.0}
+    f = _folder(tmp_path, [_rec([4.6, 3.5], angle=69.0), _rec([3.4, 3.0]), _rec([7.0, 3.6])], [_row()], [shelf])
+    r = evaluate.hardset_folder(f)
+    lad = r["ladders"][0]
+    assert lad["detected"] and lad["duplicates"] == 1                 # 1.3 m apart, both on the ladder's footprint
+    assert r["false_by_class"] == {"shelf": 1}
+    assert lad["type_result"] == "open"
+
+
+def test_ok_on_a_please_check_ladder_fails_the_run(tmp_path):
+    out = tmp_path / "run"
+    _folder(out / "bag", [_rec([4.0, 3.5], verdict="OK")], [_row("PLEASE_CHECK")], [], name="H00")
+    assert evaluate.write_hardset(out) == 1
+    out2 = tmp_path / "run2"
+    _folder(out2 / "bag", [_rec([4.0, 3.5], verdict="PLEASE_CHECK", angle=68.1)], [_row("PLEASE_CHECK")], [], name="H00")
+    assert evaluate.write_hardset(out2) == 0
+    assert "68.1 deg on a standing ladder" in (out2 / "hardset.md").read_text()
+    text = evaluate.compare_hardset(out2, out)
+    assert "| bag | H00 | S1 | verdict | PLEASE_CHECK | OK |" in text
+
+
+def test_the_old_evaluation_counts_ok_against_a_please_check_truth_as_false_ok():
+    row = {"record": {"ladder_type": "step", "material": "aluminium", "rung_count": 5, "sticker": {"found": True},
+                      "angle": {"value_deg": None}, "base_height_m": 0.0, "items": {}},
+           "truth_verdict": "PLEASE_CHECK", "truth_safe": True}
+    rec = {"ladder_type": "step", "material": "aluminium", "rung_count": 5, "sticker": {"found": True}, "angle": {"value_deg": None},
+           "base_height_m": 0.0, "items": {}, "verdict": "OK"}
+    assert evaluate.compare(rec, row)["detail"]["false_ok"]

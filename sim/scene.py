@@ -13,7 +13,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from . import fixtures, ladders, people, textures
+from . import distractors, fixtures, ladders, people, textures
 from . import layout as L
 from . import sensors as S
 
@@ -86,7 +86,10 @@ def _box_xml(b: L.Box) -> str:
 
 
 def _distractor_xml(d: L.Box) -> str:
-    """Things with rails and cross bars that are not ladders: a shelf, a scaffold frame, a railing."""
+    """Things with rails and cross bars that are not ladders: a shelf, a scaffold frame, a railing.
+    The other kinds are built in sim/distractors.py."""
+    if d.kind in distractors.BUILDERS:
+        return distractors.distractor_xml(d)
     sx, sy, sz = d.size
     rows = [f'<body name="{d.name}" pos="{_f((*d.center, d.z0))}" euler="0 0 {d.yaw_deg:.5g}">']
 

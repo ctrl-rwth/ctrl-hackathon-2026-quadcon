@@ -66,6 +66,8 @@ def truth_rows(site: L.Site) -> list[dict]:
     import tempfile
     from pathlib import Path
     rows = site.ground_truth()
+    if not site.ladders:
+        return rows
     records = [truth_record(lad, site) for lad in site.ladders]
     with tempfile.TemporaryDirectory(prefix="truth-") as work:
         verdicts = java_protocol.verdicts(records, Path(work), site.date)
@@ -74,4 +76,35 @@ def truth_rows(site: L.Site) -> list[dict]:
         row["record"] = json.loads(rec.to_json())
         row["position_map"] = list(rec.position_map)
         row["truth_verdict"] = verdict
+    for row, lad in zip(rows, site.ladders):
+        (cx, cy), size, yaw = lad.footprint()
+        row["footprint"] = {"centre": [round(cx, 3), round(cy, 3)], "size": [round(v, 3) for v in size], "yaw_deg": yaw}
+        row["is_ladder"] = True
+        row["setup"] = row["record"]["setup"]
     return rows
+
+
+# Object classes of things that are not ladders, for the count of false records per class.
+WALL_FIXTURE_SIZE = {"exit_door": (0.15, 1.0), "first_aid": (0.15, 0.4), "exit_sign": (0.1, 0.45), "extinguisher": (0.25, 0.25)}
+
+
+def object_rows(site: L.Site) -> list[dict]:
+    """Everything on the site that is NOT a ladder (is_ladder = false): walls, columns, big bags,
+    pallets, distractors (sim/distractors.py), fixtures. Each with its floor rectangle, so that a
+    record can be blamed on the nearest one."""
+    import math
+    from .fixtures import footprint
+    out = []
+    for b in (*site.boxes, *site.distractors):
+        out.append({"name": b.name, "class": b.kind, "is_ladder": False, "centre": [round(v, 3) for v in b.center],
+                    "size": [round(b.size[0], 3), round(b.size[1], 3)], "yaw_deg": b.yaw_deg, "height_m": round(b.size[2], 3)})
+    for f in site.fixtures:
+        fp = footprint(f)
+        if fp is None or f.kind in WALL_FIXTURE_SIZE:                # hangs on the wall: a thin strip in front of it
+            dx, dy = math.cos(math.radians(f.yaw_deg)), math.sin(math.radians(f.yaw_deg))
+            depth, width = WALL_FIXTURE_SIZE.get(f.kind, (0.15, 0.4))
+            fp = ((f.xy[0] + depth / 2 * dx, f.xy[1] + depth / 2 * dy), (depth, width), f.yaw_deg)
+        (cx, cy), size, yaw = fp
+        out.append({"name": f.name, "class": f.kind, "is_ladder": False, "centre": [round(cx, 3), round(cy, 3)],
+                    "size": [round(v, 3) for v in size], "yaw_deg": yaw, "height_m": None})
+    return out

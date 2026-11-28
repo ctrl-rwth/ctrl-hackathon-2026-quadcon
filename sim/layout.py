@@ -110,6 +110,11 @@ class Ladder:
     anomalies: tuple[str, ...] = () # keys of ANOMALY_ITEMS
     lying: bool = False             # lies flat on the floor instead of standing
     hidden: bool = False            # something stands partly in front of it
+    # --- added for the hard set (sim/hardset.py); None keeps the generic shape above ---
+    n_steps: Optional[int] = None   # standing ladders: treads per side, evenly up to the hinge (the top one is the last tread)
+    outer_width_m: Optional[float] = None       # outer width at the feet
+    rail_size_m: Optional[tuple[float, float]] = None   # rail profile (depth towards the aisle, face width)
+    standing_height_m: Optional[float] = None   # highest permitted standing height (ground truth only, from the maker's table)
 
     @property
     def base_height_m(self) -> float:
@@ -125,7 +130,14 @@ class Ladder:
         return self.angle_deg if self.ladder_type == LEANING else STEP_FRONT_DEG
 
     @property
+    def rail_size(self) -> tuple[float, float]:
+        """(depth, face width) of a rail. The face is the side that carries the stickers."""
+        return self.rail_size_m or (RAIL_D, RAIL_W)
+
+    @property
     def rung_count(self) -> int:
+        if self.n_steps:
+            return self.n_steps
         rail = self.length_m if self.ladder_type == LEANING else self.length_m / math.sin(math.radians(STEP_FRONT_DEG))
         spacing = 0.28 if self.ladder_type == LEANING or self.checklist_type == "multipurpose" else 0.25
         return max(2, int((rail - 0.15) / spacing))
@@ -141,6 +153,8 @@ class Ladder:
 
     @property
     def width_m(self) -> float:
+        if self.outer_width_m:
+            return self.outer_width_m
         return LEANING_WIDTH if self.ladder_type == LEANING else STEP_WIDTH
 
     def aisle_dir(self) -> tuple[float, float]:
@@ -180,7 +194,7 @@ class Ladder:
         else:
             foot_x, rail_deg = step_half_depth(self.length_m), STEP_FRONT_DEG
         along = foot_x - TAG_HEIGHT / math.tan(math.radians(rail_deg))
-        side = self.width_m / 2 - RAIL_W / 2
+        side = self.width_m / 2 - self.rail_size[1] / 2
         dx, dy = self.aisle_dir()
         return self.xy[0] + along * dx - side * dy, self.xy[1] + along * dy + side * dx
 
@@ -242,7 +256,8 @@ class Site:
                 "lying": l.lying, "hidden": l.hidden, "label_height_m": l.label_height,
                 "label_side": l.label_side, "inventory_number": l.inventory_number,
                 "manufacturer": l.manufacturer, "article_number": l.article_number,
-                "rung_count": l.rung_count, "length_m": l.length_m,
+                "rung_count": l.rung_count, "length_m": l.length_m, "n_steps": l.n_steps,
+                "two_sided": l.two_sided, "standing_height_m": l.standing_height_m, "outer_width_m": l.width_m,
                 "truth_safe": l.truth_safe and overdue is False,
             })
         return rows
