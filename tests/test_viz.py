@@ -173,3 +173,65 @@ def test_lidar_markers_in_the_mujoco_window_are_capped_and_leave_the_points_alon
     assert markers.draw_points(scn, pts[:10], None) == 10 == scn.ngeom
     markers.clear(scn)
     assert scn.ngeom == 0
+
+
+def twin_patrols(folder) -> str | None:
+    """The same patrol twice (a point robot in a synthetic room, the real localiser, planner,
+    follower and mission), the second time with every tick and every picture logged to
+    <folder>/view.rrd. Returns what differs between the two, or None."""
+    from ssp import follow, mapping
+    from ssp import localize as Z
+    from ssp import mission as MI
+    from ssp.imu import ImuTrack
+    from ssp.planner import Planner
+
+    from . import test_mission as TM
+    folder = Path(folder)
+    start = TM.taught_drive()[0]
+    built = mapping.build(mapping.Run.load(write_run(folder / "teach", room(), TM.taught_drive(), np.random.default_rng(1), t0=TM.T0)),
+                          threads=1)
+    ladder = TM.Ladder((4.0 - start[0], 0.3 - start[1]), math.radians(90))
+
+    def patrol(rrd):
+        io = TM.PointRobot(room(), start, 0)
+        imu = ImuTrack(keep_s=60.0)
+        localizer = Z.Localizer(Z.ScanMatcher(built.points, threads=1), Z.start_pose("map-start", built), imu)
+        pipeline, inspector = TM.Pipeline([ladder]), TM.Inspector()
+        pipeline.tracker = SimpleNamespace(tracks=[])                    # the view lists the tracker's tracks
+        mission = MI.Mission(io, localizer, imu, Planner(built.grid), follow.Follower(lidar_height_m=built.lidar_height_m),
+                             pipeline, TM.Reader(), inspector, log=lambda text: None)
+        route = MI.teach_waypoints(MI.centre_path(built.path, mission.geometry))
+        view = None
+        if rrd is not None:
+            view = viz.PatrolView(viz.Viewer(rrd, spawn=False), truth=lambda: tuple(io.lidar()[:2]))
+            view.start(built, route)
+            mission.on_tick, mission.on_frame = view.tick, view.frame
+        stats = mission.run(route)
+        if view is not None:
+            view.viewer.close()
+        return {"stats": {k: v for k, v in stats.items() if k != "site_batches"}, "poses": mission.track_log, "events": mission.events,
+                "true path": io.truth, "pictures": [(o.name, o.stamp, o.pose) for o in pipeline.seen],
+                "inspections": [len(v) for v in inspector.views], "items": [(t, i) for t, i, _ in pipeline.items]}
+
+    plain, viewed = patrol(None), patrol(folder / "view.rrd")
+    if plain["stats"]["waypoints_reached"] != plain["stats"]["waypoints"] or not plain["inspections"]:
+        return f"the patrol did not do its work: {plain['stats']}"
+    return next((f"differs: {key}" for key in plain if plain[key] != viewed[key]), None)
+
+
+def test_a_patrol_with_the_view_does_exactly_what_it_does_without(tmp_path):
+    """The view only reads: with it the same poses, the same true path (so the same commands),
+    the same stops, pictures and inspection calls, to the last bit.
+
+    In a process of its own, because the comparison is exact and KISS-ICP fixes the number of
+    threads of the registration for the whole process when the first one is created: after a
+    test that built a map on all cores, `threads=1` here would be ignored, the sums of the
+    registration would be added in an order that depends on what else the machine is doing, and
+    the two patrols differed in the 14th digit (metres_driven 6.776904425469764 against
+    6.77690442546975)."""
+    pytest.importorskip("rerun")
+    pytest.importorskip("kiss_icp")
+    code = "import sys; from tests.test_viz import twin_patrols; sys.exit(twin_patrols(sys.argv[1]))"
+    done = subprocess.run([sys.executable, "-c", code, str(tmp_path)], cwd=ROOT, capture_output=True, text=True)
+    assert done.returncode == 0, (done.stdout + done.stderr)[-2000:]
+    assert (tmp_path / "view.rrd").stat().st_size > 50_000

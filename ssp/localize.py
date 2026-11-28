@@ -178,7 +178,10 @@ class ScanMatcher:
     def __init__(self, map_points: np.ndarray, voxel_m: float = VOXEL_M, points_per_voxel: int = POINTS_PER_VOXEL,
                  inlier_m: float = INLIER_M, threads: int = 0):
         """threads: for the registration; 0 = all cores, as KISS-ICP does. (One, when many
-        matchers run side by side in separate processes: tools/start_pose_sweep.py.)"""
+        matchers run side by side in separate processes: tools/start_pose_sweep.py.) KISS-ICP
+        fixes the number for the whole process when the first registration is created; a
+        later, different value is ignored. With more than one thread the same scan gives
+        poses that differ in the 14th digit from run to run."""
         import cv2
         from kiss_icp.mapping import VoxelHashMap
         from kiss_icp.registration import Registration

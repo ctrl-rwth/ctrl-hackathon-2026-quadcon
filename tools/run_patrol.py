@@ -255,7 +255,10 @@ def main() -> int:
     ap.add_argument("--disturb", help="sim: robustness case, e.g. delay, slow, fast, dead_band, slip, people, all, or a comma list (sim/disturb.py)")
     ap.add_argument("--view", action="store_true", help="sim: watch the run in Rerun (ssp/viz.py) while it goes")
     ap.add_argument("--no-rrd", action="store_true", help="sim: do not save <out>/view.rrd")
-    ap.add_argument("--threads", type=int, default=0, help="sim: threads for the registration; 0 = all cores (use 2 when several runs go side by side)")
+    ap.add_argument("--threads", type=int, default=0,
+                    help="sim: threads for the registration; 0 = all cores (use 2 when several runs go side by side). "
+                         "With 1 a repeated run gives the same result to the last bit; with more, the registration adds "
+                         "its sums in an order that depends on the machine's load, and two runs differ in the 14th digit")
     ap.add_argument("--folder", help="bag: folder from tools/extract_frames.py")
     ap.add_argument("--every", type=int, default=2, help="bag: use every Nth extracted frame")
     ap.add_argument("--date", help="bag: inspection date YYYY-MM-DD (default: today)")
