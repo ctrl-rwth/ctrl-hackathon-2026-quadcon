@@ -13,30 +13,40 @@ proven on the robot first, and the only part that could move it.
 from __future__ import annotations
 
 import math
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
-from ssp import follow, localize, mapping, mission, navconfig
+from ssp import follow, localize, mapping, mission, navconfig, planner
 from ssp.imu import ImuTrack
 from ssp.interfaces import SpeedLimits
 
 DRY_TOPIC = "/ssp/cmd_vel_dry"          # where commands go unless the node is armed. Nothing on the robot listens here
 
 
+STOP = threading.Event()                # set by SIGINT and SIGTERM: the node's loop ends, then its `finally` runs
+
+
 def init_ros(rclpy, ros_args: list[str]) -> None:
-    """rclpy.init without rclpy's own signal handlers; SIGINT and SIGTERM become KeyboardInterrupt.
+    """rclpy.init without rclpy's own signal handlers; SIGINT and SIGTERM only set STOP.
 
     With rclpy's handlers Ctrl-C shuts the ROS context down BEFORE Python sees it: a node can
-    then publish nothing more, not even a last zero command (tried under Jazzy: the publish in
-    the `finally` block raised and nothing went out). Without them the signal arrives as an
-    ordinary KeyboardInterrupt while the context is still up. Use `spin` below with it."""
+    then publish nothing more, not even a last stop (tried under Jazzy: the publish in the
+    `finally` block raised and nothing went out). Without them the context stays up until the
+    node shuts it down itself.
+    The handler sets a flag and raises nothing. It used to raise KeyboardInterrupt, which
+    arrives at whatever line is running: a second signal (ros2 launch sends SIGINT and then
+    SIGTERM, a person presses Ctrl-C twice) landed inside the `finally` block and ended the
+    node with a traceback, possibly before its last stop command. Now a signal can come any
+    number of times; `spin` below returns within 0.1 s and the shutdown runs once, to its end."""
     import signal
 
     def stop(signum, frame):
-        raise KeyboardInterrupt
+        STOP.set()
 
+    STOP.clear()
     signal.signal(signal.SIGINT, stop)               # set explicitly: a shell that starts the node in the background has it ignored
     signal.signal(signal.SIGTERM, stop)
     try:
@@ -46,12 +56,23 @@ def init_ros(rclpy, ros_args: list[str]) -> None:
         rclpy.init(args=ros_args)
 
 
-def spin(rclpy, node) -> None:
-    """rclpy.spin in steps of 0.1 s. Python only acts on a signal between two steps: one long
-    wait would not end on Ctrl-C while no message and no timer comes (drivers not running, or a
-    bag that has finished: tried, the nodes could only be killed)."""
-    while rclpy.ok():
+def spin(rclpy, node, until=None) -> None:
+    """rclpy.spin in steps of 0.1 s, until SIGINT or SIGTERM (STOP), until the context is shut
+    down, or until `until()` is true. One long wait would not end on Ctrl-C while no message
+    and no timer comes (drivers not running, or a bag that has finished: tried, the nodes could
+    only be killed)."""
+    while rclpy.ok() and not STOP.is_set() and not (until is not None and until()):
         rclpy.spin_once(node, timeout_sec=0.1)
+
+
+def shutdown(rclpy, node) -> None:
+    """The end of every node: never raises, so that nothing after a last stop command can turn
+    a clean exit into a traceback."""
+    for step in (node.destroy_node, lambda: rclpy.shutdown() if rclpy.ok() else None):
+        try:
+            step()
+        except Exception as e:                       # a context that is already gone, a node destroyed twice
+            print(f"shutdown: {type(e).__name__}: {e}", flush=True)
 
 
 class NotArmed(RuntimeError):
@@ -133,19 +154,38 @@ class LocalizeCore:
                 "rotation_from": fix.rotation_from}
 
 
+def check_follower_within_bridge(ros: RosConfig, bridge) -> str | None:
+    """None if the follower's speed limits (ros.max_*) are at most the bridge's caps
+    (unitree.max_*, ros/unitree_adapter.BridgeConfig); otherwise what is wrong. The bridge
+    clips anyway, but a follower that plans for a speed the bridge cuts would arrive late at
+    every goal and turn wider than it thinks."""
+    over = [f"ros.{k} = {getattr(ros, k):.2f} is above unitree.{k} = {getattr(bridge, k):.2f}"
+            for k in ("max_vx", "max_vy", "max_wz") if getattr(ros, k) > getattr(bridge, k) + 1e-9]
+    return "; ".join(over) or None
+
+
 class FollowCore:
     """The taught route of a map, waypoint after waypoint, as velocity commands."""
 
     OBSTACLE_PATIENCE_S = 5.0            # as in ssp/mission.py: then the waypoint is skipped. CONFIRM
 
-    def __init__(self, map_dir: str | Path, settings: dict | None = None, limits: SpeedLimits | None = None):
+    def __init__(self, map_dir: str | Path, settings: dict | None = None, limits: SpeedLimits | None = None,
+                 ahead_m: float | None = None):
+        """ahead_m: instead of the taught route, ONE goal this far straight ahead of where the
+        robot is when its first valid pose arrives (the first test on a robot). The way there is
+        planned on the map's grid (ssp/planner.py); without a plan the route stays empty and the
+        command stays zero, with the planner's reason."""
         settings = settings if settings is not None else navconfig.load()
         self.built = mapping.Map.load(map_dir)
+        self.ahead_m, self.plan_why = ahead_m, ""
+        self.planner_config = navconfig.section(settings, "planner", planner.PlannerConfig)
         self.geometry = navconfig.section(settings, "robot", mission.Geometry)
         mission_cfg = navconfig.section(settings, "mission", mission.MissionConfig)
         self.follower = follow.Follower(navconfig.section(settings, "follower", follow.FollowerConfig), limits, self.built.lidar_height_m)
         self.route = mission.teach_waypoints(mission.centre_path(self.built.path, self.geometry),
                                              mission_cfg.waypoint_every_m, mission_cfg.waypoint_every_deg)
+        if ahead_m is not None:
+            self.route, self.plan_why = [], "waiting for the first valid pose to plan from"
         self.index = 0                                   # the waypoint being walked to
         self.goals: list[follow.Goal] = []               # what is left to do for it
         self.pose: tuple[float, float, float] | None = None      # body centre, map frame: the last valid pose
@@ -167,6 +207,25 @@ class FollowCore:
         if valid:
             f = self.geometry.lidar_forward_m
             self.pose, self.pose_stamp = (x - f * math.cos(yaw), y - f * math.sin(yaw), yaw), stamp
+            if self.ahead_m is not None and not self.route and self.index == 0 and self.plan_why.startswith("waiting"):
+                self.plan_ahead()
+
+    def plan_ahead(self) -> None:
+        """The route to the one goal `ahead_m` straight ahead of the body centre, planned once."""
+        x, y, yaw = self.pose
+        goal = (x + self.ahead_m * math.cos(yaw), y + self.ahead_m * math.sin(yaw))
+        plan = planner.Planner(self.built.grid, self.planner_config).plan((x, y), goal)
+        if not plan.ok:
+            self.plan_why = f"no way to the point {self.ahead_m:.1f} m ahead ({goal[0]:.2f}, {goal[1]:.2f}): {plan.why}"
+            self.events.append({"t": round(self.pose_stamp, 3), "kind": "no plan", "detail": self.plan_why})
+            return
+        points = plan.waypoints[1:] or [plan.goal]
+        before = [(x, y)] + points[:-1]
+        self.route = [(px, py, math.atan2(py - by, px - bx) if math.hypot(px - bx, py - by) > 1e-6 else yaw)
+                      for (px, py), (bx, by) in zip(points, before)]
+        self.plan_why = (f"{len(self.route)} waypoint(s), {plan.length_m:.2f} m"
+                         + (f"; the goal was moved by {plan.goal_moved_m:.2f} m to a free place" if plan.goal_moved_m else ""))
+        self.events.append({"t": round(self.pose_stamp, 3), "kind": "plan", "detail": self.plan_why})
 
     def on_scan(self, stamp: float, xyz: np.ndarray) -> None:
         """The latest LiDAR revolution, points in the LiDAR frame, and the time of its last point."""
@@ -193,7 +252,7 @@ class FollowCore:
         goal = self.goal()
         cmd = self.follower.step(now, self.pose, self.pose_stamp, self.valid, goal, self.scan, self.scan_stamp, self.why)
         if self.finished:
-            cmd.detail = "the route is finished"
+            cmd.detail = "the route is finished" if self.route or self.ahead_m is None else self.plan_why
         stop = cmd.stop if cmd.stop not in ("", follow.ARRIVED, follow.NO_GOAL) else ""
         if stop != self._stop:
             if stop:

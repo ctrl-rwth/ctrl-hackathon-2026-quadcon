@@ -143,9 +143,7 @@ def main() -> int:
     finally:
         print(f"ssp_localize: {node.valid} of {node.scans} scans gave a valid pose", flush=True)     # the logger may be gone by now
         node.log_file.close()
-        node.destroy_node()
-        if rclpy.ok():
-            rclpy.shutdown()
+        core.shutdown(rclpy, node)
     return 0
 
 
