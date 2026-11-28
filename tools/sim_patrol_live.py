@@ -172,14 +172,18 @@ def write_scene3d(out: Path, done: bool = False) -> None:
     tr = LIVE.get("trace") or []
     robot = LIVE["robot"]
     pose = tr[-1] if tr else None
+    def views_of(p):
+        return [v for v in VIEWS if v["ladder_at"] and math.dist(v["ladder_at"], p) < 0.5]
+
     if done and LIVE["verdicts"]:
         ladders = [{"id": lid, "position": [round(p[0], 2), round(p[1], 2)], "status": "decided",
-                    "verdict": v, "record": f"../ladder_{lid}.json"} for p, v, lid in LIVE["verdicts"]]
+                    "verdict": v, "record": f"../ladder_{lid}.json", "views": views_of(p)}
+                   for p, v, lid in LIVE["verdicts"]]
     else:
         found = pose["found"] if pose else []
         ladders = [{"id": f"track-{k + 1}", "position": [round(p[0], 2), round(p[1], 2)],
                     "status": "inspected" if any(math.dist(p, q) < 0.3 for q in LIVE["inspected"]) else "found",
-                    "verdict": None} for k, p in enumerate(found)]
+                    "verdict": None, "views": views_of(p)} for k, p in enumerate(found)]
     scene = {
         "schema": "quadcon-scene3d/1",
         "updated": time.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -348,8 +352,47 @@ def run_hook(robot, patrol, reader, inspector, cfg=None, *a, **k):
 
 
 def sim_source_hook(robot):
-    CTX["source"] = _sim_source(robot)
-    return CTX["source"]
+    source = _sim_source(robot)
+    grab = source.grab
+
+    def grab_and_keep():
+        obs = grab()
+        if LIVE["inspecting"] and LIVE.get("out") is not None:
+            save_view(obs)                     # every deliberate view of a ladder, for perception
+        return obs
+
+    source.grab = grab_and_keep
+    CTX["source"] = source
+    return source
+
+
+VIEWS: list[dict] = []
+CLOSE_UP_M = 1.0   # camera closer than this to the ladder: a label close-up, else a view from around it
+
+
+def save_view(obs) -> None:
+    """scene3d/views/view_NNNN.jpg (colour), .png (depth, uint16 mm, 0 = none) and the camera pose.
+    T_world_camera is the 4x4 pose of the colour camera's optical frame (x right, y down, z ahead)
+    in the map frame; K = fx, fy, cx, cy in pixels. Enough to put each pixel into the 3D map."""
+    import cv2
+    folder = LIVE["out"] / "scene3d" / "views"
+    folder.mkdir(parents=True, exist_ok=True)
+    name = f"view_{len(VIEWS) + 1:04d}"
+    cv2.imwrite(str(folder / f"{name}.jpg"), cv2.cvtColor(obs.colour, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 88])
+    if obs.depth is not None:
+        cv2.imwrite(str(folder / f"{name}.png"), np.clip(obs.depth * 1000.0, 0, 65535).astype(np.uint16))
+    T = (obs.truth or {}).get("colour_T_world")
+    ladder = LIVE["ladder"]
+    cam_xy = None if T is None else (float(T[0, 3]), float(T[1, 3]))
+    near = cam_xy is not None and ladder is not None and math.dist(cam_xy, ladder) < CLOSE_UP_M
+    h, w = obs.colour.shape[:2]
+    VIEWS.append({
+        "image": f"views/{name}.jpg", "depth": f"views/{name}.png" if obs.depth is not None else None,
+        "t": round(float(obs.stamp), 2), "kind": "label_close_up" if near else "around",
+        "ladder_at": None if ladder is None else [round(ladder[0], 2), round(ladder[1], 2)],
+        "camera": {"T_world_camera": None if T is None else np.round(T, 5).tolist(),
+                   "K": [round(float(v), 3) for v in obs.colour_k], "size": [w, h],
+                   "optical_frame": "x right, y down, z ahead"}})
 
 
 def navigator_init_hook(self, robot, base, grid, cfg, on_tick):
