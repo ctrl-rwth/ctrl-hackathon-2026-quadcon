@@ -1,0 +1,17 @@
+# Secrets: never commit API keys or bot tokens
+.env
+.env.*
+*.env
+secrets/
+
+# Build output
+.gradle/
+**/build/
+out/
+*.class
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store

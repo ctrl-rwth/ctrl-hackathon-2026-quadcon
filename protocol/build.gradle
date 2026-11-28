@@ -1,0 +1,50 @@
+plugins {
+    id 'java'
+}
+
+group = 'quadcon'
+version = '0.1.0'
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // JSON parsing (single jar, no transitive dependencies)
+    implementation 'com.google.code.gson:gson:2.11.0'
+    // Writing onto the original nesseler PDF form
+    implementation 'org.apache.pdfbox:pdfbox:3.0.3'
+    // Barcode reading on the inspection label (core only, no transitive dependencies)
+    implementation 'com.google.zxing:core:3.5.3'
+
+    testImplementation platform('org.junit:junit-bom:5.11.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Build on any newer JDK, but produce bytecode that runs on Java 17 (Jetson).
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+    options.encoding = 'UTF-8'
+}
+
+test {
+    useJUnitPlatform()
+    testLogging {
+        events 'failed'
+        exceptionFormat 'full'
+    }
+}
+
+// One self-contained jar: java -jar build/libs/ladder-protocol.jar ...
+jar {
+    archiveFileName = 'ladder-protocol.jar'
+    manifest {
+        attributes 'Main-Class': 'quadcon.protocol.Main'
+    }
+    from {
+        configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+}
