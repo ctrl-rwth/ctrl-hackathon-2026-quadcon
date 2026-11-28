@@ -30,3 +30,4 @@ learned_ladders.json
 *.iml
 .vscode/
 .DS_Store
+MUJOCO_LOG.TXT
