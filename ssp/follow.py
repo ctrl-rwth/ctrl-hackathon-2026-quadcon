@@ -1,0 +1,251 @@
+"""Velocity commands that take the robot to a goal pose, and every reason to send none.
+
+    follower = Follower(lidar_height_m=built.lidar_height_m)        # limits: half of ssp.interfaces.SpeedLimits
+    cmd = follower.step(now, pose, pose_stamp, valid, goal, scan_xyz, scan_stamp)
+    base.move(cmd.vx, cmd.vy, cmd.wz)                               # cmd.stop says why it is zero, if it is
+
+The law (the base is holonomic: vx forward, vy to the left, wz about the vertical, body frame):
+
+    v_body = sat( Kp   * R(yaw)^T (p_goal - p) )
+    wz     = sat( Kyaw * wrap(yaw_goal - yaw) )
+
+`sat` shortens the velocity vector without turning it, so the robot still heads for the goal
+when it is limited; the limits are HALF of the base's speed limits (0.30, 0.15 m/s and
+0.5 rad/s with today's values). Inside 0.15 m the translation is zero, inside 5 deg the turn is
+zero, inside both the goal is reached. (A goal may carry a smaller distance of its own; the
+mission uses that for the label reading pose only, see ssp/mission.py.)
+
+The command is all zero, and `Command.stop` names the reason, when
+
+    no goal        nothing to do
+    invalid        the localiser flagged its pose INVALID
+    stale pose     the pose is older than 0.3 s
+    watchdog       no LiDAR scan for 0.3 s: the stop zone cannot be checked. (Second line of
+                   defence: the base's own ssp.interfaces.Watchdog zeroes any command that is
+                   not renewed within 0.5 s, whatever this module does.)
+    obstacle       LiDAR points in the stop zone in the direction of travel
+    arrived        within 0.15 m and 5 deg of the goal
+    held           the goal can only be reached by walking where the LiDAR does not look (see
+                   below) and the goal's heading does not turn the robot towards it: it stands
+
+Stability, and why Kp = 1.0. With a pose that is tau seconds old the position error obeys
+e'(t) = -Kp e(t - tau). Put e = exp(s t): s = -Kp exp(-s tau). On the edge of stability
+s = j w, so j w = -Kp (cos(w tau) - j sin(w tau)): the real part gives w tau = pi / 2, the
+imaginary part w = Kp. The loop is stable exactly while
+
+    Kp < pi / (2 tau)
+
+and it does not even overshoot while Kp tau <= 1 / e (both roots real). tau, from step 2
+(NAV_REPORT.md): a pose describes the END of a scan and is used until the next one is ready,
+0.10 s later, and the slowest fix took 0.065 s, so the pose in use is at most 0.17 s old. On top
+comes whatever the robot needs to act on a command; step 7 tests 0.2 s. With tau = 0.37 s the
+limit is Kp < 4.2 1/s. Chosen: Kp = Kyaw = 1.0 1/s, a gain margin of 4.2 (12 dB), and
+Kp tau = 0.37 = 1 / e: the largest gain without overshoot at that delay. The speed limits only
+lower the effective gain. CONFIRM tau on the robot: it is the one number here that the
+simulation cannot give.
+
+The stop zone. A strip from the LiDAR in the direction of the commanded translation: 0.30 m to
+either side, and as long as the robot is going to go (distance to the goal plus the body ahead
+of the LiDAR), but at most 0.70 m and at least 0.26 m (the body ahead of the LiDAR plus 0.05 m:
+whatever the goal, nothing is let nearer to the nose than that). Three or more points in it,
+between 0.15 and 1.6 m above the floor, stop the robot.
+
+Which points are the robot itself. In the organisers' bag its own shoulders are in more than
+80 % of all scans: 0.12 to 0.28 m to either side of the LiDAR, from 0.17 m behind to 0.07 m
+ahead of it, and nothing else of the robot is seen (tools/bag_dry_run.py replays that bag).
+So points in a box from 0.25 m behind to 0.12 m ahead of the LiDAR and 0.33 m to either side
+are ignored, at any height: the legs below those shoulders are further than that from the
+LiDAR in a straight line, and with a sphere instead of a box they stopped the robot in half
+of the bag's scans while it was walking freely. Ahead of the box the LiDAR sees from its own
+shortest range on; nothing of the robot is there.
+
+The LiDAR sees nothing beyond +-135 deg, so a strip pointing further back than 90 deg has part
+of its near end where nothing is seen, and the translation is withheld. Further than 0.30 m
+from the goal the robot also only translates when the goal is within 35 deg of straight ahead:
+it turns first (the mission gives each leg its direction as goal heading), so that it walks nose
+first with the camera and the dense part of the LiDAR ahead. `Command.held` says when
+translation was withheld.
+
+Why not lower than 0.15 m: in the organisers' bag, with the robot walking at 0.46 m/s, points up
+to 0.10 m above the floor are in the strip in 4 % of all scans, also when the floor is fitted
+afresh in every scan (its own lifted feet, and the steep rings at short range). With 0.15 m the
+strip straight ahead holds three or more points in 2 of 363 scans, and those are a real object.
+
+Fails when: the pose is wrong but flagged valid (it trusts it); something lower than 0.15 m (a
+pallet's edge, a cable ramp) or thinner than three LiDAR points is in the way; an obstacle comes from behind or from the side
+(only the direction of travel is watched); turning on the spot sweeps the body's ends through
+0.55 m while the map is only grown by 0.43 m (ssp/planner.py).
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+
+from . import gridmap
+from .interfaces import SpeedLimits
+
+ARRIVED, NO_GOAL, INVALID, STALE, WATCHDOG, OBSTACLE, HELD = "arrived", "no goal", "invalid", "stale pose", "watchdog", "obstacle", "held"
+
+
+def wrap(angle: float) -> float:
+    return math.atan2(math.sin(angle), math.cos(angle))
+
+
+@dataclass
+class FollowerConfig:
+    kp: float = 1.0                  # 1/s. Limit pi / (2 tau) = 4.2 at tau = 0.37 s; see the module docstring
+    kyaw: float = 1.0                # 1/s. Same loop, same delay, same margin
+    speed_fraction: float = 0.5      # of the base's speed limits (the owner's number)
+    arrive_m: float = 0.15           # (the owner's number)
+    arrive_deg: float = 5.0          # (the owner's number)
+    max_pose_age_s: float = 0.3      # (the owner's number)
+    max_scan_age_s: float = 0.3      # three scans missed at 10 Hz. CONFIRM
+    ahead_deg: float = 35.0          # translate towards a far goal only if it is this near to straight ahead. CONFIRM: the camera sees +-45 deg
+    adjust_m: float = 0.30           # nearer than this the robot may also step sideways. CONFIRM: about one body width
+    fov_half_deg: float = 135.0      # the LiDAR's field of view (the organisers' bag: nothing beyond +-135 deg)
+    fov_edge_deg: float = 45.0       # a strip must point this far inside the field of view: sideways yes, backwards no. CONFIRM
+    stop_distance_m: float = 0.70    # body ahead of the LiDAR 0.21 + 0.37 s at 0.3 m/s = 0.11 + braking 0.05 + 0.33 spare. CONFIRM
+    stop_min_m: float = 0.26         # the strip is never shorter: nose_m + 0.05. CONFIRM
+    stop_half_width_m: float = 0.30  # half the body width 0.23 + 0.07; must stay below the planner's 0.43. CONFIRM
+    nose_m: float = 0.21             # body ahead of the LiDAR: half the B2's length 0.55 minus the LiDAR's 0.34 ahead of the centre. CONFIRM
+    self_front_m: float = 0.12       # the robot's own returns: a box in the LiDAR frame from this far ahead ...
+    self_rear_m: float = 0.25        # ... to this far behind the LiDAR ...
+    self_half_width_m: float = 0.33  # ... and this far to either side. Measured on the organisers' bag plus 0.05 m, see above. CONFIRM on a second recording
+    stop_min_points: int = 3         # one stray return is not an obstacle; a shin at 0.7 m gives ten or more. CONFIRM
+
+
+@dataclass
+class Goal:
+    x: float
+    y: float
+    yaw: float | None = None         # None: any heading will do
+    tolerance_m: float | None = None # None: the config's arrive_m. Smaller only where the task needs it (reading a label)
+
+
+@dataclass
+class Command:
+    vx: float = 0.0
+    vy: float = 0.0
+    wz: float = 0.0
+    stop: str = ""                   # "" while moving, otherwise one of the reasons in the module docstring
+    detail: str = ""                 # the reason in words, for the log
+    held: str = ""                   # translation withheld although the robot may still turn: why
+    distance_m: float = float("nan")
+    yaw_error_deg: float = float("nan")
+    zone_points: int = 0             # LiDAR points found in the stop zone
+
+    @property
+    def arrived(self) -> bool:
+        return self.stop == ARRIVED
+
+    @property
+    def zero(self) -> bool:
+        return self.vx == 0.0 and self.vy == 0.0 and self.wz == 0.0
+
+
+def saturate(vx: float, vy: float, max_vx: float, max_vy: float) -> tuple[float, float]:
+    """The vector shortened until both components are within their limits; its direction is kept."""
+    scale = min(1.0, max_vx / abs(vx) if abs(vx) > 1e-12 else 1.0, max_vy / abs(vy) if abs(vy) > 1e-12 else 1.0)
+    return vx * scale, vy * scale
+
+
+def stop_zone(direction: tuple[float, float], length_m: float, half_width_m: float) -> np.ndarray:
+    """The four corners of the strip, LiDAR frame (x forward, y left), for drawing."""
+    ux, uy = direction
+    side = np.array([-uy, ux]) * half_width_m
+    along = np.array([ux, uy]) * length_m
+    return np.array([side, side + along, -side + along, -side])
+
+
+def points_in_stop_zone(points: np.ndarray, direction: tuple[float, float], length_m: float, config: FollowerConfig,
+                        lidar_height_m: float) -> tuple[int, float]:
+    """(how many obstacle points of the scan lie in the strip, distance of the nearest along it).
+    points: (N, 3) in the LiDAR frame, raw or unbent. An obstacle point is one that the map
+    would count as an obstacle too (ssp.gridmap.obstacle_points: 0.15 to 1.6 m above the floor)
+    and that is not the robot itself."""
+    points = np.asarray(points, float).reshape(-1, 3)
+    points = points[np.isfinite(points).all(axis=1)]
+    if not len(points) or length_m <= 0.0:
+        return 0, float("inf")
+    keep = gridmap.obstacle_points(points, points[:, 2] + lidar_height_m, gridmap.TILT_ALLOWANCE)
+    keep &= ~((points[:, 0] >= -config.self_rear_m) & (points[:, 0] <= config.self_front_m) & (np.abs(points[:, 1]) <= config.self_half_width_m))
+    ux, uy = direction
+    along = points[:, 0] * ux + points[:, 1] * uy
+    across = np.abs(-points[:, 0] * uy + points[:, 1] * ux)
+    inside = keep & (along > 0.0) & (along <= length_m) & (across <= config.stop_half_width_m)
+    return int(inside.sum()), float(along[inside].min()) if inside.any() else float("inf")
+
+
+class Follower:
+    def __init__(self, config: FollowerConfig | None = None, limits: SpeedLimits | None = None, lidar_height_m: float = 0.72):
+        """limits: the base's speed limits (the follower uses `speed_fraction` of them).
+        lidar_height_m: LiDAR above the floor, for the heights in the stop zone (ssp.mapping.Map.lidar_height_m)."""
+        self.config, self.lidar_height_m = config or FollowerConfig(), lidar_height_m
+        full = limits or SpeedLimits()
+        f = self.config.speed_fraction
+        self.max_vx, self.max_vy, self.max_wz = f * full.vx, f * full.vy, f * full.wz
+        self.zone: np.ndarray | None = None          # corners of the strip checked last, LiDAR frame (for a viewer)
+
+    def law(self, pose: tuple[float, float, float], goal: Goal) -> tuple[float, float, float, float, float]:
+        """The control law alone: (vx, vy, wz, distance to the goal, heading error in rad), with the
+        limits and the tolerances but without any of the reasons to stop."""
+        c = self.config
+        x, y, yaw = pose
+        ex, ey = goal.x - x, goal.y - y
+        distance = math.hypot(ex, ey)
+        e_yaw = wrap(goal.yaw - yaw) if goal.yaw is not None else 0.0
+        vx = vy = wz = 0.0
+        if distance > (c.arrive_m if goal.tolerance_m is None else goal.tolerance_m):
+            cos, sin = math.cos(yaw), math.sin(yaw)
+            vx, vy = saturate(c.kp * (cos * ex + sin * ey), c.kp * (-sin * ex + cos * ey), self.max_vx, self.max_vy)
+        if abs(e_yaw) > math.radians(c.arrive_deg):
+            wz = max(-self.max_wz, min(self.max_wz, c.kyaw * e_yaw))
+        return vx, vy, wz, distance, e_yaw
+
+    def step(self, now: float, pose: tuple[float, float, float] | None, pose_stamp: float | None, valid: bool,
+             goal: Goal | None, scan: np.ndarray | None, scan_stamp: float | None, why_invalid: str = "") -> Command:
+        """now: the time on the sensors' clock. pose: (x, y, yaw) of the point that is steered (the
+        body centre) in the map frame, with the time it belongs to and the localiser's verdict.
+        scan: (N, 3) points of the latest LiDAR revolution in the LiDAR frame, and its time."""
+        c = self.config
+        self.zone = None
+        if goal is None:
+            return Command(stop=NO_GOAL, detail="no goal")
+        if not valid or pose is None or pose_stamp is None:
+            return Command(stop=INVALID, detail=f"localisation INVALID: {why_invalid or 'no pose'}")
+        age = now - pose_stamp
+        if not age <= c.max_pose_age_s:
+            return Command(stop=STALE, detail=f"the pose is {age:.2f} s old (limit {c.max_pose_age_s:.1f} s)")
+        scan_age = now - scan_stamp if scan is not None and scan_stamp is not None else float("inf")
+        if not scan_age <= c.max_scan_age_s:
+            return Command(stop=WATCHDOG, detail="watchdog: no LiDAR scan" + (f" for {scan_age:.2f} s" if math.isfinite(scan_age) else " yet"))
+        vx, vy, wz, distance, e_yaw = self.law(pose, goal)
+        out = Command(distance_m=distance, yaw_error_deg=math.degrees(e_yaw))
+        if vx == 0.0 and vy == 0.0 and wz == 0.0:
+            out.stop, out.detail = ARRIVED, f"goal reached: {distance:.2f} m and {math.degrees(e_yaw):+.1f} deg off"
+            return out
+        if vx != 0.0 or vy != 0.0:
+            speed = math.hypot(vx, vy)
+            direction = (vx / speed, vy / speed)
+            bearing = math.degrees(math.atan2(vy, vx))                 # of the direction of travel, body frame
+            if abs(bearing) > c.fov_half_deg - c.fov_edge_deg + 1e-6:
+                vx = vy = 0.0
+                out.held = f"the direction of travel ({bearing:+.0f} deg) is outside what the LiDAR sees"
+            elif distance > c.adjust_m and abs(bearing) > c.ahead_deg:
+                vx = vy = 0.0
+                out.held = f"turning first: the goal is {bearing:+.0f} deg off straight ahead"
+            else:
+                length = max(c.stop_min_m, min(c.stop_distance_m, distance + c.nose_m))
+                self.zone = stop_zone(direction, length, c.stop_half_width_m)
+                n, nearest = points_in_stop_zone(scan, direction, length, c, self.lidar_height_m)
+                out.zone_points = n
+                if n >= c.stop_min_points:
+                    out.stop = OBSTACLE
+                    out.detail = f"obstacle: {n} LiDAR points in the stop zone, the nearest {nearest:.2f} m away in the direction of travel"
+                    return out
+        out.vx, out.vy, out.wz = vx, vy, wz
+        if out.zero:                         # translation withheld and no turn left to do: it would stand for ever
+            out.stop, out.detail = HELD, out.held
+        return out

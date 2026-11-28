@@ -72,6 +72,7 @@ SensorSource -> detector -> measure (floor, angle, base) -> tracker -> label rea
 | `ssp/pdf_form.py`, `ssp/outputs.py` | Filled PDF form per ladder, JSON, HTML overview. |
 | `ssp/gridmap.py` | Occupancy grid from LiDAR scans, A*. |
 | `ssp/planner.py` | A path on that grid as a few waypoints: obstacles grown by half the robot's width plus a margin; a blocked goal is moved to the nearest free cell and the plan says so. |
+| `ssp/follow.py` | Velocity commands to a goal pose (a P law on a holonomic base, half the speed limits), and every reason to command zero: pose INVALID or old, no scan, LiDAR points in the stop zone, goal reached. |
 | `ssp/localize.py` | Pose in a map built before: every scan registered against the fixed map (KISS-ICP's ICP), with a quality value; a fix it does not believe is flagged INVALID. |
 | `ssp/observations.py`, `ssp/privacy.py`, `ssp/notify.py` | Fire-safety observations from the second nesseler checklist, blurring of people, Telegram messages (off by default). |
 | `sim/generate.py`, `sim/truth.py` | Seeded site generator (12 ladders per site) and ground truth in the protocol's schema. |

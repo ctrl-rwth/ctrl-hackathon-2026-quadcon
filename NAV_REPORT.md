@@ -224,3 +224,53 @@ Weak: the planned point is the body centre and the map is grown by half the WIDT
 1.1 m long; turning on the spot it sweeps 0.55 m. Next to a wall a planned turn can therefore
 bring nose or tail closer than the margin. Nothing here replans around something that was
 not there while mapping; the follower's stop zone is what keeps the robot off it.
+
+## Step 4. Waypoint follower: done
+
+`ssp/follow.py`.
+
+```bash
+python -m pytest -q tests/test_follow.py             # 14 tests
+```
+
+`v_body = sat(Kp R(yaw)^T (p_goal - p))`, `wz = sat(Kyaw wrap(yaw_goal - yaw))`, limits at
+half of `ssp.interfaces.SpeedLimits` (0.30 and 0.15 m/s, 0.5 rad/s), `sat` shortening the
+vector without turning it. Zero inside 0.15 m and 5 deg. Zero, with the reason in
+`Command.stop`, when the localisation is INVALID, the pose older than 0.3 s, no scan for
+0.3 s, LiDAR points in the stop zone, or the goal reached. The base's own watchdog
+(`ssp.interfaces.Watchdog`, 0.5 s) stays the second line.
+
+**Gain.** With a pose that is tau old the error obeys `e'(t) = -Kp e(t - tau)`: stable while
+`Kp < pi / (2 tau)`, no overshoot while `Kp tau <= 1/e` (derivation in the module docstring).
+tau = 0.17 s from step 2 plus 0.2 s for the robot's reaction (step 7's case) = 0.37 s, so the
+limit is 4.2 1/s. Chosen `Kp = Kyaw = 1.0`: gain margin 4.2 (12 dB), and exactly the largest
+gain without overshoot at that delay. A test integrates the delayed loop: 0.9 of the limit
+dies out, 1.1 of it grows, the chosen gain does not overshoot; and a point robot with a pose
+0.17 s old and commands 0.2 s late stops at the goal without passing it.
+
+**The stop zone, checked on the organisers' bag** (364 scans, the robot walking at a median of
+0.46 m/s; the numbers come from running `ssp.follow.points_in_stop_zone` over every scan of
+the bag, typed into the shell):
+
+| Strip | Scans with 3 or more points in it |
+|---|---|
+| straight ahead, 0.70 m, robot's own returns masked as a SPHERE of 0.35 m | 152 of 363 (42 %): its own legs |
+| straight ahead, 0.70 m, own returns masked as the BOX that the bag shows | **2 of 364 (0.5 %)**, a real object (54 points) |
+| straight ahead, 0.26 m (the shortest strip) | 0 of 364 |
+| to the left / to the right, 0.51 m (side steps of at most 0.3 m only) | 32 / 3 of 364 |
+
+The first row is what the first version did: it would have stopped the real robot every
+other scan. The robot's own shoulders are in more than 80 % of the bag's scans, 0.12 to 0.28 m
+to either side of the LiDAR and from 0.17 m behind to 0.07 m ahead of it; nothing of it is
+seen ahead. The lower height limit stays 0.15 m: with 0.08 m, three or more points lie in the
+strip between 0.35 and 0.70 m ahead in 14 of 364 scans (3.8 %), and in 13 when the floor is
+fitted afresh in every scan.
+
+**Two rules that the formula does not contain.** The LiDAR sees nothing behind +-135 deg, so
+the translation is withheld when it would point further back than 90 deg. And further than
+0.30 m from the goal the robot only translates when the goal is within 35 deg of straight
+ahead: it turns first. `Command.held` says when. Both `CONFIRM`.
+
+Weak: only the direction of travel is watched; nothing lower than 0.15 m or thinner than
+three LiDAR points stops the robot; the side strips see the robot's own legs or whoever
+walks beside it in 9 % of the bag's scans.
