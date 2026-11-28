@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Drive the robot through the MuJoCo mock site with the keyboard.
 
-    python tools/sim_teleop.py [--record out/sim/teleop] [--view [--map DIR]] [--seconds N]
+    python tools/sim_teleop.py [--site H13] [--record out/sim/teleop] [--view [--map DIR]] [--seconds N]
+
+--site: default (the hand-made site), s1..s5, seed:<n>, or a hard-set site H04..H18, REG01..REG03
+(sim/hardset.py; on H18 the people walk). On a Mac start it with mjpython.
 
 Keys (click the 3D view first):
     UP / DOWN       faster forward / backward (steps of 0.1 m/s, max 1.0)
@@ -195,8 +198,21 @@ class LiveView:
         self.view.close()
 
 
+def make_robot(name: str) -> SimRobot:
+    """The robot on the named site; a hard-set site brings its people along."""
+    from sim import generate, hardset
+    if name == "default":
+        return SimRobot()
+    build = ROOT / "out" / "sim" / f"build_{name.replace(':', '_')}"
+    if name.split()[0].upper() in hardset.NAMES:
+        hs = hardset.get(name)
+        return SimRobot(site=hs.site, build_dir=build, people=list(hs.walkers))
+    return SimRobot(site=generate.get_site(name), build_dir=build)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--site", default="default", help="default, s1..s5, seed:<n>, or a hard-set site H04..H18, REG01..REG03")
     ap.add_argument("--record", metavar="DIR", help="store camera frames and LiDAR scans here")
     ap.add_argument("--seconds", type=float, default=0.0, help="close by itself after this long (for tests)")
     ap.add_argument("--view", action="store_true", help="watch sensors (and with --map the localisation) in Rerun")
@@ -207,7 +223,7 @@ def main() -> int:
     if a.map and not a.view:
         ap.error("--map needs --view")
 
-    robot = SimRobot()
+    robot = make_robot(a.site)
     tap = Tap(robot) if a.view else None
     rec = Recorder(robot, Path(a.record)) if a.record else None
     live = None
