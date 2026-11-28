@@ -19,6 +19,7 @@ import math
 import numpy as np
 
 from . import layout as L
+from .fixtures import Fixture
 
 MANUFACTURERS = ("Alpenstieg", "Nordholm", "Kraxelwerk", "Sprossfix", "Hochwerk")      # invented
 N_LADDERS = 12
@@ -199,7 +200,47 @@ def generate_site(seed: int, n_ladders: int = N_LADDERS) -> L.Site:
                 taken.append(spots[i])
                 break
     return L.Site(name=f"Mock site, seed {seed}", date=site_date, bounds=base.bounds, boxes=tuple(walls + extra_boxes),
-                  ladders=tuple(ladders), start_pose=base.start_pose, distractors=tuple(distractors))
+                  ladders=tuple(ladders), start_pose=base.start_pose, distractors=tuple(distractors),
+                  fixtures=site_fixtures(seed, taken))
+
+
+# Wall places for fire-safety fixtures: (point on the wall face, direction it faces).
+FIXTURE_WALLS = (((0.0, 5.6), 0), ((10.0, 6.4), 180), ((10.0, 3.6), 180), ((6.3, 10.0), -90), ((3.0, 0.0), 90),
+                 ((12.2, 5.0), 180), ((12.4, 4.2), 0), ((12.4, 5.9), 0), ((10.2, 0.9), 0), ((10.2, 9.1), 0))
+FIXTURE_FLOOR = ((3.2, 5.0), (7.2, 5.0), (13.0, 9.2), (15.7, 4.2), (13.0, 0.8), (0.8, 5.4), (11.2, 5.0))
+
+
+def site_fixtures(seed: int, taken: list | None = None) -> tuple:
+    """Extinguishers, exit signs, a first-aid kit, sometimes a waste pile and a gas bottle,
+    with the faults varied by seed so that every outcome occurs across the presets."""
+    rng = np.random.default_rng(seed + 500)
+    taken = list(taken or [])
+    walls = [w for w in FIXTURE_WALLS if _clear((w[0][0] + 0.6 * math.cos(math.radians(w[1])), w[0][1] + 0.6 * math.sin(math.radians(w[1]))), taken, 1.3)]
+    order = list(rng.permutation(len(walls)))
+    take_wall = lambda: walls[order.pop()] if order else None
+    out = []
+
+    def wall(name: str, kind: str, **kw) -> None:
+        w = take_wall()
+        if w is not None:
+            out.append(Fixture(name, kind, w[0], float(w[1]), **kw))
+            taken.append((w[0][0] + 0.6 * math.cos(math.radians(w[1])), w[0][1] + 0.6 * math.sin(math.radians(w[1]))))
+
+    wall("fx_extinguisher_1", "extinguisher", blocked=seed % 3 == 1, overdue=seed % 4 == 2)
+    wall("fx_extinguisher_2", "extinguisher")
+    wall("fx_exit_sign_1", "exit_sign")
+    wall("fx_exit_door_1", "exit_door", blocked=seed % 2 == 1)
+    if seed % 5 != 3:
+        wall("fx_first_aid_1", "first_aid")
+    floor = [p for p in FIXTURE_FLOOR if _clear(p, taken, 1.6)]
+    rng.shuffle(floor)
+    if seed % 2 == 0 and floor:
+        out.append(Fixture("fx_waste_pile_1", "waste_pile", floor.pop()))
+        taken.append(out[-1].xy)
+    floor = [p for p in floor if _clear(p, taken, 1.6)]
+    if seed % 3 != 0 and floor:
+        out.append(Fixture("fx_gas_bottle_1", "gas_bottle", floor.pop()))
+    return tuple(out)
 
 
 def _leaning(kw: dict, wall_point, yaw, angle, length, room) -> L.Ladder:
@@ -214,7 +255,10 @@ PRESET_SEEDS = {"s1": 1, "s2": 2, "s3": 3, "s4": 4, "s5": 5}
 
 def get_site(name: str) -> L.Site:
     if name == "default":
-        return L.default_site()
+        import dataclasses
+        site = L.default_site()
+        busy = [l.footprint()[0] for l in site.ladders] + [b.center for b in site.boxes if b.kind not in ("wall",)] + [site.start_pose[:2]]
+        return dataclasses.replace(site, fixtures=site_fixtures(0, busy))
     if name in PRESET_SEEDS:
         return generate_site(PRESET_SEEDS[name])
     if name.startswith("seed:"):

@@ -13,7 +13,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from . import ladders, textures
+from . import fixtures, ladders, textures
 from . import layout as L
 from . import sensors as S
 
@@ -177,6 +177,7 @@ def site_xml(site: L.Site, texture_files: dict[str, Path]) -> str:
     <camera name="overview" pos="{cx:.4g} {cy - 1.5:.4g} 19" xyaxes="1 0 0 0 1 0" fovy="50"/>
     {chr(10).join(_box_xml(b) for b in (*site.boxes, *pallets))}
     {chr(10).join(_distractor_xml(d) for d in site.distractors)}
+    {chr(10).join(fixtures.fixture_xml(f) for f in site.fixtures)}
     {chr(10).join(_ladder_xml(l) for l in site.ladders)}
   </worldbody>
 </mujoco>

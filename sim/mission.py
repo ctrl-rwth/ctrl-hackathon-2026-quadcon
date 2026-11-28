@@ -169,8 +169,45 @@ def _depth_at(depth: np.ndarray, u: float, v: float, k) -> np.ndarray | None:
     return np.array([(u - k[2]) * z / k[0], (v - k[3]) * z / k[1], z])
 
 
-def run(robot: SimRobot, patrol: Patrol, reader, inspector, cfg: MissionConfig | None = None, log=print) -> dict:
+OBSERVATION_BATCH = 6          # survey frames per call of the site observer
+
+
+def run(robot: SimRobot, patrol: Patrol, reader, inspector, cfg: MissionConfig | None = None, log=print,
+        observer=None, today=None) -> dict:
+    """observer: stand-in for the model that judges the fire-safety items (sim.fixtures.MockSiteObserver)
+    or None to skip them. today: date for the extinguisher sticker rule."""
+    from ssp import observations as O
+    from ssp.record import Sticker
     cfg = cfg or MissionConfig()
+    batch: list = []
+    site_batches: list = []
+
+    def flush() -> None:
+        if observer is None or not batch:
+            batch.clear()
+            return
+        names = [o.name for o in batch]
+        result = O.parse_answer(observer.answer_text(batch), names)
+        used = {a.frame for a in result.answers if a.frame} | {u.frame for u in result.urgent}
+        # The extinguisher's sticker: the reader's answer (here from ground truth) through the ladder date rule.
+        for overdue, name, k in observer.extinguisher_stickers(batch):
+            month = today.month if today else 11
+            year = (today.year if today else 2026) + (-1 if overdue else 1)
+            answer = O.extinguisher_inspection(Sticker(found=True, readable=True, next_month=month, next_year=year, confidence=0.9),
+                                               today, names[k])
+            result.answers = [a for a in result.answers if a.item_id != answer.item_id or a.status == O.SEEN_PROBLEM] + \
+                             ([answer] if not any(a.item_id == answer.item_id and a.status == O.SEEN_PROBLEM for a in result.answers) else [])
+            used.add(names[k])
+        for o in batch:
+            if o.name in used:
+                patrol.save_photo(o)
+        for a in result.answers:
+            a.frame = f"{a.frame}.jpg" if a.frame else None
+        for u in result.urgent:
+            u.frame = f"{u.frame}.jpg"
+        site_batches.append(result)
+        batch.clear()
+
     source, base = SimSource(robot), SimBase(robot)
     grid = nav.Grid(robot.site, cfg.plan_inflate_m)
     path: list[tuple[float, float]] = []
@@ -180,6 +217,10 @@ def run(robot: SimRobot, patrol: Patrol, reader, inspector, cfg: MissionConfig |
         obs = source.grab()
         state["frames"] += 1
         patrol.observe(obs)
+        if observer is not None:
+            batch.append(obs)
+            if len(batch) >= OBSERVATION_BATCH:
+                flush()
         return obs
 
     def on_tick() -> None:
@@ -204,6 +245,7 @@ def run(robot: SimRobot, patrol: Patrol, reader, inspector, cfg: MissionConfig |
             navi.settle()
             state["observe"] = True
             look()
+    flush()
     log(f"survey: {reached}/{len(points)} points reached, {state['frames']} frames, {len(patrol.tracks())} ladders so far")
     survey_ticks = state["tick"]
 
@@ -219,10 +261,11 @@ def run(robot: SimRobot, patrol: Patrol, reader, inspector, cfg: MissionConfig |
             _inspect(track, robot, patrol, navi, source, reader, inspector, cfg, state, stats)
     navi.go_to(*robot.site.start_pose[:2])
     base.stop()
+    flush()
     length = sum(math.dist(a, b) for a, b in zip(path, path[1:]))
     return {"survey_points": len(points), "survey_points_reached": reached, "frames": state["frames"],
             "sim_seconds": state["tick"] * DT, "survey_seconds": survey_ticks * DT, "metres_driven": length,
-            "path": path, **stats}
+            "path": path, "site_batches": site_batches, **stats}
 
 
 def _inspect(track: Track, robot: SimRobot, patrol: Patrol, navi: Navigator, source: SimSource, reader, inspector,

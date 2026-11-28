@@ -202,6 +202,7 @@ class Site:
     start_pose: tuple[float, float, float]      # x, y, yaw (rad)
 
     distractors: tuple = ()                     # Box-like things that look a little like ladders
+    fixtures: tuple = ()                        # sim.fixtures.Fixture: extinguishers, exit signs, first-aid kit ...
 
     def ladder(self, ladder_id: str) -> Ladder:
         return next(l for l in self.ladders if l.ladder_id == ladder_id)
@@ -210,6 +211,9 @@ class Site:
         """Floor rectangles (centre, size, yaw_deg) of everything the robot must not walk into."""
         out = [(b.center, (b.size[0], b.size[1]), b.yaw_deg) for b in (*self.boxes, *self.distractors)]
         out += [l.footprint() for l in self.ladders]
+        if self.fixtures:
+            from .fixtures import footprint
+            out += [fp for fp in (footprint(f) for f in self.fixtures) if fp is not None]
         return out
 
     def ground_truth(self) -> list[dict]:

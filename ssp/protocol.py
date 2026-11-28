@@ -110,8 +110,32 @@ def _card(r: LadderRecord, photo_dir: str) -> str:
 </section>"""
 
 
+_OUTCOME_CLASS = {"fine": "OK", "problem": "NOT_OK", "please_check": "PLEASE_CHECK"}
+_OUTCOME_TEXT = {"fine": "Fine", "problem": "Problem", "please_check": "Please check"}
+
+
+def _observations_section(obs, photo_dir: str) -> str:
+    """Fire-safety observations, kept apart from the ladder protocol."""
+    if obs is None:
+        return ""
+    rows = "".join(
+        f'<tr><td>{_e(o.item.german)}<br><span class="de">{_e(o.item.question)}</span></td>'
+        f'<td><span class="pill {_OUTCOME_CLASS[o.outcome]}">{_OUTCOME_TEXT[o.outcome]}</span></td>'
+        f'<td>{_e(o.note)}{_imgs([e for e in o.evidence if e][:1], photo_dir)}</td></tr>' for o in obs.outcomes)
+    urgent = "".join(f'<li><strong>{_e(u.kind)}</strong>: {_e(u.note)} ({u.confidence:.2f}){_imgs([u.frame], photo_dir)}</li>' for u in obs.urgent)
+    person = "".join(f"<li>{_e(x)}</li>" for x in obs.open_for_person)
+    return f"""<section class="card" id="site-observations">
+<div class="head"><h2>Site observations (first aid and fire protection)</h2></div>
+<p class="small">From nesseler's checklist "Erste Hilfe und Brandschutz": only the items a camera can observe.
+"Please check" means not seen or not sure; it never means fine. People are not identified: {'a person was in view on this patrol' if obs.person_seen else 'no person was reported in view'}.</p>
+{f'<p><strong class="s-defect">Urgent</strong></p><ul>{urgent}</ul>' if urgent else ''}
+<table><tr><th>Checklist item</th><th>Result</th><th>Note and evidence</th></tr>{rows}</table>
+<strong>To be completed by a person</strong><ul class="small">{person}</ul>
+</section>"""
+
+
 def render(records: list[LadderRecord], site: str = "Test course", photo_dir: str = "photos",
-           now: dt.datetime | None = None) -> str:
+           now: dt.datetime | None = None, observations=None) -> str:
     now = now or dt.datetime.now()
     counts = {v: sum(1 for r in records if (r.verdict or V_CHECK) == v) for v in (V_OK, V_CHECK, V_NOT_OK)}
     summary = "".join(f'<span class="pill {v}">{_VERDICT_TEXT[v]}: {n}</span>' for v, n in counts.items())
@@ -122,4 +146,4 @@ def render(records: list[LadderRecord], site: str = "Test course", photo_dir: st
 <h1>Ladder inspection protocol</h1>
 <p class="meta">{_e(site)} · generated {now:%d.%m.%Y %H:%M} · {len(records)} ladders · structure follows the checklist for ladders and steps (BGI 694 template).
 "OK" refers to the items the robot can observe; items marked "Not assessed by robot" still need a person.</p>
-<div class="sum">{summary}</div>{cards}</main></body></html>"""
+<div class="sum">{summary}</div>{cards}{_observations_section(observations, photo_dir)}</main></body></html>"""

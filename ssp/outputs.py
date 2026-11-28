@@ -21,7 +21,8 @@ def _safe(name: str) -> str:
 
 
 def write_all(records: list[LadderRecord], out_dir: str | Path, today: dt.date, site: str = "Test course",
-              photo_dir: str = "photos", rules: Rules = Rules(), pdf: bool = True, decide: bool = True) -> dict[str, Path]:
+              photo_dir: str = "photos", rules: Rules = Rules(), pdf: bool = True, decide: bool = True,
+              observations=None) -> dict[str, Path]:
     """Normalise, decide and write every output. `photo_dir` is relative to `out_dir`.
 
     A failure on one ladder's PDF is reported in the returned dict under "errors" and does not
@@ -49,6 +50,7 @@ def write_all(records: list[LadderRecord], out_dir: str | Path, today: dt.date, 
             except Exception as e:               # noqa: BLE001 - one bad record must not lose the rest
                 errors.append(f"{r.ladder_id}: PDF not written ({type(e).__name__}: {e})")
     (out / "protocol.html").write_text(
-        protocol.render(records, site=site, photo_dir=photo_dir, now=dt.datetime.combine(today, dt.time(12, 0))),
+        protocol.render(records, site=site, photo_dir=photo_dir, now=dt.datetime.combine(today, dt.time(12, 0)),
+                        observations=observations),
         encoding="utf-8")
     return {"records": out / "records.json", "html": out / "protocol.html", "pdf_dir": out / "pdf", "errors": errors}

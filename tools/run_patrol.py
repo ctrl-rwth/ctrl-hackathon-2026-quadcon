@@ -49,16 +49,27 @@ def track_table(patrol: Patrol) -> list[dict]:
 
 def run_sim(a, out: Path) -> dict:
     import cv2
-    from sim import generate, mission, standins, truth
+    from sim import fixtures, generate, mission, standins, truth
     from sim.robot import SimRobot
+    from ssp import observations as O
     from ssp.detector import YoloLadderDetector
 
     site = generate.get_site(a.site)
     robot = SimRobot(site=site, seed=a.seed, build_dir=out / "sim_build")
     patrol = Patrol(YoloLadderDetector(a.weights, imgsz=a.imgsz), out)
     reader, inspector = standins.MockLabelReader(a.seed), standins.MockInspector(a.seed)
-    stats = mission.run(robot, patrol, reader, inspector)
-    records, result = decide_and_write(patrol, site.date, site.name, pdf=not a.no_pdf)
+    observer = fixtures.MockSiteObserver(a.seed) if site.fixtures else None
+    stats = mission.run(robot, patrol, reader, inspector, observer=observer, today=site.date)
+    site_obs = O.summarise(stats.pop("site_batches")) if observer else None
+    records, result = decide_and_write(patrol, site.date, site.name, pdf=not a.no_pdf, observations=site_obs)
+    if site_obs is not None:
+        (out / "site_observations.json").write_text(json.dumps({
+            "outcomes": {o.item.id: {"outcome": o.outcome, "note": o.note, "evidence": o.evidence, "confidence": o.confidence} for o in site_obs.outcomes},
+            "urgent": [u.__dict__ for u in site_obs.urgent], "person_seen": site_obs.person_seen,
+            "open_for_person": list(site_obs.open_for_person), "model_problems": site_obs.model_problems,
+            "observer": "MOCK: ground truth with injected errors (sim/fixtures.py)", "observer_calls": observer.calls,
+            "truth": fixtures.truth(site.fixtures)}, indent=1), encoding="utf-8")
+    messages = notify_all(out, records, site_obs)
     (out / "tracks.json").write_text(json.dumps(track_table(patrol), indent=1), encoding="utf-8")
     rows = truth.truth_rows(site)
     (out / "ground_truth.json").write_text(json.dumps(rows, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -85,13 +96,33 @@ def run_sim(a, out: Path) -> dict:
             "pose": "simulator truth", "map": "site floor plan (not built from sensor data)",
             "detector": f"{a.weights} imgsz {a.imgsz}", "reader_calls": reader.calls, "inspector_calls": inspector.calls,
             "vlm_image_calls": 0, **stats, "frames_observed": patrol.frames_seen, "boxes": patrol.boxes_seen,
-            "records": len(records), "errors": result["errors"], "today": site.date.isoformat()}
+            "records": len(records), "errors": result["errors"], "today": site.date.isoformat(), **messages}
+
+
+def notify_all(out: Path, records, site_obs) -> dict:
+    """Messages to the site manager, if switched on (SSP_NOTIFY=1 and a Telegram token in the environment)."""
+    from ssp import notify
+    n = notify.from_environment(out / "photos")
+    if n.active:
+        for r in records:
+            n.ladder(r)
+        if site_obs is not None:
+            for u in site_obs.urgent:
+                n.urgent(u.kind, u.note, u.frame)
+            for o in site_obs.outcomes:
+                if o.outcome == "problem":
+                    n.routine(o.item.id, f"Problem: {o.item.question} -> {o.note}")
+        n.finish()
+    return {"notifier": "on" if n.active else "off (needs SSP_NOTIFY=1, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID)",
+            "messages_sent": n.count, "message_failures": len(n.failures)}
 
 
 def run_bag(a, out: Path) -> dict:
     from ssp.detector import YoloLadderDetector
+    from ssp.privacy import PersonDetector
     source = FolderSource(a.folder, CameraMount(a.camera_ahead_of_lidar, a.camera_left_of_lidar), every=a.every)
-    patrol = Patrol(YoloLadderDetector(a.weights, imgsz=a.imgsz), out)
+    patrol = Patrol(YoloLadderDetector(a.weights, imgsz=a.imgsz), out,
+                    anonymiser=None if a.no_blur else PersonDetector(a.weights))
     with_pose = 0
     for obs in source.frames():
         with_pose += obs.pose is not None
@@ -103,7 +134,8 @@ def run_bag(a, out: Path) -> dict:
             "item_inspector": "none", "pose": "KISS-ICP trajectory (LiDAR), camera offset from the tape measure. CONFIRM",
             "detector": f"{a.weights} imgsz {a.imgsz}", "vlm_image_calls": 0, "frames_observed": patrol.frames_seen,
             "frames_with_pose": with_pose, "boxes": patrol.boxes_seen, "tracks_unconfirmed": len(patrol.tracker.tracks),
-            "records": len(records), "errors": result["errors"], "today": today.isoformat()}
+            "people_blurred_in_evidence": not a.no_blur, "evidence_photos_with_people": patrol.photos_with_people,
+            "records": len(records), "errors": result["errors"], "today": today.isoformat(), **notify_all(out, records, None)}
 
 
 def main() -> int:
@@ -120,6 +152,7 @@ def main() -> int:
     ap.add_argument("--weights", default="yolov8m-oiv7.pt")
     ap.add_argument("--imgsz", type=int, default=640)
     ap.add_argument("--no-pdf", action="store_true")
+    ap.add_argument("--no-blur", action="store_true", help="bag: do not blur people in the evidence photos")
     ap.add_argument("--no-eval", action="store_true")
     a = ap.parse_args()
     out = Path(a.out)

@@ -127,7 +127,28 @@ def evaluate_site(folder: Path) -> dict:
         ladders.append(entry)
     false = [{"record_id": r["ladder_id"], "position_map": r.get("position_map"), "verdict": r.get("verdict"),
               "photos": r.get("photos", [])} for i, r in enumerate(records) if i not in used]
-    return {"folder": str(folder), "site": run.get("site", folder.name), "run": run, "ladders": ladders, "false_records": false}
+    return {"folder": str(folder), "site": run.get("site", folder.name), "run": run, "ladders": ladders, "false_records": false,
+            "observations": evaluate_observations(folder)}
+
+
+def evaluate_observations(folder: Path) -> dict | None:
+    """Fire-safety items: what the patrol reported against what is on the simulated site.
+
+    truth 'fine' or 'problem' must be reported as such; truth 'absent' (nothing there to see)
+    must be 'please_check'. Reporting 'please_check' for something that is there is 'open';
+    everything else is 'wrong'. Every urgent observation is a false alarm: the sites have none."""
+    path = folder / "site_observations.json"
+    if not path.is_file():
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    expected = {"fine": "fine", "problem": "problem", "absent": "please_check"}
+    items = {}
+    for item_id, truth in data["truth"].items():
+        got = data["outcomes"][item_id]["outcome"]
+        result = "correct" if got == expected[truth] else ("open" if got == "please_check" else "wrong")
+        items[item_id] = {"truth": truth, "reported": got, "result": result, "note": data["outcomes"][item_id]["note"]}
+    return {"items": items, "urgent_false_alarms": len(data["urgent"]), "observer": data.get("observer"),
+            "model_problems": len(data.get("model_problems", []))}
 
 
 def summarise(sites: list[dict]) -> dict:
@@ -157,7 +178,16 @@ def summarise(sites: list[dict]) -> dict:
                     fields[name][value] += 1
             if "angle_error_deg" in l["detail"]:
                 angle_err.append((l["detail"]["angle_error_deg"], l["detail"]["angle_sigma_deg"]))
+    obs_items: dict[str, Counter] = defaultdict(Counter)
+    s["urgent_false_alarms"] = 0
+    for site in sites:
+        if site.get("observations"):
+            s["urgent_false_alarms"] += site["observations"]["urgent_false_alarms"]
+            for item_id, v in site["observations"]["items"].items():
+                obs_items[item_id][v["result"]] += 1
+                obs_items[item_id][f"truth_{v['truth']}"] += 1
     return {"totals": s, "fields": {k: dict(v) for k, v in fields.items()}, "items": dict(items),
+            "observations": {k: dict(v) for k, v in obs_items.items()},
             "verdicts": {f"{t} -> {v}": n for (t, v), n in sorted(verdicts.items())}, "angle_errors": angle_err,
             "by_state": {k: dict(v) for k, v in sorted(by_state.items())}}
 
@@ -236,6 +266,19 @@ def markdown(sites: list[dict], out_path: Path) -> str:
     lines += ["", "## By state", "", "| State | Found | Missed | OK | PLEASE_CHECK | NOT_OK |", "|---|---|---|---|---|---|"]
     for state, c in total["by_state"].items():
         lines.append(f"| {state} | {c.get('found', 0)} | {c.get('missed', 0)} | {c.get('OK', 0)} | {c.get('PLEASE_CHECK', 0)} | {c.get('NOT_OK', 0)} |")
+    if total["observations"]:
+        observer = next((s["observations"]["observer"] for s in sites if s.get("observations")), "")
+        lines += ["", "## Site observations (first aid and fire protection)", "",
+                  f"Observer: {observer}. None of this was tested on the real course.", "",
+                  f"**Urgent observations reported: {t['urgent_false_alarms']}** (the sites contain none, so each one is a false alarm; target 0)", "",
+                  "| Item | Sites where it is fine / a problem / not there | Correct | Wrong | Left open |", "|---|---|---|---|---|"]
+        for item_id, c in total["observations"].items():
+            lines.append(f"| {item_id} | {c.get('truth_fine', 0)} / {c.get('truth_problem', 0)} / {c.get('truth_absent', 0)} | "
+                         f"{c.get('correct', 0)} | {c.get('wrong', 0)} | {c.get('open', 0)} |")
+        wrong = [f"{s['site']} {k}: reported {v['reported']}, truth {v['truth']} ({v['note']})" for s in sites if s.get("observations")
+                 for k, v in s["observations"]["items"].items() if v["result"] == "wrong"]
+        if wrong:
+            lines += ["", "Wrong: " + "; ".join(wrong) + "."]
     lines += ["", "## The ten worst cases", ""]
     for k, c in enumerate(worst_cases(sites), start=1):
         l = c["ladder"]
@@ -264,7 +307,8 @@ def main() -> int:
     out.with_suffix(".json").write_text(json.dumps({"summary": summary, "sites": sites}, indent=1, default=str), encoding="utf-8")
     t = summary["totals"]
     print(f"{out}: {t['found']}/{t['ladders']} ladders found, {t['missed']} missed, {t['duplicates']} duplicates, "
-          f"{t['false_records']} records without a ladder, FALSE OK {t['false_ok']}, false alarms {t['false_alarm']}")
+          f"{t['false_records']} records without a ladder, FALSE OK {t['false_ok']}, false alarms {t['false_alarm']}, "
+          f"urgent false alarms {t['urgent_false_alarms']}")
     print("verdicts:", summary["verdicts"])
     return 1 if t["false_ok"] else 0
 

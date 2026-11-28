@@ -91,8 +91,13 @@ def camera_point_to_ground(p: np.ndarray, floor: Floor) -> tuple[float, float, f
 
 
 class Patrol:
-    def __init__(self, detector, out_dir: str | Path, min_conf: float = 0.25, max_blur_rate: float = 0.6):
+    def __init__(self, detector, out_dir: str | Path, min_conf: float = 0.25, max_blur_rate: float = 0.6,
+                 anonymiser=None):
+        """anonymiser: object with anonymise(rgb) -> (rgb, person_seen), e.g. ssp.privacy.PersonDetector.
+        If given, every photo kept as evidence has people made unrecognisable first."""
         self.detector = detector
+        self.anonymiser = anonymiser
+        self.photos_with_people = 0
         self.out = Path(out_dir)
         self.photo_dir = self.out / "photos"
         self.photo_dir.mkdir(parents=True, exist_ok=True)
@@ -109,7 +114,11 @@ class Patrol:
     def save_photo(self, obs: Observation, suffix: str = "") -> str:
         import cv2
         name = f"{obs.name}{suffix}.jpg"
-        cv2.imwrite(str(self.photo_dir / name), cv2.cvtColor(obs.colour, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 88])
+        image = obs.colour
+        if self.anonymiser is not None:
+            image, seen = self.anonymiser.anonymise(image)
+            self.photos_with_people += int(seen)
+        cv2.imwrite(str(self.photo_dir / name), cv2.cvtColor(image, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 88])
         return name
 
     def measure_box(self, obs: Observation, box: tuple, floor: Floor) -> G.SceneMeasurement | None:
@@ -280,16 +289,19 @@ class Patrol:
         return out
 
 
-def decide_and_write(patrol: Patrol, today: dt.date, site: str, location: str = "", pdf: bool = True) -> tuple[list[LadderRecord], dict]:
-    """Records of the patrol -> verdicts -> records.json, per-ladder JSON, PDFs, HTML in patrol.out."""
+def decide_and_write(patrol: Patrol, today: dt.date, site: str, location: str = "", pdf: bool = True,
+                     observations=None) -> tuple[list[LadderRecord], dict]:
+    """Records of the patrol -> verdicts -> records.json, per-ladder JSON, PDFs, HTML in patrol.out.
+    observations: ssp.observations.SiteObservations for the separate section of the overview."""
     from . import outputs
     records = patrol.records(location or site)
     notes = {id(r): list(r.reasons) for r in records}
-    result = outputs.write_all(records, patrol.out, today, site=site, photo_dir="photos", pdf=pdf)
+    result = outputs.write_all(records, patrol.out, today, site=site, photo_dir="photos", pdf=pdf, observations=observations)
     for r in records:                                 # perception notes go to the remarks, after the verdict's own
         extra = [n for n in notes[id(r)] if n not in r.remarks]
         if extra:
             r.remarks.extend(extra)
     if any(notes.values()):
-        result = outputs.write_all(records, patrol.out, today, site=site, photo_dir="photos", pdf=pdf, decide=False)
+        result = outputs.write_all(records, patrol.out, today, site=site, photo_dir="photos", pdf=pdf, decide=False,
+                                   observations=observations)
     return records, result
