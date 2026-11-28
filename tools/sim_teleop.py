@@ -49,6 +49,35 @@ KEY_RIGHT, KEY_LEFT, KEY_DOWN, KEY_UP, KEY_ENTER = 262, 263, 264, 265, 257
 KEY_COMMA, KEY_PERIOD, KEY_SEMICOLON = 44, 46, 59
 
 
+VIEW_DISTANCE_M, VIEW_ELEVATION_DEG = 4.5, -45.0      # window camera behind and above the robot
+WORLD_ONLY = np.array([1, 0, 0, 0, 0, 0], np.uint8)  # the site's geoms are group 0; the robot's are not
+
+
+def keep_in_view(model: mujoco.MjModel, data: mujoco.MjData, cam: mujoco.MjvCamera, body_id: int) -> None:
+    """Turn the window camera round the robot until no wall stands between them.
+
+    The camera sits `cam.distance` back from the robot along its viewing direction. A ray from the
+    robot to the camera that hits a geom of the site means a wall hides the robot (the window then
+    shows only the grey back of that wall). The azimuth is turned in 15 deg steps, nearest first,
+    to the first free direction; a free view, also one the user turned to with the mouse, is kept."""
+    body = data.xpos[body_id]
+    targets = [body + np.array([0.0, 0.0, dz]) for dz in (0.3, 0.0, -0.45)]   # back, middle, feet: all must be in view
+    el = np.radians(cam.elevation)
+    hit = np.array([-1], np.int32)
+    for step in (0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8, 9, -9, 10, -10, 11, -11, 12):
+        az = np.radians(cam.azimuth + 15.0 * step)
+        back = -np.array([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)])   # robot -> camera
+        camera = body + back * cam.distance
+        free = True
+        for t in targets:
+            ray = camera - t
+            d = mujoco.mj_ray(model, data, t, ray / np.linalg.norm(ray), WORLD_ONLY, 1, -1, hit)
+            free = free and (d < 0 or d > np.linalg.norm(ray))
+        if free:
+            cam.azimuth = (cam.azimuth + 15.0 * step + 180.0) % 360.0 - 180.0
+            return
+
+
 class Tap:
     """Keeps a copy of what the robot's sensors returned, so that the viewer sees the very data
     the recorder stored (the IMU samples are handed out only once: calling the robot a second
@@ -219,7 +248,7 @@ def main() -> int:
                                       show_left_ui=False, show_right_ui=False) as viewer:
         viewer.cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING
         viewer.cam.trackbodyid = robot.base_id
-        viewer.cam.distance, viewer.cam.elevation, viewer.cam.azimuth = 4.5, -28, 150
+        viewer.cam.distance, viewer.cam.elevation, viewer.cam.azimuth = VIEW_DISTANCE_M, VIEW_ELEVATION_DEG, 150
         viewer.opt.geomgroup[3] = 0                      # hide the B2's collision boxes
         while viewer.is_running() and (t_end is None or time.monotonic() < t_end):
             t0 = time.perf_counter()
@@ -252,6 +281,8 @@ def main() -> int:
                 if frame is not None:
                     live.frame(frame)
             cmd["snap"] = False
+            with viewer.lock():
+                keep_in_view(robot.model, robot.data, viewer.cam, robot.base_id)
             viewer.sync()
             time.sleep(max(0.0, DT - (time.perf_counter() - t0)))
     if rec:
