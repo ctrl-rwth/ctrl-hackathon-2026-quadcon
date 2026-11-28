@@ -220,3 +220,20 @@ def test_appearance_fields_that_two_looks_contradict_stay_open():
     out, notes = Patrol.fuse_appearance([Appearance("step", "aluminium", 6, "standing"), Appearance("step", None, 7, "standing")])
     assert (out.ladder_type, out.material, out.rung_count, out.setup) == ("step", "aluminium", None, "standing")
     assert notes == ["rung count: looks disagree (6, 7)"]
+
+
+# ------------------------------------------------------------------ Grounding DINO boxes -> ladders
+def test_dino_boxes_are_merged_first_and_staircases_dropped_after():
+    from ssp.detector import DINO_NMS_IOU, iou, keep_ladders
+    assert DINO_NMS_IOU == 0.5 and iou((0, 0, 10, 10), (0, 0, 10, 10)) == 1.0 and iou((0, 0, 10, 10), (10, 0, 20, 10)) == 0.0
+    assert abs(iou((0, 0, 10, 10), (5, 0, 15, 10)) - 1 / 3) < 1e-9                  # 50 of 150
+    boxes = [(0, 0, 100, 200), (5, 0, 100, 200), (300, 0, 400, 200), (302, 0, 400, 200), (600, 0, 700, 200), (0, 0, 60, 200)]
+    scores = [0.9, 0.6, 0.7, 0.8, 0.55, 0.5]
+    labels = ["ladder", "ladder", "ladder", "staircase", "ladder staircase", "ladder"]
+    kept = keep_ladders(boxes, scores, labels)
+    # 1: the same ladder twice, the better box stays. 2 and 3: the model is surer of "staircase", so the
+    # "ladder" box on the same thing goes with it. 4: a mixed label counts as staircase.
+    # 5: overlaps box 0 by 60 % of the union... (60 of 100 wide) = 0.6 > 0.5: merged into it.
+    assert [(d.box, d.conf) for d in kept] == [((0.0, 0.0, 100.0, 200.0), 0.9)]
+    assert [d.conf for d in keep_ladders(boxes[:2] + boxes[5:], [0.9, 0.6, 0.5], ["ladder"] * 3, nms_iou=0.7)] == [0.9, 0.5]
+    assert keep_ladders([], [], []) == []

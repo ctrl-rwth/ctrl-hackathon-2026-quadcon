@@ -65,6 +65,16 @@ def track_table(patrol: Patrol) -> list[dict]:
     return rows
 
 
+def make_detector(a):
+    """--detector yolo (default): YOLOv8 on Open Images, class "Ladder". dino: Grounding DINO. -> (detector, its description)"""
+    if a.detector == "dino":
+        from ssp.detector import DinoLadderDetector
+        d = DinoLadderDetector()
+        return d, d.name
+    from ssp.detector import YoloLadderDetector
+    return YoloLadderDetector(a.weights, imgsz=a.imgsz), f"{a.weights} imgsz {a.imgsz}"
+
+
 TEACH_SEED = 1000            # the mapping drive gets its own sensor noise: seed of the run + this
 # Hard cap of OpenAI requests per run (cost guard): one count for everything, ssp/openai_budget.py.
 # Senders: --label-reader java (sim) and --vision on (bag). One label read by the Java label
@@ -112,7 +122,6 @@ def run_sim(a, out: Path) -> dict:
     from sim.adapters import sim_with
     from ssp import localize, mapping, mission, navconfig
     from ssp import observations as O
-    from ssp.detector import YoloLadderDetector
     from ssp.follow import Follower, FollowerConfig
     from ssp.imu import ImuTrack
     from ssp.planner import Planner, PlannerConfig
@@ -149,7 +158,8 @@ def run_sim(a, out: Path) -> dict:
     grid = built.grid if a.map == "built" else closedloop.floorplan_grid(site, frame, built.grid)
     planner = Planner(grid, navconfig.section(cfg, "planner", PlannerConfig))
     follower = Follower(navconfig.section(cfg, "follower", FollowerConfig), io.base.watchdog.limits, built.lidar_height_m)
-    patrol = Patrol(YoloLadderDetector(a.weights, imgsz=a.imgsz), out)
+    detector, detector_name = make_detector(a)
+    patrol = Patrol(detector, out)
     reader, inspector = standins.MockLabelReader(a.seed), standins.MockInspector(a.seed)
     if a.label_reader == "java":
         from ssp.java_protocol import JavaLabelReader
@@ -247,7 +257,7 @@ def run_sim(a, out: Path) -> dict:
             "item_inspector": "MOCK: ground truth with injected errors (sim/standins.py)",
             "pose": "estimated: every scan registered against the built map (ssp/localize.py)" if a.pose == "estimated" else "simulator truth",
             "map": "built from the mapping drive (ssp/mapping.py)" if a.map == "built" else "site floor plan (not built from sensor data)",
-            "detector": f"{a.weights} imgsz {a.imgsz}", "reader_calls": reader.calls, "inspector_calls": inspector.calls,
+            "detector": detector_name, "reader_calls": reader.calls, "inspector_calls": inspector.calls,
             "vlm_image_calls": reader.calls if a.label_reader == "java" else 0, **stats,
             "pose_error_rms_m": position.get("rms"), "pose_error_max_m": position.get("max"),
             "moves_refused_by_the_simulator": io.refused, "collisions": collisions,
@@ -272,10 +282,10 @@ def notify_all(out: Path, site_obs, telegram: bool) -> dict:
 
 
 def run_bag(a, out: Path) -> dict:
-    from ssp.detector import YoloLadderDetector
     from ssp.privacy import PersonDetector
     source = FolderSource(a.folder, CameraMount(a.camera_ahead_of_lidar, a.camera_left_of_lidar), every=a.every)
-    patrol = Patrol(YoloLadderDetector(a.weights, imgsz=a.imgsz), out,
+    detector, detector_name = make_detector(a)
+    patrol = Patrol(detector, out,
                     anonymiser=None if a.no_blur else PersonDetector())   # its own weights, whatever finds the ladders
     with_pose = 0
     for obs in source.frames():
@@ -296,7 +306,7 @@ def run_bag(a, out: Path) -> dict:
     return {"source": "bag", "folder": str(a.folder), "label_reader": "none (no close-up in a recording, no API key)",
             "item_inspector": inspector, "vision_photos": {c.ladder_id: c.crop for c in vision},
             "openai_requests": openai_budget.spent(), "pose": "KISS-ICP trajectory (LiDAR), camera offset from the tape measure. CONFIRM",
-            "detector": f"{a.weights} imgsz {a.imgsz}", "vlm_image_calls": sent, "frames_observed": patrol.frames_seen,
+            "detector": detector_name, "vlm_image_calls": sent, "frames_observed": patrol.frames_seen,
             "frames_with_pose": with_pose, "boxes": patrol.boxes_seen, "tracks_unconfirmed": len(patrol.tracker.tracks),
             "people_blurred_in_evidence": not a.no_blur, "evidence_photos_with_people": patrol.photos_with_people,
             "records": len(records), "errors": result["errors"], "today": today.isoformat(), **notify_all(out, None, a.telegram)}
@@ -325,8 +335,11 @@ def main() -> int:
     ap.add_argument("--date", help="bag: inspection date YYYY-MM-DD (default: today)")
     ap.add_argument("--camera-ahead-of-lidar", type=float, default=0.08, help="bag: metres, tape measure. CONFIRM")
     ap.add_argument("--camera-left-of-lidar", type=float, default=-0.012, help="bag: metres. CONFIRM")
-    ap.add_argument("--weights", default="yolov8m-oiv7.pt")
-    ap.add_argument("--imgsz", type=int, default=640)
+    ap.add_argument("--detector", choices=("yolo", "dino"), default="yolo",
+                    help='what finds the ladders: yolo (default; --weights, --imgsz) or dino = Grounding DINO asked for '
+                         '"ladder . staircase ." (ssp/detector.py; needs requirements-vision.txt)')
+    ap.add_argument("--weights", default="yolov8m-oiv7.pt", help="--detector yolo: weights")
+    ap.add_argument("--imgsz", type=int, default=640, help="--detector yolo: image size")
     ap.add_argument("--no-pdf", action="store_true")
     ap.add_argument("--no-blur", action="store_true", help="bag: do not blur people in the evidence photos")
     ap.add_argument("--no-eval", action="store_true")
