@@ -141,9 +141,10 @@ unknown, the pipeline takes "up" from the floor plane in the depth image instead
   view was provably nearer than 0.55 m, so this bag does not show where the minimum range is.
 - A band at the left border never has depth, and every near object has a band without depth on
   its left side (the part of the background the second imager cannot see).
-- **Ladders do not look like "mostly gaps" in depth.** At 2.5 m the two-sided ladder in frame 342
-  is one filled blob with a few holes; the rung gaps are resolved only on a nearer one-sided
-  ladder (frame 858, about 1.2 m). Thin parts are wider in depth than in colour.
+- **Ladders do not look like "mostly gaps" in depth.** At 2 m the stepladder in frame 342 is
+  one filled blob with a few holes (its far half shows through the near half); the gaps between
+  the steps are resolved only from nearer (frame 858, about 1.4 m). Thin parts are wider in
+  depth than in colour.
 - Noise on the floor (the only large flat surface): residual to the fitted plane, perpendicular
   to it, **9.2 mm at 2 m and 18.9 mm at 3 m** (median over 342 frames). The floor is seen at a
   grazing angle; along the optical axis this is about 24 mm at 2 m and 74 mm at 3 m, i.e. about
@@ -170,11 +171,12 @@ level**; the spread is the body moving while walking.
   course from the brief: no columns or big bags.
 - The robot stands for about 5 s, then turns and walks; the view sweeps over the ladders twice
   (t = 8-14 s and t = 24-29 s), the second time nearer.
-- **Three ladders are visible**: a two-sided aluminium ladder standing free, a leaning ladder
-  against a blue door (green tape on one rail), and a one-sided ladder that the robot passes
-  at about 0.6-1.2 m in frames 850-890.
-- **No label is legible.** No sticker text can be read in any frame; the robot never stops in
-  front of a rail.
+- **Three ladders are visible**: a two-sided aluminium stepladder standing free about 2 m from
+  the robot (seen from two sides, t = 8-14 s and t = 24-29 s; the robot passes it at 0.6-1.3 m
+  in frames 846-885), and two ladders at a blue door about 5 m away: an A-frame and a leaning
+  ladder with green tape on one rail.
+- **No label is visible.** The closest views of the stepladder (frames 846-873) are motion
+  blurred and show no sticker on a rail; nothing could be cropped and read.
 - Lighting is even (ceiling strips, no hard shadows). Several frames are blurred while the robot
   turns; 5 of 364 have less than half the median sharpness.
 

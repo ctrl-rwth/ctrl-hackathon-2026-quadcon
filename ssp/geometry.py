@@ -6,6 +6,7 @@ on the frame, so camera-frame points with camera-IMU gravity are fine.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -130,3 +131,381 @@ def height_above_plane(points: np.ndarray, n: np.ndarray, d: float, up: np.ndarr
     if n @ up < 0:
         n, d = -n, -d
     return float(np.percentile(points @ n + d, percentile))
+
+
+# ==============================================================================================
+# Ladder in a scene: separate it from the floor and the wall before measuring.
+#
+# The older `measure_ladder` above takes the plane with the most RANSAC inliers. Inside a
+# detector's box most points belong to the wall behind the ladder, so that plane is the wall and
+# the "ladder" comes out near 90 deg. `measure_scene` removes what is not ladder first:
+#
+#   1. floor       everything lower than a few centimetres above the floor plane
+#   2. walls       near-vertical planes that hold a large share of the remaining points
+#   3. background  in every 5 cm slice of height, only the points near the front of that slice
+#                  are kept: at each height the ladder is nearer than what is behind it
+#   4. clutter     what is left is grouped into connected pieces; the ladder is the nearest
+#                  piece that is tall enough
+#
+# Vertical is the key to step 2: a wall is at 90 deg to the floor, a leaning ladder at 65-75 deg,
+# so a plane within a few degrees of vertical is never the ladder. The ladder touches the wall
+# only at its top; there the top few centimetres are lost with the wall, which does not matter.
+# Step 3 is what works on real data, where the background is a door recess, pipes and noise
+# rather than one clean plane. All distances scale with the depth noise at the ladder's range.
+# ==============================================================================================
+
+FLOOR_BAND_M = 0.04          # points lower than this above the floor count as floor. CONFIRM
+WALL_VERTICAL_TOL = 0.10     # |normal . up| below this = a wall (within 5.7 deg of vertical). CONFIRM
+WALL_THRESHOLD_M = 0.05      # distance to the wall plane that still counts as wall. CONFIRM
+WALL_MIN_SHARE = 0.20        # a wall holds at least this share of the non-floor points. CONFIRM
+VOXEL_M = 0.06               # connected pieces are found on a grid this fine. CONFIRM
+SLAB_MIN_AREA_M2 = 0.25      # horizontal area under the ladder that makes it "stands on something". CONFIRM
+SLAB_CELL_M = 0.04
+PLANAR_THICKNESS_M = 0.09    # rms thickness below this = one flat ladder (leaning type). CONFIRM
+SLICE_M = 0.05               # height slices for the front-of-slice filter
+FRONT_MARGIN_M = 0.12        # kept behind the front of a slice, plus twice the depth noise. CONFIRM
+MIN_PIECE_HEIGHT_M = 0.5     # a piece shorter than this is not a ladder. CONFIRM
+# Beyond this range the simulated D457 misses a pallet under the ladder and reports "on the
+# floor" (from 2.2 m at an angle, from 2.6 m head-on), and the angle reads 3-7 deg low. So
+# nothing is measured from further away; the robot has to come closer. CONFIRM on real data
+MAX_MEASURE_RANGE_M = 2.0
+# How well the angle is known apart from the fit itself. 1.5 deg up to 1.5 m, growing by 4 deg
+# per metre beyond: simulated errors were 0.2-1 deg at 1.5 m, 2.5 deg at 1.8 m, 3.5 deg at 2.2 m.
+# A guess fitted to few cases. CONFIRM with a ladder of known angle
+SYSTEMATIC_DEG = 1.5
+SYSTEMATIC_DEG_PER_M = 4.0
+SYSTEMATIC_FROM_M = 1.5
+
+
+def d457_depth_sigma(z: np.ndarray | float) -> np.ndarray | float:
+    """Depth noise of the robot's D457 at 848 x 480: sigma_z = z^2 * 0.3 px / (431 px * 0.095 m).
+    The 0.3 px comes from the floor residuals in the organisers' bag (24 mm at 2 m, 74 mm at 3 m)."""
+    return np.square(z) * 0.3 / (431.05 * 0.095)
+
+
+def fit_vertical_plane(points: np.ndarray, up: np.ndarray, threshold: float = WALL_THRESHOLD_M,
+                       iterations: int = 150, rng: np.random.Generator | None = None) -> tuple[np.ndarray, float, np.ndarray] | None:
+    """RANSAC for the best plane whose normal is horizontal (a wall). Returns (n, d, inliers) or None.
+
+    A plane through two points that contains the vertical direction is fixed by those two points:
+    its normal is perpendicular to `up` and to the line between them. So two points per sample."""
+    rng = rng or np.random.default_rng(0)
+    n_pts = len(points)
+    if n_pts < 50:
+        return None
+    best, best_n, best_d = None, None, 0.0
+    for _ in range(iterations):
+        a, b = points[rng.choice(n_pts, 2, replace=False)]
+        n = np.cross(up, b - a)
+        norm = np.linalg.norm(n)
+        if norm < 1e-6:
+            continue
+        n = n / norm
+        inl = np.abs((points - a) @ n) < threshold
+        if best is None or inl.sum() > best.sum():
+            best, best_n, best_d = inl, n, float(-n @ a)
+    if best is None:
+        return None
+    return best_n, best_d, best
+
+
+def connected_pieces(points: np.ndarray, voxel: float = VOXEL_M) -> np.ndarray:
+    """Label for every point: points whose voxels touch (26-neighbourhood) share a label.
+    Labels are ordered by size: 0 is the largest piece."""
+    if len(points) == 0:
+        return np.zeros(0, np.int64)
+    keys = np.floor(points / voxel).astype(np.int64)
+    uniq, inverse = np.unique(keys, axis=0, return_inverse=True)
+    inverse = inverse.ravel()
+    index = {tuple(k): i for i, k in enumerate(uniq)}
+    label = np.full(len(uniq), -1, np.int64)
+    offsets = [(i, j, k) for i in (-1, 0, 1) for j in (-1, 0, 1) for k in (-1, 0, 1) if (i, j, k) != (0, 0, 0)]
+    current = 0
+    for start in range(len(uniq)):
+        if label[start] >= 0:
+            continue
+        label[start] = current
+        stack = [start]
+        while stack:
+            cx, cy, cz = uniq[stack.pop()]
+            for dx, dy, dz in offsets:
+                j = index.get((cx + dx, cy + dy, cz + dz))
+                if j is not None and label[j] < 0:
+                    label[j] = current
+                    stack.append(j)
+        current += 1
+    per_point = label[inverse]
+    order = np.argsort(-np.bincount(per_point))
+    rank = np.empty_like(order)
+    rank[order] = np.arange(len(order))
+    return rank[per_point]
+
+
+@dataclass
+class SceneMeasurement:
+    """What geometry can say about one ladder seen in one frame."""
+    valid: bool
+    why_invalid: str = ""
+    angle_deg: float | None = None           # of the ladder's rails/plane to the horizontal
+    sigma_deg: float | None = None
+    base_height_m: float | None = None       # feet above the floor; None = could not be seen
+    stands_on_slab: bool = False             # a raised horizontal surface (pallet) under the ladder
+    planar: bool | None = None               # the kept points lie on one plane (says nothing about the ladder's type)
+    thickness_m: float | None = None
+    length_m: float | None = None            # visible extent along the long axis
+    top_height_m: float | None = None        # highest ladder point above the floor
+    range_m: float | None = None             # median distance of the ladder points from the camera
+    foot_xyz: np.ndarray | None = None       # centre of the ladder's lowest part, camera frame
+    n_points: int = 0
+    notes: tuple[str, ...] = ()
+
+
+def _horizontal_axes(up: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """(sideways, ahead): two horizontal unit vectors, `ahead` along the camera's viewing direction."""
+    side = np.cross(up, [0.0, 0.0, 1.0])
+    side /= np.linalg.norm(side)
+    return side, np.cross(side, up)
+
+
+def segment_ladder(points: np.ndarray, heights: np.ndarray, up: np.ndarray,
+                   rng: np.random.Generator | None = None, depth_sigma=d457_depth_sigma) -> tuple[np.ndarray, dict]:
+    """Which of the points belong to the ladder (boolean mask), and what was removed.
+
+    points       (N, 3) everything seen inside the detector's box (widened a little so that the
+                 wall is visible on both sides of the ladder), camera optical frame (z = range)
+    heights      (N,) height of each point above the floor
+    up           unit vector pointing up, same frame
+    depth_sigma  range -> standard deviation of the depth at that range, metres
+
+    info["wall"] is a boolean mask of the points removed as wall."""
+    rng = rng or np.random.default_rng(0)
+    wall_mask = np.zeros(len(points), bool)
+    info = {"floor": 0, "walls": 0, "background": 0, "clutter": 0, "wall": wall_mask}
+    keep = heights > FLOOR_BAND_M
+    info["floor"] = int((~keep).sum())
+    if keep.sum() < 30:
+        return np.zeros(len(points), bool), info
+    z = points[:, 2]
+    side, _ = _horizontal_axes(up)
+    lateral = points @ side
+    # Typical noise of the nearer half of what is in the box: that is where the ladder is.
+    sigma = float(depth_sigma(np.percentile(z[keep], 25)))
+    wall_thr = max(WALL_THRESHOLD_M, 2.5 * sigma)
+    box_span = np.percentile(lateral[keep], 99) - np.percentile(lateral[keep], 1)
+
+    # One wall behind the ladder. Three things make a plane a wall and not part of the ladder:
+    # it is vertical, nothing is visible behind it (walls are opaque; behind a slab cut through
+    # a steep ladder there is more ladder, or the wall), and it runs across the whole box
+    # (the ladder only fills the middle of it).
+    idx = np.nonzero(keep)[0]
+    fit = fit_vertical_plane(points[idx], up, threshold=wall_thr, rng=rng)
+    if fit is not None and fit[2].mean() >= WALL_MIN_SHARE:
+        q = points[idx][fit[2]]
+        c = q.mean(axis=0)
+        flat = (q - c) - np.outer((q - c) @ up, up)
+        direction = np.linalg.svd(flat, full_matrices=False)[2][0]
+        n = np.cross(up, direction)
+        n /= np.linalg.norm(n)
+        if n @ c < 0:
+            n = -n                                         # make the normal point away from the camera
+        signed = (points[idx] - c) @ n
+        wall = np.abs(signed) < wall_thr
+        behind = float((signed > wall_thr).mean())
+        span = np.percentile(lateral[idx][wall], 99) - np.percentile(lateral[idx][wall], 1)
+        if behind < 0.03 and span >= 0.85 * box_span:
+            keep[idx[wall]] = False
+            wall_mask[idx[wall]] = True
+            info["walls"] = int(wall.sum())
+
+    # Front of each height slice: at every height the ladder is nearer than what stands behind it.
+    idx = np.nonzero(keep)[0]
+    if len(idx) < 30:
+        return np.zeros(len(points), bool), info
+    slice_id = np.floor(heights[idx] / SLICE_M).astype(np.int64)
+    order = np.lexsort((z[idx], slice_id))
+    sid, zs = slice_id[order], z[idx][order]
+    starts = np.r_[0, np.nonzero(np.diff(sid))[0] + 1]
+    counts = np.diff(np.r_[starts, len(sid)])
+    front = zs[starts + np.minimum(counts - 1, np.maximum(2, counts // 20))]     # 5th percentile of each slice
+    front_per_point = np.repeat(front, counts)
+    in_front = zs <= front_per_point + FRONT_MARGIN_M + 2.0 * depth_sigma(front_per_point)
+    behind_idx = idx[order][~in_front]
+    keep[behind_idx] = False
+    info["background"] = int(len(behind_idx))
+
+    idx = np.nonzero(keep)[0]
+    if len(idx) < 30:
+        return np.zeros(len(points), bool), info
+    labels = connected_pieces(points[idx], voxel=max(VOXEL_M, 2.5 * sigma))
+    sizes = np.bincount(labels)
+    best, best_range = None, np.inf
+    for piece in range(min(len(sizes), 12)):               # pieces come largest first
+        if sizes[piece] < max(60, 0.1 * sizes[0]):
+            break
+        member = labels == piece
+        h = heights[idx][member]
+        if np.percentile(h, 99) - np.percentile(h, 1) < MIN_PIECE_HEIGHT_M:
+            continue
+        rng_m = float(np.median(z[idx][member]))
+        if rng_m < best_range:
+            best, best_range = piece, rng_m
+    mask = np.zeros(len(points), bool)
+    if best is not None:
+        mask[idx[labels == best]] = True
+    info["clutter"] = int(len(idx) - mask.sum())
+    return mask, info
+
+
+def _what_it_stands_on(points: np.ndarray, heights: np.ndarray, up: np.ndarray, ladder: np.ndarray,
+                       wall: np.ndarray) -> tuple[float | None, bool, list[str]]:
+    """Height of the ladder's feet above the floor: (base height or None, on a raised surface?, notes).
+
+    A pallet top is a large flat patch at one height. The ladder stands on it if the rails just
+    above that height are over the patch and do not continue below it outside the patch (a
+    ladder standing on the floor in front of a pallet does). The pallet's own side faces, which
+    are usually connected to the ladder's points, are inside the patch's outline and do not count.
+    The ladder alone has no such patch: below half a metre its rails and rungs cover less than a
+    tenth of a square metre of ground."""
+    notes: list[str] = []
+    hL = heights[ladder]
+    side, ahead = _horizontal_axes(up)
+
+    def cells_of(p: np.ndarray) -> np.ndarray:
+        return np.floor(np.stack([p @ side, p @ ahead], axis=1) / SLAB_CELL_M).astype(np.int64)
+
+    def share_near(p: np.ndarray, cells: set, reach: int) -> float:
+        own = {tuple(c) for c in cells_of(p)}
+        if not own:
+            return 0.0
+        steps = range(-reach, reach + 1)
+        return sum(1 for (i, j) in own if any((i + di, j + dj) in cells for di in steps for dj in steps)) / len(own)
+
+    centre = points[ladder][hL < np.percentile(hL, 20)].mean(axis=0)
+    rel = points - centre
+    horizontal = np.linalg.norm(rel - np.outer(rel @ up, up), axis=1)
+    # The surface under the ladder, not the ladder itself: its rails would hide the level top.
+    low = (heights > FLOOR_BAND_M) & (heights < 0.6) & (horizontal < 1.0) & ~wall & ~ladder
+    if low.sum() > 50:
+        uniq, inv = np.unique(cells_of(points[low]), axis=0, return_inverse=True)
+        tops = np.zeros(len(uniq))
+        np.maximum.at(tops, inv.ravel(), heights[low])
+        hist, edges = np.histogram(tops, bins=np.arange(FLOOR_BAND_M, 0.62, 0.02))
+        b = int(hist.argmax())
+        level = (tops >= edges[b] - 0.02) & (tops < edges[b + 1] + 0.02)
+        area = float(level.sum()) * SLAB_CELL_M ** 2
+        if area >= SLAB_MIN_AREA_M2:
+            slab_h = float(np.median(tops[level]))
+            slab_cells = {tuple(c) for c in uniq[level]}
+            above = points[ladder][(hL > slab_h + 0.03) & (hL < slab_h + 0.30)]
+            below = points[ladder][(hL > FLOOR_BAND_M) & (hL < slab_h - 0.04)]
+            over_slab = share_near(above, slab_cells, 1)
+            outside_below = len(below) * (1.0 - share_near(below, slab_cells, 2)) if len(below) else 0.0
+            if len(above) >= 20 and over_slab >= 0.4 and outside_below < 0.3 * len(above):
+                notes.append(f"horizontal surface of {area:.2f} m2 at {slab_h * 100:.0f} cm under the ladder")
+                return slab_h, True, notes
+
+    k = min(len(hL) - 1, max(5, len(hL) // 400))
+    lowest = float(np.partition(hL, k)[k])                # lowest ladder point, ignoring a few stray ones
+    feet = points[ladder][hL < lowest + 0.08].mean(axis=0)
+    rel = points - feet
+    horizontal = np.linalg.norm(rel - np.outer(rel @ up, up), axis=1)
+    floor_seen = int(((horizontal < 0.25) & (heights < FLOOR_BAND_M) & (heights > -0.05)).sum())
+    if lowest <= FLOOR_BAND_M + 0.03 and floor_seen > 20:
+        return 0.0, False, notes                          # the ladder's lowest points merge into the floor
+    if floor_seen > 40:
+        # The lowest point we kept is above a floor we can see. That is either a ladder on
+        # something small, or (far more often, on real boxes) a box or a segmentation that
+        # caught only the upper part. We cannot tell, so we do not report a height.
+        notes.append(f"lowest ladder point kept is {lowest * 100:.0f} cm above the floor: cannot tell what it stands on")
+        return None, False, notes
+    notes.append("feet not in view")
+    return None, False, notes
+
+
+def measure_scene(points: np.ndarray, floor, min_points: int = 150, min_length_m: float = 0.6,
+                  systematic_deg: float = SYSTEMATIC_DEG, rng: np.random.Generator | None = None,
+                  max_range_m: float = MAX_MEASURE_RANGE_M) -> SceneMeasurement:
+    """Everything seen in a detector's box -> the ladder's angle, base height and extent.
+
+    points  (N, 3) in the camera's optical frame (floor included: it is needed for the base height)
+    floor   ssp.floor.Floor for the same frame
+
+    Angle: long axis of the ladder points (PCA) against "up" when the visible part is clearly
+    longer than wide; otherwise the tilt of the plane through them. Both are computed and their
+    difference is added to the uncertainty, as is `systematic_deg` (how well we know "up"; it
+    grows with range) and twice that if the floor was assumed instead of measured.
+
+    A ladder further away than `max_range_m` is not measured at all: see MAX_MEASURE_RANGE_M.
+
+    Of a two-sided ladder only the half facing the camera is kept (the other half is "behind"),
+    so the angle is that half's and `planar` cannot tell the two kinds apart. Whether the angle
+    matters is decided by the ladder's type, not here.
+
+    Base height: 0.0 when the ladder reaches down to the floor, the height of the raised
+    surface when it stands on one, otherwise None (see `_what_it_stands_on`)."""
+    up = np.asarray(floor.normal, float)
+    heights = floor.height(points)
+    mask, info = segment_ladder(points, heights, up, rng)
+    n = int(mask.sum())
+    if n < min_points:
+        return SceneMeasurement(False, f"only {n} ladder points after removing floor ({info['floor']}), walls "
+                                f"({info['walls']}), background ({info['background']}) and clutter ({info['clutter']})", n_points=n)
+    range_m = float(np.median(points[mask][:, 2]))
+    if range_m > max_range_m:
+        return SceneMeasurement(False, f"too far for a reliable measurement ({range_m:.1f} m, limit {max_range_m:.1f} m)",
+                                range_m=range_m, n_points=n)
+    base_height, on_slab, notes = _what_it_stands_on(points, heights, up, mask, info["wall"])
+    L, hL = points[mask], heights[mask]
+    if on_slab:                                           # measure the ladder itself, not the pallet's edge
+        L, hL = L[hL > base_height + 0.03], hL[hL > base_height + 0.03]
+    if len(L) < min_points:
+        return SceneMeasurement(False, "too few points above what the ladder stands on", base_height_m=base_height,
+                                stands_on_slab=on_slab, n_points=len(L), notes=tuple(notes))
+
+    c = L.mean(axis=0)
+    w, v = np.linalg.eigh(np.cov((L - c).T))              # ascending eigenvalues
+    axis, normal = v[:, 2], v[:, 0]
+    along = (L - c) @ axis
+    length = float(np.percentile(along, 99.5) - np.percentile(along, 0.5))
+    thickness = float(np.sqrt(max(w[0], 0.0)))
+    # Depth noise makes a flat ladder look thicker; allow for it before calling it not flat.
+    planar = thickness < float(np.hypot(PLANAR_THICKNESS_M, d457_depth_sigma(range_m)))
+    theta_axis = float(np.degrees(np.arcsin(np.clip(abs(axis @ up), 0.0, 1.0))))
+    theta_plane = float(np.degrees(np.arccos(np.clip(abs(normal @ up), 0.0, 1.0))))
+    elongated = w[2] / max(w[1], 1e-12) >= 4.0
+    foot = L[hL < np.percentile(hL, 3.0) + 0.10].mean(axis=0)
+    common = dict(base_height_m=base_height, stands_on_slab=on_slab, planar=bool(planar), thickness_m=thickness,
+                  length_m=length, top_height_m=float(hL.max()), range_m=range_m, foot_xyz=foot, n_points=len(L))
+    if length < min_length_m:
+        return SceneMeasurement(False, f"visible length only {length:.2f} m", notes=tuple(notes), **common)
+    if not planar:
+        notes.append(f"points are not on one plane (thickness {thickness * 100:.0f} cm): no angle")
+        return SceneMeasurement(True, angle_deg=None, sigma_deg=None, notes=tuple(notes), **common)
+    angle = theta_axis if elongated else theta_plane
+    perp = np.sqrt(max(w[0] + w[1], 0.0)) if elongated else thickness
+    random_deg = float(np.degrees(perp / max(length, 1e-6) * np.sqrt(12.0 / len(L))))
+    systematic = systematic_deg + SYSTEMATIC_DEG_PER_M * max(0.0, range_m - SYSTEMATIC_FROM_M)
+    sigma = float(np.sqrt(random_deg ** 2 + (systematic * (2.0 if floor.assumed else 1.0)) ** 2
+                          + (theta_axis - theta_plane) ** 2))
+    notes.append(f"axis {theta_axis:.1f} deg, plane {theta_plane:.1f} deg")
+    return SceneMeasurement(True, angle_deg=angle, sigma_deg=sigma, notes=tuple(notes), **common)
+
+
+def points_in_box(depth_m: np.ndarray, box: tuple[float, float, float, float], k: tuple[float, float, float, float],
+                  max_points: int = 60000, z_max: float = 8.0, grow: float = 0.0) -> np.ndarray:
+    """Back-project the valid depth pixels inside a box (x0, y0, x1, y1) of an image whose depth
+    is in the same pixel grid (registered depth for a box from the colour image). `grow` widens
+    the box by that fraction on each side, so that the floor next to the feet is included."""
+    fx, fy, cx, cy = k
+    h, w = depth_m.shape
+    x0, y0, x1, y1 = box
+    gx, gy = grow * (x1 - x0), grow * (y1 - y0)
+    x0, x1 = int(max(0, math.floor(x0 - gx))), int(min(w, math.ceil(x1 + gx)))
+    y0, y1 = int(max(0, math.floor(y0 - gy))), int(min(h, math.ceil(y1 + gy)))
+    if x1 <= x0 or y1 <= y0:
+        return np.zeros((0, 3))
+    step = max(1, int(math.ceil(math.sqrt((x1 - x0) * (y1 - y0) / max_points))))
+    v, u = np.mgrid[y0:y1:step, x0:x1:step]
+    z = depth_m[v, u].astype(np.float64)
+    ok = (z > 0.2) & (z < z_max)
+    return np.column_stack(((u[ok] - cx) * z[ok] / fx, (v[ok] - cy) * z[ok] / fy, z[ok]))

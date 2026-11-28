@@ -44,6 +44,33 @@ python tools/detect_ladders.py context/01-official/organisers-repo/site-safety-p
 Still to write (needs the bags): `tools/extract_frames.py` (bag -> images + depth), the ladder
 detector, the tracker that merges detections into one record per ladder.
 
+## Working with a bag
+
+Topic and frame names live in `config/bag.yaml` only. Nothing below imports ROS.
+
+```bash
+python tools/inspect_bag.py bags/<name>                    # topics, rates, intrinsics, cloud fields, TF
+python tools/extract_frames.py bags/<name> --every 3       # -> out/bag/<name>/: colour, depth, cloud, imu.csv, frames.csv, meta.json
+python tools/bag_look.py out/bag/<name>                    # contact sheet, depth-edge overlays, floor fit, LiDAR rings
+python tools/run_odometry.py out/bag/<name>                # KISS-ICP trajectory and top-view map (pip install kiss-icp)
+python tools/detect_ladders.py out/bag/<name>/colour out/bag/<name>/detect_640 --imgsz 640
+python tools/measure_boxes.py out/bag/<name> --detections out/bag/<name>/detect_640/detections.json
+```
+
+The first bag is described in `context/bag-inspection.md`; what worked and what did not is in
+`BAG_REPORT.md`. Two things it changed in the code: depth is **not** aligned to colour on the
+robot, so `ssp/registration.py` registers it; and no transform links the LiDAR, the camera and
+the IMU, so "up" is taken from the floor plane in the depth image (`ssp/floor.py`).
+
+| File | Does |
+|---|---|
+| `ssp/bagio.py` | Read rosbag2 without ROS: images, clouds, transforms; custom types from the config. |
+| `ssp/dataset.py` | Read an extracted folder (real bag or simulator, same layout). |
+| `ssp/registration.py` | Depth image -> colour image's pixel grid. |
+| `ssp/floor.py` | Floor plane from depth: "up", camera height, pitch and roll. |
+| `ssp/geometry.py` | `measure_scene`: ladder in a box -> leaning angle, base height. Not beyond 2 m. |
+| `ssp/odometry.py` | KISS-ICP wrapper, trajectory error, top-view map. |
+
 ## Simulation: MuJoCo mock site
 
 The organisers' simulation only makes the B2 stand. `sim/` is our own mock site for testing the
@@ -79,18 +106,23 @@ label directly above it. The tag gives the ladder's identity, so results can be 
 | `sim/ladders.py` | Ladder geometry and sticker positions. |
 | `sim/textures.py` | ArUco tags, inspection labels, floor. |
 | `sim/scene.py` | Site -> MuJoCo model with the robot and its sensor head. |
-| `sim/robot.py` | Pose control, D457 colour + depth, 32-ring LiDAR. |
+| `sim/sensors.py` | Sensor presets (`BAG`, `SHEET`) and the image-space effects (noise, shadow, blur, distortion). |
+| `sim/robot.py` | Pose control, D457 colour + depth, LiDAR, IMU. |
 | `sim/nav.py`, `sim/tour.py` | A* on the known layout and the scripted patrol. |
-| `sim/recorder.py` | Writes frames in the layout we expect from bag extraction. |
+| `sim/recorder.py` | Writes a run in the layout of an extracted bag, plus ground truth. |
 
 What it is and is not:
 
 - **No walking.** The body is moved kinematically; the legs only animate. No sway, slip or
   motion blur, so angle and depth results from the simulation are optimistic.
-- Sensor heights (camera 0.78 m, LiDAR 0.715 m, camera 8 cm ahead) are the values measured on
-  the robot. Camera: 1280 x 800, 65 deg vertical FOV, no distortion; depth is aligned to
-  colour, invalid below 0.52 m, with range noise. LiDAR: 32 evenly spaced rings (`--lidar 1615`
-  or `5515`), not the real beam table. All of this is marked `CONFIRM` in the code.
+- Sensors follow the organisers' bag (`sim/sensors.py`, preset `BAG`): colour 1280 x 720 with the
+  real camera matrix and lens distortion; depth 848 x 480 from its own camera 59 mm to the side,
+  **not aligned**, with stereo shadow, fattened edges and noise growing with the square of the
+  range; Helios 5515 rings, rear 90 deg empty, scans skewed by the motion; IMU at 100 Hz; the
+  body sways while walking. `SSP_SIM_SENSORS=sheet` switches back to the values we assumed
+  before the bag. Guesses are marked `CONFIRM` in the code.
+- A run is stored in the same folder layout as an extracted bag, plus ground truth
+  (`ground_truth.json`, `poses.csv`, `truth/`).
 - The course dimensions, the ladder sizes and the inspection label are our own. The label is a
   drawing, not a copy of a real one: reading it says nothing about reading nesseler's labels.
 - The tour knows the layout. It generates data; it is not evidence that navigation works.

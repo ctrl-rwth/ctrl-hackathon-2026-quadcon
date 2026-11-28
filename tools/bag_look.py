@@ -26,6 +26,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from ssp.floor import Floor, fit_floor  # noqa: E402
 from ssp.registration import depth_edges, register_depth  # noqa: E402
 
 
@@ -33,42 +34,7 @@ def _k(info: dict) -> tuple[float, float, float, float]:
     return info["fx"], info["fy"], info["cx"], info["cy"]
 
 
-def fit_floor(depth_m: np.ndarray, k: tuple[float, float, float, float], rng: np.random.Generator,
-              threshold: float = 0.02) -> dict | None:
-    """RANSAC plane through the lower third of a depth image (optical frame: x right, y down, z forward).
-
-    Returns the camera's height above that plane, its pitch (+ = looking down) and roll, the
-    inlier share, and the plane itself (unit normal pointing up, offset). None if too few points."""
-    fx, fy, cx, cy = k
-    h, w = depth_m.shape
-    v, u = np.mgrid[int(h * 0.62):h:2, 0:w:2]
-    z = depth_m[v, u]
-    ok = (z > 0.3) & (z < 4.0)
-    if ok.sum() < 500:
-        return None
-    P = np.stack([(u[ok] - cx) * z[ok] / fx, (v[ok] - cy) * z[ok] / fy, z[ok]], 1)
-    best = None
-    for _ in range(300):
-        s = P[rng.choice(len(P), 3, replace=False)]
-        n = np.cross(s[1] - s[0], s[2] - s[0])
-        norm = np.linalg.norm(n)
-        if norm < 1e-9:
-            continue
-        n /= norm
-        inliers = np.abs((P - s[0]) @ n) < threshold
-        if best is None or inliers.sum() > best.sum():
-            best = inliers
-    Q = P[best]
-    c0 = Q.mean(0)
-    n = np.linalg.svd(Q - c0, full_matrices=False)[2][2]
-    if n[1] > 0:
-        n = -n                                   # up is -y in the optical frame
-    return {"height_m": float(abs(c0 @ n)), "pitch_deg": float(np.degrees(np.arctan2(n[2], -n[1]))),
-            "roll_deg": float(np.degrees(np.arctan2(n[0], -n[1]))), "inlier_share": float(best.mean()),
-            "normal": n.tolist(), "offset": float(-c0 @ n)}
-
-
-def floor_noise(depth_m: np.ndarray, k, plane: dict) -> dict[str, dict]:
+def floor_noise(depth_m: np.ndarray, k, floor: Floor) -> dict[str, dict]:
     """Spread of the depth points around the fitted floor plane, in bands of range along the
     optical axis. Measured perpendicular to the plane; the floor is seen at a grazing angle, so
     this is smaller than the error along the ray (divide by sin of the grazing angle)."""
@@ -77,14 +43,14 @@ def floor_noise(depth_m: np.ndarray, k, plane: dict) -> dict[str, dict]:
     v, u = np.mgrid[0:h, 0:w]
     z = depth_m
     P = np.stack([(u - cx) * z / fx, (v - cy) * z / fy, z], -1)
-    dist = P @ np.array(plane["normal"]) + plane["offset"]
+    dist = floor.height(P)
     out = {}
     for centre in (1.0, 2.0, 3.0):
         band = (z > centre - 0.1) & (z < centre + 0.1) & (np.abs(dist) < 0.06) & (v > h * 0.5)
         if band.sum() > 300:
             r = dist[band]
             r = r - np.median(r)
-            grazing = math.atan2(plane["height_m"], centre)
+            grazing = math.atan2(floor.camera_height_m, centre)
             out[f"{centre:.0f}m"] = {"points": int(band.sum()), "std_perpendicular_mm": float(r.std() * 1000),
                                      "std_along_ray_mm": float(r.std() * 1000 / math.sin(grazing))}
     return out
@@ -159,9 +125,10 @@ def main() -> int:
         v = d[d > 0]
         valid.append(float((d > 0).mean()))
         nearest.append(float(np.percentile(v, 0.1)) if v.size else float("nan"))
-        f = fit_floor(d, dk, rng)
-        if f and f["inlier_share"] > 0.6:
-            floors.append({"frame": r["colour"], **{k: f[k] for k in ("height_m", "pitch_deg", "roll_deg", "inlier_share")}})
+        f = fit_floor(d, dk, rng, iterations=300)
+        if f and f.inlier_share > 0.6:
+            floors.append({"frame": r["colour"], "height_m": f.camera_height_m, "pitch_deg": f.pitch_deg,
+                           "roll_deg": f.roll_deg, "inlier_share": f.inlier_share})
             for band, val in floor_noise(d, dk, f).items():
                 noise[band].append(val)
         grey = cv2.cvtColor(cv2.imread(str(root / "colour" / f"{r['colour']}.png")), cv2.COLOR_BGR2GRAY)

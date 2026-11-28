@@ -44,6 +44,8 @@ def main() -> int:
                     help="low on purpose: a missed ladder costs more than a false box, which the tracker can drop")
     ap.add_argument("--imgsz", type=int, default=1280)
     ap.add_argument("--all-classes", action="store_true", help="keep every OIV7 class, not only Ladder")
+    ap.add_argument("--batch", type=int, default=8, help="images per forward pass")
+    ap.add_argument("--no-images", action="store_true", help="write only detections.json, no annotated copies")
     args = ap.parse_args()
 
     model = YOLO(args.weights)
@@ -54,17 +56,22 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
 
     results = {}
-    for r in model.predict([str(p) for p in images], conf=args.conf, imgsz=args.imgsz,
-                           classes=None if args.all_classes else [ladder], verbose=False, stream=True):
-        name = Path(r.path).name
-        boxes = []
-        for b in r.boxes:
-            boxes.append({"cls": model.names[int(b.cls)], "conf": round(float(b.conf), 3),
-                          "xyxy": [round(float(v)) for v in b.xyxy[0].tolist()]})
-        results[name] = {"image_hw": list(r.orig_shape), "boxes": boxes}
-        r.save(str(out / name))
-        best = max((b["conf"] for b in boxes), default=0.0)
-        print(f"{name:14s} ladders={len(boxes)} best_conf={best:.2f}")
+    # A list of paths is run as ONE batch by Ultralytics; a folder of several hundred frames
+    # does not fit on the GPU that way. So: small chunks.
+    for start in range(0, len(images), args.batch):
+        chunk = [str(p) for p in images[start:start + args.batch]]
+        for r in model.predict(chunk, conf=args.conf, imgsz=args.imgsz,
+                               classes=None if args.all_classes else [ladder], verbose=False):
+            name = Path(r.path).name
+            boxes = []
+            for b in r.boxes:
+                boxes.append({"cls": model.names[int(b.cls)], "conf": round(float(b.conf), 3),
+                              "xyxy": [round(float(v)) for v in b.xyxy[0].tolist()]})
+            results[name] = {"image_hw": list(r.orig_shape), "boxes": boxes}
+            if not args.no_images:
+                r.save(str(out / name))
+            best = max((b["conf"] for b in boxes), default=0.0)
+            print(f"{name:14s} ladders={len(boxes)} best_conf={best:.2f}")
 
     (out / "detections.json").write_text(json.dumps(results, indent=2))
     print(f"\n{len(results)} images -> {out}/detections.json (+ annotated images)")
