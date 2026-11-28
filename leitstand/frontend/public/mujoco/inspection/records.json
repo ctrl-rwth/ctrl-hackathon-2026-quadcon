@@ -1,0 +1,2669 @@
+[
+  {
+    "ladder_id": "L1",
+    "inventory_number": "L1",
+    "ladder_type": "leaning",
+    "material": "aluminium",
+    "rung_count": 10,
+    "manufacturer": null,
+    "position_map": [
+      0.563,
+      2.6
+    ],
+    "first_seen": null,
+    "last_seen": null,
+    "sticker": {
+      "found": true,
+      "readable": true,
+      "next_month": 11,
+      "next_year": 2027,
+      "grid_empty": false,
+      "dirty": false,
+      "confidence": 1.0,
+      "evidence": [
+        "L1.jpg"
+      ],
+      "torn": null,
+      "month_candidates": []
+    },
+    "criteria": {
+      "rails": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L1.jpg"
+        ],
+        "source": "none"
+      },
+      "rungs": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L1.jpg"
+        ],
+        "source": "none"
+      },
+      "spreader": {
+        "status": "not_applicable",
+        "note": "",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "fittings": {
+        "status": "not_applicable",
+        "note": "",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "feet": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L1.jpg"
+        ],
+        "source": "none"
+      },
+      "accessories": {
+        "status": "not_applicable",
+        "note": "",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "marking": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L1.jpg"
+        ],
+        "source": "none"
+      }
+    },
+    "angle": {
+      "value_deg": 70.0,
+      "sigma_deg": 0.0,
+      "n_points": 0,
+      "view": "truth",
+      "evidence": [
+        "L1.jpg"
+      ]
+    },
+    "base_height_m": 0.0,
+    "verdict": "OK",
+    "reasons": [],
+    "photos": [
+      "L1.jpg"
+    ],
+    "location": "SIMULATION · Mock site (hall + annex) / hall",
+    "length_m": 3.0,
+    "shortened_to_m": null,
+    "article_number": null,
+    "purchase_date": null,
+    "retirement_date": null,
+    "inspector_name": null,
+    "tread_type": "rungs",
+    "has_wheels": false,
+    "has_accessories": false,
+    "setup": "leaning",
+    "items": {
+      "RAILS_DEFORMATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L1.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L1.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_SHARP_EDGES": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L1.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_WEAR": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L1.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_WOOD_PROTECTION": {
+        "status": "not_applicable",
+        "note": "only for wood; this ladder is aluminium",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "RUNGS_DEFORMATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L1.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L1.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_SHARP_EDGES": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L1.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_RAIL_JOINT": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L1.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_WEAR": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L1.jpg"
+        ],
+        "source": "none"
+      },
+      "SPREADER_COMPLETE": {
+        "status": "not_applicable",
+        "note": "a Anlegeleiter has no spreader",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "SPREADER_FUNCTION": {
+        "status": "not_applicable",
+        "note": "a Anlegeleiter has no spreader",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "SPREADER_DAMAGE": {
+        "status": "not_applicable",
+        "note": "a Anlegeleiter has no spreader",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_DAMAGE_CORROSION": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_COMPLETE": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_FUNCTION": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_WEAR": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_LUBRICATION": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FEET_COMPLETE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L1.jpg"
+        ],
+        "source": "none"
+      },
+      "FEET_WEAR_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L1.jpg"
+        ],
+        "source": "none"
+      },
+      "FEET_FUNCTION": {
+        "status": "not_applicable",
+        "note": "no rollers on this ladder",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "ACCESSORIES_COMPLETE": {
+        "status": "not_applicable",
+        "note": "no accessories on this ladder",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "MARKING_INSTRUCTIONS": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L1.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_NO_PATCH": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L1.jpg"
+        ],
+        "source": "none"
+      },
+      "NO_CONTAMINATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L1.jpg"
+        ],
+        "source": "none"
+      }
+    },
+    "result": "ok",
+    "remarks": [],
+    "inspected_on": "2026-11-28",
+    "open_for_person": []
+  },
+  {
+    "ladder_id": "L4",
+    "inventory_number": "L4",
+    "ladder_type": "leaning",
+    "material": "aluminium",
+    "rung_count": 10,
+    "manufacturer": null,
+    "position_map": [
+      5.0,
+      0.889
+    ],
+    "first_seen": null,
+    "last_seen": null,
+    "sticker": {
+      "found": true,
+      "readable": true,
+      "next_month": 6,
+      "next_year": 2027,
+      "grid_empty": false,
+      "dirty": false,
+      "confidence": 1.0,
+      "evidence": [
+        "L4.jpg"
+      ],
+      "torn": null,
+      "month_candidates": []
+    },
+    "criteria": {
+      "rails": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L4.jpg"
+        ],
+        "source": "none"
+      },
+      "rungs": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L4.jpg"
+        ],
+        "source": "none"
+      },
+      "spreader": {
+        "status": "not_applicable",
+        "note": "",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "fittings": {
+        "status": "not_applicable",
+        "note": "",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "feet": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L4.jpg"
+        ],
+        "source": "none"
+      },
+      "accessories": {
+        "status": "not_applicable",
+        "note": "",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "marking": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L4.jpg"
+        ],
+        "source": "none"
+      }
+    },
+    "angle": {
+      "value_deg": 56.0,
+      "sigma_deg": 0.0,
+      "n_points": 0,
+      "view": "truth",
+      "evidence": [
+        "L4.jpg"
+      ]
+    },
+    "base_height_m": 0.0,
+    "verdict": "NOT_OK",
+    "reasons": [
+      "S1 Standort: Anstellwinkel – zu flach: 56,0° ± 0,0° (2σ), erlaubt 65–75° bei Sprossen"
+    ],
+    "photos": [
+      "L4.jpg"
+    ],
+    "location": "SIMULATION · Mock site (hall + annex) / hall",
+    "length_m": 3.0,
+    "shortened_to_m": null,
+    "article_number": null,
+    "purchase_date": null,
+    "retirement_date": null,
+    "inspector_name": null,
+    "tread_type": "rungs",
+    "has_wheels": false,
+    "has_accessories": false,
+    "setup": "leaning",
+    "items": {
+      "RAILS_DEFORMATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L4.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L4.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_SHARP_EDGES": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L4.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_WEAR": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L4.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_WOOD_PROTECTION": {
+        "status": "not_applicable",
+        "note": "only for wood; this ladder is aluminium",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "RUNGS_DEFORMATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L4.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L4.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_SHARP_EDGES": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L4.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_RAIL_JOINT": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L4.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_WEAR": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L4.jpg"
+        ],
+        "source": "none"
+      },
+      "SPREADER_COMPLETE": {
+        "status": "not_applicable",
+        "note": "a Anlegeleiter has no spreader",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "SPREADER_FUNCTION": {
+        "status": "not_applicable",
+        "note": "a Anlegeleiter has no spreader",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "SPREADER_DAMAGE": {
+        "status": "not_applicable",
+        "note": "a Anlegeleiter has no spreader",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_DAMAGE_CORROSION": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_COMPLETE": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_FUNCTION": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_WEAR": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_LUBRICATION": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FEET_COMPLETE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L4.jpg"
+        ],
+        "source": "none"
+      },
+      "FEET_WEAR_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L4.jpg"
+        ],
+        "source": "none"
+      },
+      "FEET_FUNCTION": {
+        "status": "not_applicable",
+        "note": "no rollers on this ladder",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "ACCESSORIES_COMPLETE": {
+        "status": "not_applicable",
+        "note": "no accessories on this ladder",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "MARKING_INSTRUCTIONS": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L4.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_NO_PATCH": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L4.jpg"
+        ],
+        "source": "none"
+      },
+      "NO_CONTAMINATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L4.jpg"
+        ],
+        "source": "none"
+      }
+    },
+    "result": "discard",
+    "remarks": [
+      "S1 Standort: Anstellwinkel – zu flach: 56,0° ± 0,0° (2σ), erlaubt 65–75° bei Sprossen"
+    ],
+    "inspected_on": "2026-11-28",
+    "open_for_person": []
+  },
+  {
+    "ladder_id": "L5",
+    "inventory_number": "L5",
+    "ladder_type": "step",
+    "material": "aluminium",
+    "rung_count": 7,
+    "manufacturer": null,
+    "position_map": [
+      9.1,
+      2.8
+    ],
+    "first_seen": null,
+    "last_seen": null,
+    "sticker": {
+      "found": true,
+      "readable": true,
+      "next_month": null,
+      "next_year": null,
+      "grid_empty": true,
+      "dirty": null,
+      "confidence": null,
+      "evidence": [
+        "L5.jpg"
+      ],
+      "torn": null,
+      "month_candidates": []
+    },
+    "criteria": {
+      "rails": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "rungs": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "spreader": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "fittings": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "feet": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "accessories": {
+        "status": "not_applicable",
+        "note": "",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "marking": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      }
+    },
+    "angle": {
+      "value_deg": null,
+      "sigma_deg": null,
+      "n_points": 0,
+      "view": "",
+      "evidence": []
+    },
+    "base_height_m": 0.0,
+    "verdict": "PLEASE_CHECK",
+    "reasons": [],
+    "photos": [
+      "L5.jpg"
+    ],
+    "location": "SIMULATION · Mock site (hall + annex) / hall",
+    "length_m": 1.9,
+    "shortened_to_m": null,
+    "article_number": null,
+    "purchase_date": null,
+    "retirement_date": null,
+    "inspector_name": null,
+    "tread_type": "steps",
+    "has_wheels": false,
+    "has_accessories": false,
+    "setup": "standing",
+    "items": {
+      "RAILS_DEFORMATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_SHARP_EDGES": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_WEAR": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_WOOD_PROTECTION": {
+        "status": "not_applicable",
+        "note": "only for wood; this ladder is aluminium",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "RUNGS_DEFORMATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_SHARP_EDGES": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_RAIL_JOINT": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_WEAR": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "SPREADER_COMPLETE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "SPREADER_FUNCTION": {
+        "status": "not_assessed",
+        "note": "not assessable by robot",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "SPREADER_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "FITTINGS_DAMAGE_CORROSION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "FITTINGS_COMPLETE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "FITTINGS_FUNCTION": {
+        "status": "not_assessed",
+        "note": "not assessable by robot",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_WEAR": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "FITTINGS_LUBRICATION": {
+        "status": "not_assessed",
+        "note": "not assessable by robot",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FEET_COMPLETE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "FEET_WEAR_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "FEET_FUNCTION": {
+        "status": "not_applicable",
+        "note": "no rollers on this ladder",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "ACCESSORIES_COMPLETE": {
+        "status": "not_applicable",
+        "note": "no accessories on this ladder",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "MARKING_INSTRUCTIONS": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_NO_PATCH": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      },
+      "NO_CONTAMINATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L5.jpg"
+        ],
+        "source": "none"
+      }
+    },
+    "result": null,
+    "remarks": [
+      "3.2 Spreizsicherung: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+      "4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+      "4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert",
+      "Z3.1 Prüfplakette: Prüfplakette vorhanden und lesbar – Plakette nicht sicher gelesen (Konfidenz fehlt)",
+      "Z3.2 Prüfplakette: Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten) – Plakette nicht sicher gelesen, Gültigkeit nicht prüfbar",
+      "Leiter-ID L5 nur unsicher gelesen, nicht verwendet",
+      "keine eindeutige Leiter-ID lesbar, Zuordnung vor Ort prüfen (Datei 003_L5.json)"
+    ],
+    "inspected_on": "2026-11-28",
+    "open_for_person": [
+      "3.2 Spreizsicherung: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+      "4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+      "4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert",
+      "Z3.1 Prüfplakette: Prüfplakette vorhanden und lesbar – Plakette nicht sicher gelesen (Konfidenz fehlt)",
+      "Z3.2 Prüfplakette: Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten) – Plakette nicht sicher gelesen, Gültigkeit nicht prüfbar"
+    ]
+  },
+  {
+    "ladder_id": "L3",
+    "inventory_number": "L3",
+    "ladder_type": "leaning",
+    "material": "aluminium",
+    "rung_count": 10,
+    "manufacturer": null,
+    "position_map": [
+      8.3,
+      9.741
+    ],
+    "first_seen": null,
+    "last_seen": null,
+    "sticker": {
+      "found": true,
+      "readable": true,
+      "next_month": 3,
+      "next_year": 2027,
+      "grid_empty": false,
+      "dirty": false,
+      "confidence": 1.0,
+      "evidence": [
+        "L3.jpg"
+      ],
+      "torn": null,
+      "month_candidates": []
+    },
+    "criteria": {
+      "rails": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L3.jpg"
+        ],
+        "source": "none"
+      },
+      "rungs": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L3.jpg"
+        ],
+        "source": "none"
+      },
+      "spreader": {
+        "status": "not_applicable",
+        "note": "",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "fittings": {
+        "status": "not_applicable",
+        "note": "",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "feet": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L3.jpg"
+        ],
+        "source": "none"
+      },
+      "accessories": {
+        "status": "not_applicable",
+        "note": "",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "marking": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L3.jpg"
+        ],
+        "source": "none"
+      }
+    },
+    "angle": {
+      "value_deg": 82.0,
+      "sigma_deg": 0.0,
+      "n_points": 0,
+      "view": "truth",
+      "evidence": [
+        "L3.jpg"
+      ]
+    },
+    "base_height_m": 0.0,
+    "verdict": "NOT_OK",
+    "reasons": [
+      "S1 Standort: Anstellwinkel – zu steil: 82,0° ± 0,0° (2σ), erlaubt 65–75° bei Sprossen"
+    ],
+    "photos": [
+      "L3.jpg"
+    ],
+    "location": "SIMULATION · Mock site (hall + annex) / hall",
+    "length_m": 3.0,
+    "shortened_to_m": null,
+    "article_number": null,
+    "purchase_date": null,
+    "retirement_date": null,
+    "inspector_name": null,
+    "tread_type": "rungs",
+    "has_wheels": false,
+    "has_accessories": false,
+    "setup": "leaning",
+    "items": {
+      "RAILS_DEFORMATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L3.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L3.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_SHARP_EDGES": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L3.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_WEAR": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L3.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_WOOD_PROTECTION": {
+        "status": "not_applicable",
+        "note": "only for wood; this ladder is aluminium",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "RUNGS_DEFORMATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L3.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L3.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_SHARP_EDGES": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L3.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_RAIL_JOINT": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L3.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_WEAR": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L3.jpg"
+        ],
+        "source": "none"
+      },
+      "SPREADER_COMPLETE": {
+        "status": "not_applicable",
+        "note": "a Anlegeleiter has no spreader",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "SPREADER_FUNCTION": {
+        "status": "not_applicable",
+        "note": "a Anlegeleiter has no spreader",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "SPREADER_DAMAGE": {
+        "status": "not_applicable",
+        "note": "a Anlegeleiter has no spreader",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_DAMAGE_CORROSION": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_COMPLETE": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_FUNCTION": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_WEAR": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_LUBRICATION": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FEET_COMPLETE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L3.jpg"
+        ],
+        "source": "none"
+      },
+      "FEET_WEAR_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L3.jpg"
+        ],
+        "source": "none"
+      },
+      "FEET_FUNCTION": {
+        "status": "not_applicable",
+        "note": "no rollers on this ladder",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "ACCESSORIES_COMPLETE": {
+        "status": "not_applicable",
+        "note": "no accessories on this ladder",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "MARKING_INSTRUCTIONS": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L3.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_NO_PATCH": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L3.jpg"
+        ],
+        "source": "none"
+      },
+      "NO_CONTAMINATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L3.jpg"
+        ],
+        "source": "none"
+      }
+    },
+    "result": "discard",
+    "remarks": [
+      "S1 Standort: Anstellwinkel – zu steil: 82,0° ± 0,0° (2σ), erlaubt 65–75° bei Sprossen"
+    ],
+    "inspected_on": "2026-11-28",
+    "open_for_person": []
+  },
+  {
+    "ladder_id": "L2",
+    "inventory_number": "L2",
+    "ladder_type": "leaning",
+    "material": "aluminium",
+    "rung_count": 10,
+    "manufacturer": null,
+    "position_map": [
+      2.2,
+      9.388
+    ],
+    "first_seen": null,
+    "last_seen": null,
+    "sticker": {
+      "found": true,
+      "readable": true,
+      "next_month": 8,
+      "next_year": 2026,
+      "grid_empty": false,
+      "dirty": false,
+      "confidence": 1.0,
+      "evidence": [
+        "L2.jpg"
+      ],
+      "torn": null,
+      "month_candidates": []
+    },
+    "criteria": {
+      "rails": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L2.jpg"
+        ],
+        "source": "none"
+      },
+      "rungs": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L2.jpg"
+        ],
+        "source": "none"
+      },
+      "spreader": {
+        "status": "not_applicable",
+        "note": "",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "fittings": {
+        "status": "not_applicable",
+        "note": "",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "feet": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L2.jpg"
+        ],
+        "source": "none"
+      },
+      "accessories": {
+        "status": "not_applicable",
+        "note": "",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "marking": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L2.jpg"
+        ],
+        "source": "none"
+      }
+    },
+    "angle": {
+      "value_deg": 68.0,
+      "sigma_deg": 0.0,
+      "n_points": 0,
+      "view": "truth",
+      "evidence": [
+        "L2.jpg"
+      ]
+    },
+    "base_height_m": 0.0,
+    "verdict": "NOT_OK",
+    "reasons": [
+      "Z3.2 Prüfplakette: Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten) – Prüfung überfällig seit 08/2026 (1,00)"
+    ],
+    "photos": [
+      "L2.jpg"
+    ],
+    "location": "SIMULATION · Mock site (hall + annex) / hall",
+    "length_m": 3.0,
+    "shortened_to_m": null,
+    "article_number": null,
+    "purchase_date": null,
+    "retirement_date": null,
+    "inspector_name": null,
+    "tread_type": "rungs",
+    "has_wheels": false,
+    "has_accessories": false,
+    "setup": "leaning",
+    "items": {
+      "RAILS_DEFORMATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L2.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L2.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_SHARP_EDGES": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L2.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_WEAR": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L2.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_WOOD_PROTECTION": {
+        "status": "not_applicable",
+        "note": "only for wood; this ladder is aluminium",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "RUNGS_DEFORMATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L2.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L2.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_SHARP_EDGES": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L2.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_RAIL_JOINT": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L2.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_WEAR": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L2.jpg"
+        ],
+        "source": "none"
+      },
+      "SPREADER_COMPLETE": {
+        "status": "not_applicable",
+        "note": "a Anlegeleiter has no spreader",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "SPREADER_FUNCTION": {
+        "status": "not_applicable",
+        "note": "a Anlegeleiter has no spreader",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "SPREADER_DAMAGE": {
+        "status": "not_applicable",
+        "note": "a Anlegeleiter has no spreader",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_DAMAGE_CORROSION": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_COMPLETE": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_FUNCTION": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_WEAR": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_LUBRICATION": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FEET_COMPLETE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L2.jpg"
+        ],
+        "source": "none"
+      },
+      "FEET_WEAR_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L2.jpg"
+        ],
+        "source": "none"
+      },
+      "FEET_FUNCTION": {
+        "status": "not_applicable",
+        "note": "no rollers on this ladder",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "ACCESSORIES_COMPLETE": {
+        "status": "not_applicable",
+        "note": "no accessories on this ladder",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "MARKING_INSTRUCTIONS": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L2.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_NO_PATCH": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L2.jpg"
+        ],
+        "source": "none"
+      },
+      "NO_CONTAMINATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L2.jpg"
+        ],
+        "source": "none"
+      }
+    },
+    "result": "discard",
+    "remarks": [
+      "Z3.2 Prüfplakette: Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten) – Prüfung überfällig seit 08/2026 (1,00)"
+    ],
+    "inspected_on": "2026-11-28",
+    "open_for_person": []
+  },
+  {
+    "ladder_id": "L6",
+    "inventory_number": "L6",
+    "ladder_type": "step",
+    "material": "aluminium",
+    "rung_count": 7,
+    "manufacturer": null,
+    "position_map": [
+      1.0,
+      7.4
+    ],
+    "first_seen": null,
+    "last_seen": null,
+    "sticker": {
+      "found": true,
+      "readable": false,
+      "next_month": null,
+      "next_year": null,
+      "grid_empty": null,
+      "dirty": true,
+      "confidence": null,
+      "evidence": [
+        "L6.jpg"
+      ],
+      "torn": null,
+      "month_candidates": []
+    },
+    "criteria": {
+      "rails": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "rungs": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "spreader": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "fittings": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "feet": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "accessories": {
+        "status": "not_applicable",
+        "note": "",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "marking": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      }
+    },
+    "angle": {
+      "value_deg": null,
+      "sigma_deg": null,
+      "n_points": 0,
+      "view": "",
+      "evidence": []
+    },
+    "base_height_m": 0.0,
+    "verdict": "PLEASE_CHECK",
+    "reasons": [],
+    "photos": [
+      "L6.jpg"
+    ],
+    "location": "SIMULATION · Mock site (hall + annex) / hall",
+    "length_m": 1.9,
+    "shortened_to_m": null,
+    "article_number": null,
+    "purchase_date": null,
+    "retirement_date": null,
+    "inspector_name": null,
+    "tread_type": "steps",
+    "has_wheels": false,
+    "has_accessories": false,
+    "setup": "standing",
+    "items": {
+      "RAILS_DEFORMATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_SHARP_EDGES": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_WEAR": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_WOOD_PROTECTION": {
+        "status": "not_applicable",
+        "note": "only for wood; this ladder is aluminium",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "RUNGS_DEFORMATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_SHARP_EDGES": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_RAIL_JOINT": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_WEAR": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "SPREADER_COMPLETE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "SPREADER_FUNCTION": {
+        "status": "not_assessed",
+        "note": "not assessable by robot",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "SPREADER_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "FITTINGS_DAMAGE_CORROSION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "FITTINGS_COMPLETE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "FITTINGS_FUNCTION": {
+        "status": "not_assessed",
+        "note": "not assessable by robot",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_WEAR": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "FITTINGS_LUBRICATION": {
+        "status": "not_assessed",
+        "note": "not assessable by robot",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FEET_COMPLETE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "FEET_WEAR_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "FEET_FUNCTION": {
+        "status": "not_applicable",
+        "note": "no rollers on this ladder",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "ACCESSORIES_COMPLETE": {
+        "status": "not_applicable",
+        "note": "no accessories on this ladder",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "MARKING_INSTRUCTIONS": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_NO_PATCH": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      },
+      "NO_CONTAMINATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L6.jpg"
+        ],
+        "source": "none"
+      }
+    },
+    "result": null,
+    "remarks": [
+      "3.2 Spreizsicherung: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+      "4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+      "4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert",
+      "Z3.1 Prüfplakette: Prüfplakette vorhanden und lesbar – Plakette nicht sicher gelesen (Konfidenz fehlt)",
+      "Z3.2 Prüfplakette: Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten) – Plakette nicht sicher gelesen, Gültigkeit nicht prüfbar",
+      "Leiter-ID L6 nur unsicher gelesen, nicht verwendet",
+      "keine eindeutige Leiter-ID lesbar, Zuordnung vor Ort prüfen (Datei 006_L6.json)"
+    ],
+    "inspected_on": "2026-11-28",
+    "open_for_person": [
+      "3.2 Spreizsicherung: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+      "4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+      "4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert",
+      "Z3.1 Prüfplakette: Prüfplakette vorhanden und lesbar – Plakette nicht sicher gelesen (Konfidenz fehlt)",
+      "Z3.2 Prüfplakette: Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten) – Plakette nicht sicher gelesen, Gültigkeit nicht prüfbar"
+    ]
+  },
+  {
+    "ladder_id": "L8",
+    "inventory_number": "L8",
+    "ladder_type": "leaning",
+    "material": "aluminium",
+    "rung_count": 10,
+    "manufacturer": null,
+    "position_map": [
+      15.837,
+      7.4
+    ],
+    "first_seen": null,
+    "last_seen": null,
+    "sticker": {
+      "found": true,
+      "readable": true,
+      "next_month": 4,
+      "next_year": 2027,
+      "grid_empty": false,
+      "dirty": false,
+      "confidence": 1.0,
+      "evidence": [
+        "L8.jpg"
+      ],
+      "torn": null,
+      "month_candidates": []
+    },
+    "criteria": {
+      "rails": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L8.jpg"
+        ],
+        "source": "none"
+      },
+      "rungs": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L8.jpg"
+        ],
+        "source": "none"
+      },
+      "spreader": {
+        "status": "not_applicable",
+        "note": "",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "fittings": {
+        "status": "not_applicable",
+        "note": "",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "feet": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L8.jpg"
+        ],
+        "source": "none"
+      },
+      "accessories": {
+        "status": "not_applicable",
+        "note": "",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "marking": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L8.jpg"
+        ],
+        "source": "none"
+      }
+    },
+    "angle": {
+      "value_deg": 70.0,
+      "sigma_deg": 0.0,
+      "n_points": 0,
+      "view": "truth",
+      "evidence": [
+        "L8.jpg"
+      ]
+    },
+    "base_height_m": 0.144,
+    "verdict": "NOT_OK",
+    "reasons": [
+      "S2 Standort: Aufstellfläche (nicht auf Palette) – Leiter steht auf einer Palette (0,90)"
+    ],
+    "photos": [
+      "L8.jpg"
+    ],
+    "location": "SIMULATION · Mock site (hall + annex) / room_b",
+    "length_m": 3.0,
+    "shortened_to_m": null,
+    "article_number": null,
+    "purchase_date": null,
+    "retirement_date": null,
+    "inspector_name": null,
+    "tread_type": "rungs",
+    "has_wheels": false,
+    "has_accessories": false,
+    "setup": "leaning",
+    "items": {
+      "RAILS_DEFORMATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L8.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L8.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_SHARP_EDGES": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L8.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_WEAR": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L8.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_WOOD_PROTECTION": {
+        "status": "not_applicable",
+        "note": "only for wood; this ladder is aluminium",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "RUNGS_DEFORMATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L8.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L8.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_SHARP_EDGES": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L8.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_RAIL_JOINT": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L8.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_WEAR": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L8.jpg"
+        ],
+        "source": "none"
+      },
+      "SPREADER_COMPLETE": {
+        "status": "not_applicable",
+        "note": "a Anlegeleiter has no spreader",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "SPREADER_FUNCTION": {
+        "status": "not_applicable",
+        "note": "a Anlegeleiter has no spreader",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "SPREADER_DAMAGE": {
+        "status": "not_applicable",
+        "note": "a Anlegeleiter has no spreader",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_DAMAGE_CORROSION": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_COMPLETE": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_FUNCTION": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_WEAR": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_LUBRICATION": {
+        "status": "not_applicable",
+        "note": "a one-piece Anlegeleiter has no fittings",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FEET_COMPLETE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L8.jpg"
+        ],
+        "source": "none"
+      },
+      "FEET_WEAR_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L8.jpg"
+        ],
+        "source": "none"
+      },
+      "FEET_FUNCTION": {
+        "status": "not_applicable",
+        "note": "no rollers on this ladder",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "ACCESSORIES_COMPLETE": {
+        "status": "not_applicable",
+        "note": "no accessories on this ladder",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "MARKING_INSTRUCTIONS": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L8.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_NO_PATCH": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L8.jpg"
+        ],
+        "source": "none"
+      },
+      "NO_CONTAMINATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L8.jpg"
+        ],
+        "source": "none"
+      }
+    },
+    "result": "discard",
+    "remarks": [
+      "S2 Standort: Aufstellfläche (nicht auf Palette) – Leiter steht auf einer Palette (0,90)"
+    ],
+    "inspected_on": "2026-11-28",
+    "open_for_person": []
+  },
+  {
+    "ladder_id": "L7",
+    "inventory_number": "L7",
+    "ladder_type": "step",
+    "material": "aluminium",
+    "rung_count": 7,
+    "manufacturer": null,
+    "position_map": [
+      15.2,
+      2.6
+    ],
+    "first_seen": null,
+    "last_seen": null,
+    "sticker": {
+      "found": true,
+      "readable": true,
+      "next_month": 9,
+      "next_year": 2027,
+      "grid_empty": false,
+      "dirty": false,
+      "confidence": 1.0,
+      "evidence": [
+        "L7.jpg"
+      ],
+      "torn": null,
+      "month_candidates": []
+    },
+    "criteria": {
+      "rails": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "rungs": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "spreader": {
+        "status": "defect",
+        "note": "3.1 Vollständigkeit/Befestigung: spreader strap hanging loose",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "fittings": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "feet": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "accessories": {
+        "status": "not_applicable",
+        "note": "",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "marking": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      }
+    },
+    "angle": {
+      "value_deg": null,
+      "sigma_deg": null,
+      "n_points": 0,
+      "view": "",
+      "evidence": []
+    },
+    "base_height_m": 0.0,
+    "verdict": "NOT_OK",
+    "reasons": [
+      "3.1 Spreizsicherung: Vollständigkeit/Befestigung – spreader strap hanging loose (1,00)"
+    ],
+    "photos": [
+      "L7.jpg"
+    ],
+    "location": "SIMULATION · Mock site (hall + annex) / room_a",
+    "length_m": 1.9,
+    "shortened_to_m": null,
+    "article_number": null,
+    "purchase_date": null,
+    "retirement_date": null,
+    "inspector_name": null,
+    "tread_type": "steps",
+    "has_wheels": false,
+    "has_accessories": false,
+    "setup": "standing",
+    "items": {
+      "RAILS_DEFORMATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_SHARP_EDGES": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_WEAR": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_WOOD_PROTECTION": {
+        "status": "not_applicable",
+        "note": "only for wood; this ladder is aluminium",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "RUNGS_DEFORMATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_SHARP_EDGES": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_RAIL_JOINT": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "RUNGS_WEAR": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "SPREADER_COMPLETE": {
+        "status": "defect",
+        "note": "spreader strap hanging loose",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "SPREADER_FUNCTION": {
+        "status": "not_assessed",
+        "note": "not assessable by robot",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "SPREADER_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "FITTINGS_DAMAGE_CORROSION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "FITTINGS_COMPLETE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "FITTINGS_FUNCTION": {
+        "status": "not_assessed",
+        "note": "not assessable by robot",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FITTINGS_WEAR": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "FITTINGS_LUBRICATION": {
+        "status": "not_assessed",
+        "note": "not assessable by robot",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "FEET_COMPLETE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "FEET_WEAR_DAMAGE": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "FEET_FUNCTION": {
+        "status": "not_applicable",
+        "note": "no rollers on this ladder",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "ACCESSORIES_COMPLETE": {
+        "status": "not_applicable",
+        "note": "no accessories on this ladder",
+        "confidence": null,
+        "evidence": [],
+        "source": "none"
+      },
+      "MARKING_INSTRUCTIONS": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "RAILS_NO_PATCH": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      },
+      "NO_CONTAMINATION": {
+        "status": "ok",
+        "note": "",
+        "confidence": 1.0,
+        "evidence": [
+          "L7.jpg"
+        ],
+        "source": "none"
+      }
+    },
+    "result": "discard",
+    "remarks": [
+      "3.1 Spreizsicherung: Vollständigkeit/Befestigung – spreader strap hanging loose (1,00)",
+      "3.2 Spreizsicherung: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+      "4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+      "4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert"
+    ],
+    "inspected_on": "2026-11-28",
+    "open_for_person": [
+      "3.2 Spreizsicherung: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+      "4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+      "4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert"
+    ]
+  }
+]

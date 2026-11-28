@@ -1,0 +1,129 @@
+{
+  "simulated": true,
+  "siteKey": "de762c3943b7cbe3",
+  "inspectedOn": "2026-11-28",
+  "inspections": [
+    {
+      "ladderId": "L11",
+      "t": 14.3,
+      "verdict": "NOT_OK",
+      "reasons": [
+        "S2 Standort: Aufstellfläche (nicht auf Palette) – Leiter steht auf einer Palette (0,90)"
+      ],
+      "openItems": [
+        "3.2 Spreizsicherung: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+        "4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+        "4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert",
+        "S1 Standort: Anstellwinkel – kein Winkel gemessen"
+      ],
+      "photoUrl": "/mujoco/s1/inspection/photos/L11.jpg",
+      "pdfUrl": "/mujoco/s1/inspection/pdf/01_INV-9910.pdf"
+    },
+    {
+      "ladderId": "L8",
+      "t": 42.9,
+      "verdict": "NOT_OK",
+      "reasons": [
+        "3.1 Spreizsicherung: Vollständigkeit/Befestigung – spreader missing (1,00)"
+      ],
+      "openItems": [
+        "3.2 Spreizsicherung: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+        "4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+        "4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert"
+      ],
+      "photoUrl": "/mujoco/s1/inspection/photos/L8.jpg",
+      "pdfUrl": "/mujoco/s1/inspection/pdf/02_INV-6845.pdf"
+    },
+    {
+      "ladderId": "L10",
+      "t": 50.6,
+      "verdict": "NOT_OK",
+      "reasons": [
+        "2.2 Sprossen/Stufen/Plattform: Beschädigung – rung missing (1,00)"
+      ],
+      "openItems": [
+        "3.2 Spreizsicherung: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+        "4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+        "4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert"
+      ],
+      "photoUrl": "/mujoco/s1/inspection/photos/L10.jpg",
+      "pdfUrl": "/mujoco/s1/inspection/pdf/03_INV-4622.pdf"
+    },
+    {
+      "ladderId": "L1",
+      "t": 61.9,
+      "verdict": "PLEASE_CHECK",
+      "reasons": [],
+      "openItems": [
+        "4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+        "4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert",
+        "Z3.1 Prüfplakette: Prüfplakette vorhanden und lesbar – keine Plakettendaten geliefert",
+        "Z3.2 Prüfplakette: Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten) – Plakette nicht sicher gelesen, Gültigkeit nicht prüfbar",
+        "keine eindeutige Leiter-ID lesbar, Zuordnung vor Ort prüfen (Datei 004_L1.json)"
+      ],
+      "photoUrl": "/mujoco/s1/inspection/photos/L1.jpg",
+      "pdfUrl": "/mujoco/s1/inspection/pdf/04_UNIDENTIFIED-1.pdf"
+    },
+    {
+      "ladderId": "L12",
+      "t": 94.4,
+      "verdict": "NOT_OK",
+      "reasons": [
+        "Z3.2 Prüfplakette: Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten) – Prüfung überfällig seit 10/2025 (1,00)"
+      ],
+      "openItems": [
+        "3.2 Spreizsicherung: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+        "4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+        "4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert"
+      ],
+      "photoUrl": "/mujoco/s1/inspection/photos/L12.jpg",
+      "pdfUrl": "/mujoco/s1/inspection/pdf/05_INV-2180.pdf"
+    },
+    {
+      "ladderId": "L6",
+      "t": 104.6,
+      "verdict": "PLEASE_CHECK",
+      "reasons": [],
+      "openItems": [
+        "4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+        "4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert",
+        "Z3.1 Prüfplakette: Prüfplakette vorhanden und lesbar – Plakette nicht sicher gelesen (Konfidenz fehlt)",
+        "Z3.2 Prüfplakette: Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten) – Plakette nicht sicher gelesen, Gültigkeit nicht prüfbar",
+        "Leiter-ID INV-2834 nur unsicher gelesen, nicht verwendet",
+        "keine eindeutige Leiter-ID lesbar, Zuordnung vor Ort prüfen (Datei 006_L6.json)"
+      ],
+      "photoUrl": "/mujoco/s1/inspection/photos/L6.jpg",
+      "pdfUrl": "/mujoco/s1/inspection/pdf/06_UNIDENTIFIED-2.pdf"
+    },
+    {
+      "ladderId": "L4",
+      "t": 128.7,
+      "verdict": "PLEASE_CHECK",
+      "reasons": [],
+      "openItems": [
+        "4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+        "4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert",
+        "Z3.1 Prüfplakette: Prüfplakette vorhanden und lesbar – Plakette nicht sicher gelesen (Konfidenz fehlt)",
+        "Z3.2 Prüfplakette: Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten) – Plakette nicht sicher gelesen, Gültigkeit nicht prüfbar",
+        "Leiter-ID INV-2647 nur unsicher gelesen, nicht verwendet",
+        "keine eindeutige Leiter-ID lesbar, Zuordnung vor Ort prüfen (Datei 007_L4.json)"
+      ],
+      "photoUrl": "/mujoco/s1/inspection/photos/L4.jpg",
+      "pdfUrl": "/mujoco/s1/inspection/pdf/07_UNIDENTIFIED-3.pdf"
+    },
+    {
+      "ladderId": "L2",
+      "t": 132.3,
+      "verdict": "NOT_OK",
+      "reasons": [
+        "1.1 Holme: Verformung – rail bent (1,00)"
+      ],
+      "openItems": [],
+      "photoUrl": "/mujoco/s1/inspection/photos/L2.jpg",
+      "pdfUrl": "/mujoco/s1/inspection/pdf/08_INV-4283.pdf"
+    }
+  ],
+  "csvUrl": "/mujoco/s1/inspection/protocol.csv",
+  "jsonUrl": "/mujoco/s1/inspection/records.json",
+  "zipUrl": "/mujoco/s1/inspection/protokolle.zip"
+}

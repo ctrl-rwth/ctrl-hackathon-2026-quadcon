@@ -19,7 +19,7 @@ Die Compose-Datei bindet den Port an Loopback und startet den Simulator. Mit `LE
 
 ### MuJoCo in 3D
 
-Oben in der Kartenansicht lässt sich zwischen **Halle und Nebenräume** (8 Leitern, wie in `tools/sim_teleop.py`) und **Halle mit Leiterschäden** (Preset `s1`, 12 Leitern) wechseln. Direkte Links können die Karte über `?karte=s1` auswählen. Geometrie, Spreizgurte und Prüfaufkleber stammen aus den kompilierten MuJoCo-Modellen. Beim Klick auf einen Marker öffnet sich der im Modell angelegte Zustand der betreffenden Leiter.
+Oben in der Kartenansicht lässt sich zwischen **Halle und Nebenräume** (8 Leitern, wie in `tools/sim_teleop.py`) und **Halle mit Leiterschäden** (Preset `s1`, 12 Leitern) wechseln. Direkte Links können die Karte über `?karte=s1` auswählen. Geometrie, Spreizgurte und Prüfaufkleber stammen aus den kompilierten MuJoCo-Modellen. Beim Klick auf einen Marker öffnet sich die Leiter mit ihrem bisherigen Prüfstatus.
 
 Zum Lenken in einem zweiten Terminal vom Repository-Stamm starten:
 
@@ -31,7 +31,7 @@ Der Dienst verwendet standardmäßig die Python-Umgebung `.venv`. Für ein frisc
 
 1. Oben **B2 steuern** anklicken. W/S bewegt den B2 vor oder zurück, A/D dreht, Q/E bewegt ihn seitwärts. Die Bildschirmtasten lassen sich auch gedrückt halten. **Steuerung beenden** oder Escape beendet die Steuerung. Beim Kartenwechsel gibt der Browser die Steuerung der bisherigen Szene frei.
 2. **B2 folgen** hält den Roboter im Blick. Ziehen dreht die Kamera, Scrollen zoomt. **Gehen** schaltet auf die begehbare Kameraperspektive um. Der Regler **Wände** steuert die Deckkraft.
-3. **Rundgang abspielen** zeigt die Aufzeichnung zur ausgewählten Karte, auch auf Vercel. Der aufgezeichnete Lauf in `s1` erreicht 8 der 12 Leitern. Die Live-Steuerung beider Karten läuft über den lokalen MuJoCo-Dienst auf Port 8091.
+3. **Simulierten Rundgang starten** zeigt auf beiden Karten eine Aufzeichnung, auch im öffentlichen Build. Bei jedem Halt erscheinen der Prüfstatus, das MuJoCo-Kamerabild und das PDF der Leiter. **Ergebnisse anzeigen** springt zum Abschluss mit CSV, JSON und einem ZIP der PDFs. In `s1` erreicht die Aufzeichnung 8 der 12 Leitern. Die lokale B2-Steuerung läuft über den MuJoCo-Dienst auf Port 8091.
 
 ### 2D-Leitstand und Prüfprotokolle
 
@@ -80,9 +80,10 @@ Die Ansichten verwenden die in diesem Branch implementierten REST- und SSE-Endpu
 ## 3D-Dateien neu erzeugen
 
 ```bash
+gradle -p protocol jar
 .venv/bin/python tools/mujoco_web.py export
 ```
 
-Der Export kompiliert beide Szenen mit `SimRobot` und erzeugt die Kartenliste `maps.json` sowie Geometrien, Texturen, Startposen und Rundgänge in `leitstand/frontend/public/mujoco/`. Der lokale Dienst verwendet dieselbe `SimRobot.drive()`-Methode wie Oguz’ Tastatur-Tool. Pose, Ausrichtung und Gelenkwinkel kommen direkt aus MuJoCo. Die Bewegung verwendet Oguz’ kinematisches Simulationsmodell.
+Der Export kompiliert beide Szenen mit `SimRobot` und erzeugt die Kartenliste `maps.json` sowie Geometrien, Texturen, Startposen, Rundgänge und Prüfexporte in `leitstand/frontend/public/mujoco/`. Die Kameraaufnahmen kommen aus MuJoCo. Die Prüfregeln von Java verarbeiten die bekannten Eigenschaften des Simulationsszenarios. Der öffentliche Build spielt die gespeicherten Ergebnisse ab und braucht dafür weder Zugangsdaten noch einen lokalen Dienst. Der lokale Dienst verwendet dieselbe `SimRobot.drive()`-Methode wie Oguz’ Tastatur-Tool.
 
 Das B2-Modell basiert auf den [offiziellen Unitree-MuJoCo-Assets](https://github.com/unitreerobotics/unitree_mujoco/tree/1eb6642e3f3fdfb7fb13a9794fd6a2dd93ea0e7d/unitree_robots/b2). Das verkleinerte GLB und die BSD-3-Clause-Lizenz liegen in `frontend/public/models/`. Mit `tools/fetch_b2_model.sh` und `tools/export_b2_web.py` lässt sich das GLB neu erzeugen. Der GLB-Export benötigt MuJoCo, NumPy und Fast Simplification.

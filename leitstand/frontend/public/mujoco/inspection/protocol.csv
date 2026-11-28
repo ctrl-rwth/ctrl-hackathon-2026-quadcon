@@ -1,0 +1,245 @@
+﻿ladder_id;inspected_at;ladder_type;material;manufacturer;article_number;next_inspection;item_no;section;item;phase;status;confidence;remark;photo;verdict;map_ladder_id
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;1.1;Holme;Verformung;1;OK;1,00;;photos/L1.jpg;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;1.2;Holme;Beschädigung (z.B. Risse);1;OK;1,00;;photos/L1.jpg;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;1.3;Holme;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L1.jpg;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;1.4;Holme;Abnutzung;2;OK;1,00;;photos/L1.jpg;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;1.5;Holme;Schutzbehandlung (bei Holz);2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;2.1;Sprossen/Stufen/Plattform;Verformung;1;OK;1,00;;photos/L1.jpg;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;2.2;Sprossen/Stufen/Plattform;Beschädigung;1;OK;1,00;;photos/L1.jpg;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;2.3;Sprossen/Stufen/Plattform;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L1.jpg;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;2.4;Sprossen/Stufen/Plattform;Verbindung zum Holm (z.B. Bördelung, Schraub-/Niet-Verbindung, Schweißnaht);1;OK;1,00;;photos/L1.jpg;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;2.5;Sprossen/Stufen/Plattform;Abnutzung (z.B. Trittfläche, Plattformauflage);2;OK;1,00;;photos/L1.jpg;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;3.1;Spreizsicherung;Vollständigkeit/Befestigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;3.2;Spreizsicherung;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;3.3;Spreizsicherung;Beschädigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;4.1;Beschlagteile;Beschädigung/Korrosion;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;4.2;Beschlagteile;Vollständigkeit/Befestigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;4.3;Beschlagteile;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;4.4;Beschlagteile;Abnutzung;2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;4.5;Beschlagteile;Schmierung (mechanische Teile);2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;5.1;Leiter-/Trittfüße/Rollen;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L1.jpg;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;5.2;Leiter-/Trittfüße/Rollen;Abnutzung/Beschädigung;2;OK;1,00;;photos/L1.jpg;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;5.3;Leiter-/Trittfüße/Rollen;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;6.1;Zubehör (z.B. Holmverlängerung, Fußverbreiterung, Wandabstützung);Vollständigkeit/Befestigung;2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;7.1;Kennzeichnung;Betriebsanleitung (z.B. Piktogramm);2;OK;1,00;;photos/L1.jpg;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;Z1;Zusatzpunkte (DGUV Information 208-016);Keine Flickung oder Bandage am Holm;1;OK;1,00;;photos/L1.jpg;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;Z2;Zusatzpunkte (DGUV Information 208-016);Keine Verschmutzung (Öl, Farbe, Schmutz);2;OK;1,00;;photos/L1.jpg;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;Z3.1;Prüfplakette;Prüfplakette vorhanden und lesbar;2;OK;1,00;;photos/L1.jpg;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;Z3.2;Prüfplakette;Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten);1;OK;1,00;gültig bis 11/2027;photos/L1.jpg;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;S1;Standort;Anstellwinkel;1;OK;;70,0° ± 0,0° (2σ);photos/L1.jpg;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;S2;Standort;Aufstellfläche (nicht auf Palette);1;OK;0,90;keine Palette erkannt;photos/L1.jpg;OK;L1
+L1;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;11/2027;K8;Kontrollergebnis;Leiter i. O. und verwendungsfähig (kein Mangel erkannt);;;;kein Mangel erkannt. Automatisches Screening durch Roboter. Ersetzt nicht die Prüfung durch eine zur Prüfung befähigte Person (TRBS 2121 Teil 2, TRBS 1203).;photos/L1.jpg;OK;L1
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;1.1;Holme;Verformung;1;OK;1,00;;photos/L4.jpg;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;1.2;Holme;Beschädigung (z.B. Risse);1;OK;1,00;;photos/L4.jpg;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;1.3;Holme;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L4.jpg;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;1.4;Holme;Abnutzung;2;OK;1,00;;photos/L4.jpg;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;1.5;Holme;Schutzbehandlung (bei Holz);2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;2.1;Sprossen/Stufen/Plattform;Verformung;1;OK;1,00;;photos/L4.jpg;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;2.2;Sprossen/Stufen/Plattform;Beschädigung;1;OK;1,00;;photos/L4.jpg;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;2.3;Sprossen/Stufen/Plattform;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L4.jpg;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;2.4;Sprossen/Stufen/Plattform;Verbindung zum Holm (z.B. Bördelung, Schraub-/Niet-Verbindung, Schweißnaht);1;OK;1,00;;photos/L4.jpg;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;2.5;Sprossen/Stufen/Plattform;Abnutzung (z.B. Trittfläche, Plattformauflage);2;OK;1,00;;photos/L4.jpg;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;3.1;Spreizsicherung;Vollständigkeit/Befestigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;3.2;Spreizsicherung;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;3.3;Spreizsicherung;Beschädigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;4.1;Beschlagteile;Beschädigung/Korrosion;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;4.2;Beschlagteile;Vollständigkeit/Befestigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;4.3;Beschlagteile;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;4.4;Beschlagteile;Abnutzung;2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;4.5;Beschlagteile;Schmierung (mechanische Teile);2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;5.1;Leiter-/Trittfüße/Rollen;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L4.jpg;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;5.2;Leiter-/Trittfüße/Rollen;Abnutzung/Beschädigung;2;OK;1,00;;photos/L4.jpg;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;5.3;Leiter-/Trittfüße/Rollen;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;6.1;Zubehör (z.B. Holmverlängerung, Fußverbreiterung, Wandabstützung);Vollständigkeit/Befestigung;2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;7.1;Kennzeichnung;Betriebsanleitung (z.B. Piktogramm);2;OK;1,00;;photos/L4.jpg;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;Z1;Zusatzpunkte (DGUV Information 208-016);Keine Flickung oder Bandage am Holm;1;OK;1,00;;photos/L4.jpg;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;Z2;Zusatzpunkte (DGUV Information 208-016);Keine Verschmutzung (Öl, Farbe, Schmutz);2;OK;1,00;;photos/L4.jpg;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;Z3.1;Prüfplakette;Prüfplakette vorhanden und lesbar;2;OK;1,00;;photos/L4.jpg;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;Z3.2;Prüfplakette;Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten);1;OK;1,00;gültig bis 06/2027;photos/L4.jpg;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;S1;Standort;Anstellwinkel;1;DEFECT;;zu flach: 56,0° ± 0,0° (2σ), erlaubt 65–75° bei Sprossen;photos/L4.jpg;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;S2;Standort;Aufstellfläche (nicht auf Palette);1;OK;0,90;keine Palette erkannt;photos/L4.jpg;NOT_OK;L4
+L4;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;06/2027;K8;Kontrollergebnis;Leiter sofort aussondern (nicht verwenden);;;;MANGEL S1 Standort: Anstellwinkel – zu flach: 56,0° ± 0,0° (2σ), erlaubt 65–75° bei Sprossen;photos/L4.jpg;NOT_OK;L4
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;1.1;Holme;Verformung;1;OK;1,00;;photos/L5.jpg;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;1.2;Holme;Beschädigung (z.B. Risse);1;OK;1,00;;photos/L5.jpg;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;1.3;Holme;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L5.jpg;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;1.4;Holme;Abnutzung;2;OK;1,00;;photos/L5.jpg;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;1.5;Holme;Schutzbehandlung (bei Holz);2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;2.1;Sprossen/Stufen/Plattform;Verformung;1;OK;1,00;;photos/L5.jpg;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;2.2;Sprossen/Stufen/Plattform;Beschädigung;1;OK;1,00;;photos/L5.jpg;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;2.3;Sprossen/Stufen/Plattform;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L5.jpg;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;2.4;Sprossen/Stufen/Plattform;Verbindung zum Holm (z.B. Bördelung, Schraub-/Niet-Verbindung, Schweißnaht);1;OK;1,00;;photos/L5.jpg;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;2.5;Sprossen/Stufen/Plattform;Abnutzung (z.B. Trittfläche, Plattformauflage);2;OK;1,00;;photos/L5.jpg;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;3.1;Spreizsicherung;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L5.jpg;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;3.2;Spreizsicherung;Funktionsfähigkeit;1;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;3.3;Spreizsicherung;Beschädigung;1;OK;1,00;;photos/L5.jpg;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;4.1;Beschlagteile;Beschädigung/Korrosion;1;OK;1,00;;photos/L5.jpg;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;4.2;Beschlagteile;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L5.jpg;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;4.3;Beschlagteile;Funktionsfähigkeit;1;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;4.4;Beschlagteile;Abnutzung;2;OK;1,00;;photos/L5.jpg;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;4.5;Beschlagteile;Schmierung (mechanische Teile);2;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;5.1;Leiter-/Trittfüße/Rollen;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L5.jpg;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;5.2;Leiter-/Trittfüße/Rollen;Abnutzung/Beschädigung;2;OK;1,00;;photos/L5.jpg;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;5.3;Leiter-/Trittfüße/Rollen;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;6.1;Zubehör (z.B. Holmverlängerung, Fußverbreiterung, Wandabstützung);Vollständigkeit/Befestigung;2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;7.1;Kennzeichnung;Betriebsanleitung (z.B. Piktogramm);2;OK;1,00;;photos/L5.jpg;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;Z1;Zusatzpunkte (DGUV Information 208-016);Keine Flickung oder Bandage am Holm;1;OK;1,00;;photos/L5.jpg;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;Z2;Zusatzpunkte (DGUV Information 208-016);Keine Verschmutzung (Öl, Farbe, Schmutz);2;OK;1,00;;photos/L5.jpg;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;Z3.1;Prüfplakette;Prüfplakette vorhanden und lesbar;2;NOT_CHECKED;;Plakette nicht sicher gelesen (Konfidenz fehlt);photos/L5.jpg;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;Z3.2;Prüfplakette;Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten);1;NOT_CHECKED;;Plakette nicht sicher gelesen, Gültigkeit nicht prüfbar;;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;S1;Standort;Anstellwinkel;1;NOT_APPLICABLE;;kein Anstellwinkel bei diesem Leitertyp;;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;S2;Standort;Aufstellfläche (nicht auf Palette);1;OK;0,90;keine Palette erkannt;photos/L5.jpg;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;ALLG;Allgemein;Eingabe/Identifikation;;NOT_CHECKED;;Leiter-ID L5 nur unsicher gelesen, nicht verwendet;;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;ALLG;Allgemein;Eingabe/Identifikation;;NOT_CHECKED;;keine eindeutige Leiter-ID lesbar, Zuordnung vor Ort prüfen (Datei 003_L5.json);;PLEASE_CHECK;L5
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;K8;Kontrollergebnis;Bitte prüfen;;;;OFFEN 3.2 Spreizsicherung: Funktionsfähigkeit – kein Befund von der Erkennung geliefert | OFFEN 4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert | OFFEN 4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert | OFFEN Z3.1 Prüfplakette: Prüfplakette vorhanden und lesbar – Plakette nicht sicher gelesen (Konfidenz fehlt) | OFFEN Z3.2 Prüfplakette: Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten) – Plakette nicht sicher gelesen, Gültigkeit nicht prüfbar | HINWEIS Leiter-ID L5 nur unsicher gelesen, nicht verwendet | HINWEIS keine eindeutige Leiter-ID lesbar, Zuordnung vor Ort prüfen (Datei 003_L5.json);photos/L5.jpg;PLEASE_CHECK;L5
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;1.1;Holme;Verformung;1;OK;1,00;;photos/L3.jpg;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;1.2;Holme;Beschädigung (z.B. Risse);1;OK;1,00;;photos/L3.jpg;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;1.3;Holme;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L3.jpg;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;1.4;Holme;Abnutzung;2;OK;1,00;;photos/L3.jpg;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;1.5;Holme;Schutzbehandlung (bei Holz);2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;2.1;Sprossen/Stufen/Plattform;Verformung;1;OK;1,00;;photos/L3.jpg;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;2.2;Sprossen/Stufen/Plattform;Beschädigung;1;OK;1,00;;photos/L3.jpg;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;2.3;Sprossen/Stufen/Plattform;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L3.jpg;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;2.4;Sprossen/Stufen/Plattform;Verbindung zum Holm (z.B. Bördelung, Schraub-/Niet-Verbindung, Schweißnaht);1;OK;1,00;;photos/L3.jpg;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;2.5;Sprossen/Stufen/Plattform;Abnutzung (z.B. Trittfläche, Plattformauflage);2;OK;1,00;;photos/L3.jpg;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;3.1;Spreizsicherung;Vollständigkeit/Befestigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;3.2;Spreizsicherung;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;3.3;Spreizsicherung;Beschädigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;4.1;Beschlagteile;Beschädigung/Korrosion;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;4.2;Beschlagteile;Vollständigkeit/Befestigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;4.3;Beschlagteile;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;4.4;Beschlagteile;Abnutzung;2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;4.5;Beschlagteile;Schmierung (mechanische Teile);2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;5.1;Leiter-/Trittfüße/Rollen;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L3.jpg;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;5.2;Leiter-/Trittfüße/Rollen;Abnutzung/Beschädigung;2;OK;1,00;;photos/L3.jpg;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;5.3;Leiter-/Trittfüße/Rollen;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;6.1;Zubehör (z.B. Holmverlängerung, Fußverbreiterung, Wandabstützung);Vollständigkeit/Befestigung;2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;7.1;Kennzeichnung;Betriebsanleitung (z.B. Piktogramm);2;OK;1,00;;photos/L3.jpg;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;Z1;Zusatzpunkte (DGUV Information 208-016);Keine Flickung oder Bandage am Holm;1;OK;1,00;;photos/L3.jpg;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;Z2;Zusatzpunkte (DGUV Information 208-016);Keine Verschmutzung (Öl, Farbe, Schmutz);2;OK;1,00;;photos/L3.jpg;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;Z3.1;Prüfplakette;Prüfplakette vorhanden und lesbar;2;OK;1,00;;photos/L3.jpg;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;Z3.2;Prüfplakette;Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten);1;OK;1,00;gültig bis 03/2027;photos/L3.jpg;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;S1;Standort;Anstellwinkel;1;DEFECT;;zu steil: 82,0° ± 0,0° (2σ), erlaubt 65–75° bei Sprossen;photos/L3.jpg;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;S2;Standort;Aufstellfläche (nicht auf Palette);1;OK;0,90;keine Palette erkannt;photos/L3.jpg;NOT_OK;L3
+L3;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;03/2027;K8;Kontrollergebnis;Leiter sofort aussondern (nicht verwenden);;;;MANGEL S1 Standort: Anstellwinkel – zu steil: 82,0° ± 0,0° (2σ), erlaubt 65–75° bei Sprossen;photos/L3.jpg;NOT_OK;L3
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;1.1;Holme;Verformung;1;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;1.2;Holme;Beschädigung (z.B. Risse);1;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;1.3;Holme;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;1.4;Holme;Abnutzung;2;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;1.5;Holme;Schutzbehandlung (bei Holz);2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;2.1;Sprossen/Stufen/Plattform;Verformung;1;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;2.2;Sprossen/Stufen/Plattform;Beschädigung;1;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;2.3;Sprossen/Stufen/Plattform;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;2.4;Sprossen/Stufen/Plattform;Verbindung zum Holm (z.B. Bördelung, Schraub-/Niet-Verbindung, Schweißnaht);1;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;2.5;Sprossen/Stufen/Plattform;Abnutzung (z.B. Trittfläche, Plattformauflage);2;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;3.1;Spreizsicherung;Vollständigkeit/Befestigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;3.2;Spreizsicherung;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;3.3;Spreizsicherung;Beschädigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;4.1;Beschlagteile;Beschädigung/Korrosion;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;4.2;Beschlagteile;Vollständigkeit/Befestigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;4.3;Beschlagteile;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;4.4;Beschlagteile;Abnutzung;2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;4.5;Beschlagteile;Schmierung (mechanische Teile);2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;5.1;Leiter-/Trittfüße/Rollen;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;5.2;Leiter-/Trittfüße/Rollen;Abnutzung/Beschädigung;2;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;5.3;Leiter-/Trittfüße/Rollen;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;6.1;Zubehör (z.B. Holmverlängerung, Fußverbreiterung, Wandabstützung);Vollständigkeit/Befestigung;2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;7.1;Kennzeichnung;Betriebsanleitung (z.B. Piktogramm);2;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;Z1;Zusatzpunkte (DGUV Information 208-016);Keine Flickung oder Bandage am Holm;1;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;Z2;Zusatzpunkte (DGUV Information 208-016);Keine Verschmutzung (Öl, Farbe, Schmutz);2;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;Z3.1;Prüfplakette;Prüfplakette vorhanden und lesbar;2;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;Z3.2;Prüfplakette;Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten);1;DEFECT;1,00;Prüfung überfällig seit 08/2026;photos/L2.jpg;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;S1;Standort;Anstellwinkel;1;OK;;68,0° ± 0,0° (2σ);photos/L2.jpg;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;S2;Standort;Aufstellfläche (nicht auf Palette);1;OK;0,90;keine Palette erkannt;photos/L2.jpg;NOT_OK;L2
+L2;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;08/2026;K8;Kontrollergebnis;Leiter sofort aussondern (nicht verwenden);;;;MANGEL Z3.2 Prüfplakette: Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten) – Prüfung überfällig seit 08/2026 (1,00);photos/L2.jpg;NOT_OK;L2
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;1.1;Holme;Verformung;1;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;1.2;Holme;Beschädigung (z.B. Risse);1;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;1.3;Holme;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;1.4;Holme;Abnutzung;2;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;1.5;Holme;Schutzbehandlung (bei Holz);2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;2.1;Sprossen/Stufen/Plattform;Verformung;1;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;2.2;Sprossen/Stufen/Plattform;Beschädigung;1;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;2.3;Sprossen/Stufen/Plattform;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;2.4;Sprossen/Stufen/Plattform;Verbindung zum Holm (z.B. Bördelung, Schraub-/Niet-Verbindung, Schweißnaht);1;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;2.5;Sprossen/Stufen/Plattform;Abnutzung (z.B. Trittfläche, Plattformauflage);2;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;3.1;Spreizsicherung;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;3.2;Spreizsicherung;Funktionsfähigkeit;1;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;3.3;Spreizsicherung;Beschädigung;1;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;4.1;Beschlagteile;Beschädigung/Korrosion;1;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;4.2;Beschlagteile;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;4.3;Beschlagteile;Funktionsfähigkeit;1;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;4.4;Beschlagteile;Abnutzung;2;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;4.5;Beschlagteile;Schmierung (mechanische Teile);2;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;5.1;Leiter-/Trittfüße/Rollen;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;5.2;Leiter-/Trittfüße/Rollen;Abnutzung/Beschädigung;2;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;5.3;Leiter-/Trittfüße/Rollen;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;6.1;Zubehör (z.B. Holmverlängerung, Fußverbreiterung, Wandabstützung);Vollständigkeit/Befestigung;2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;7.1;Kennzeichnung;Betriebsanleitung (z.B. Piktogramm);2;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;Z1;Zusatzpunkte (DGUV Information 208-016);Keine Flickung oder Bandage am Holm;1;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;Z2;Zusatzpunkte (DGUV Information 208-016);Keine Verschmutzung (Öl, Farbe, Schmutz);2;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;Z3.1;Prüfplakette;Prüfplakette vorhanden und lesbar;2;NOT_CHECKED;;Plakette nicht sicher gelesen (Konfidenz fehlt);photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;Z3.2;Prüfplakette;Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten);1;NOT_CHECKED;;Plakette nicht sicher gelesen, Gültigkeit nicht prüfbar;;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;S1;Standort;Anstellwinkel;1;NOT_APPLICABLE;;kein Anstellwinkel bei diesem Leitertyp;;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;S2;Standort;Aufstellfläche (nicht auf Palette);1;OK;0,90;keine Palette erkannt;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;ALLG;Allgemein;Eingabe/Identifikation;;NOT_CHECKED;;Leiter-ID L6 nur unsicher gelesen, nicht verwendet;;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;ALLG;Allgemein;Eingabe/Identifikation;;NOT_CHECKED;;keine eindeutige Leiter-ID lesbar, Zuordnung vor Ort prüfen (Datei 006_L6.json);;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;;K8;Kontrollergebnis;Bitte prüfen;;;;OFFEN 3.2 Spreizsicherung: Funktionsfähigkeit – kein Befund von der Erkennung geliefert | OFFEN 4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert | OFFEN 4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert | OFFEN Z3.1 Prüfplakette: Prüfplakette vorhanden und lesbar – Plakette nicht sicher gelesen (Konfidenz fehlt) | OFFEN Z3.2 Prüfplakette: Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten) – Plakette nicht sicher gelesen, Gültigkeit nicht prüfbar | HINWEIS Leiter-ID L6 nur unsicher gelesen, nicht verwendet | HINWEIS keine eindeutige Leiter-ID lesbar, Zuordnung vor Ort prüfen (Datei 006_L6.json);photos/L6.jpg;PLEASE_CHECK;L6
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;1.1;Holme;Verformung;1;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;1.2;Holme;Beschädigung (z.B. Risse);1;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;1.3;Holme;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;1.4;Holme;Abnutzung;2;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;1.5;Holme;Schutzbehandlung (bei Holz);2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;2.1;Sprossen/Stufen/Plattform;Verformung;1;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;2.2;Sprossen/Stufen/Plattform;Beschädigung;1;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;2.3;Sprossen/Stufen/Plattform;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;2.4;Sprossen/Stufen/Plattform;Verbindung zum Holm (z.B. Bördelung, Schraub-/Niet-Verbindung, Schweißnaht);1;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;2.5;Sprossen/Stufen/Plattform;Abnutzung (z.B. Trittfläche, Plattformauflage);2;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;3.1;Spreizsicherung;Vollständigkeit/Befestigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;3.2;Spreizsicherung;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;3.3;Spreizsicherung;Beschädigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;4.1;Beschlagteile;Beschädigung/Korrosion;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;4.2;Beschlagteile;Vollständigkeit/Befestigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;4.3;Beschlagteile;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;4.4;Beschlagteile;Abnutzung;2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;4.5;Beschlagteile;Schmierung (mechanische Teile);2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;5.1;Leiter-/Trittfüße/Rollen;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;5.2;Leiter-/Trittfüße/Rollen;Abnutzung/Beschädigung;2;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;5.3;Leiter-/Trittfüße/Rollen;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;6.1;Zubehör (z.B. Holmverlängerung, Fußverbreiterung, Wandabstützung);Vollständigkeit/Befestigung;2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;7.1;Kennzeichnung;Betriebsanleitung (z.B. Piktogramm);2;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;Z1;Zusatzpunkte (DGUV Information 208-016);Keine Flickung oder Bandage am Holm;1;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;Z2;Zusatzpunkte (DGUV Information 208-016);Keine Verschmutzung (Öl, Farbe, Schmutz);2;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;Z3.1;Prüfplakette;Prüfplakette vorhanden und lesbar;2;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;Z3.2;Prüfplakette;Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten);1;OK;1,00;gültig bis 04/2027;photos/L8.jpg;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;S1;Standort;Anstellwinkel;1;OK;;70,0° ± 0,0° (2σ);photos/L8.jpg;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;S2;Standort;Aufstellfläche (nicht auf Palette);1;DEFECT;0,90;Leiter steht auf einer Palette;photos/L8.jpg;NOT_OK;L8
+L8;2026-11-28T12:00+01:00;Anlegeleiter;Aluminium;;;04/2027;K8;Kontrollergebnis;Leiter sofort aussondern (nicht verwenden);;;;MANGEL S2 Standort: Aufstellfläche (nicht auf Palette) – Leiter steht auf einer Palette (0,90);photos/L8.jpg;NOT_OK;L8
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;1.1;Holme;Verformung;1;OK;1,00;;photos/L7.jpg;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;1.2;Holme;Beschädigung (z.B. Risse);1;OK;1,00;;photos/L7.jpg;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;1.3;Holme;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L7.jpg;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;1.4;Holme;Abnutzung;2;OK;1,00;;photos/L7.jpg;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;1.5;Holme;Schutzbehandlung (bei Holz);2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;2.1;Sprossen/Stufen/Plattform;Verformung;1;OK;1,00;;photos/L7.jpg;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;2.2;Sprossen/Stufen/Plattform;Beschädigung;1;OK;1,00;;photos/L7.jpg;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;2.3;Sprossen/Stufen/Plattform;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L7.jpg;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;2.4;Sprossen/Stufen/Plattform;Verbindung zum Holm (z.B. Bördelung, Schraub-/Niet-Verbindung, Schweißnaht);1;OK;1,00;;photos/L7.jpg;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;2.5;Sprossen/Stufen/Plattform;Abnutzung (z.B. Trittfläche, Plattformauflage);2;OK;1,00;;photos/L7.jpg;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;3.1;Spreizsicherung;Vollständigkeit/Befestigung;1;DEFECT;1,00;spreader strap hanging loose;photos/L7.jpg;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;3.2;Spreizsicherung;Funktionsfähigkeit;1;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;3.3;Spreizsicherung;Beschädigung;1;OK;1,00;;photos/L7.jpg;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;4.1;Beschlagteile;Beschädigung/Korrosion;1;OK;1,00;;photos/L7.jpg;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;4.2;Beschlagteile;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L7.jpg;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;4.3;Beschlagteile;Funktionsfähigkeit;1;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;4.4;Beschlagteile;Abnutzung;2;OK;1,00;;photos/L7.jpg;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;4.5;Beschlagteile;Schmierung (mechanische Teile);2;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;5.1;Leiter-/Trittfüße/Rollen;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L7.jpg;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;5.2;Leiter-/Trittfüße/Rollen;Abnutzung/Beschädigung;2;OK;1,00;;photos/L7.jpg;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;5.3;Leiter-/Trittfüße/Rollen;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;6.1;Zubehör (z.B. Holmverlängerung, Fußverbreiterung, Wandabstützung);Vollständigkeit/Befestigung;2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;7.1;Kennzeichnung;Betriebsanleitung (z.B. Piktogramm);2;OK;1,00;;photos/L7.jpg;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;Z1;Zusatzpunkte (DGUV Information 208-016);Keine Flickung oder Bandage am Holm;1;OK;1,00;;photos/L7.jpg;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;Z2;Zusatzpunkte (DGUV Information 208-016);Keine Verschmutzung (Öl, Farbe, Schmutz);2;OK;1,00;;photos/L7.jpg;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;Z3.1;Prüfplakette;Prüfplakette vorhanden und lesbar;2;OK;1,00;;photos/L7.jpg;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;Z3.2;Prüfplakette;Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten);1;OK;1,00;gültig bis 09/2027;photos/L7.jpg;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;S1;Standort;Anstellwinkel;1;NOT_APPLICABLE;;kein Anstellwinkel bei diesem Leitertyp;;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;S2;Standort;Aufstellfläche (nicht auf Palette);1;OK;0,90;keine Palette erkannt;photos/L7.jpg;NOT_OK;L7
+L7;2026-11-28T12:00+01:00;Stehleiter;Aluminium;;;09/2027;K8;Kontrollergebnis;Leiter sofort aussondern (nicht verwenden);;;;MANGEL 3.1 Spreizsicherung: Vollständigkeit/Befestigung – spreader strap hanging loose (1,00) | OFFEN 3.2 Spreizsicherung: Funktionsfähigkeit – kein Befund von der Erkennung geliefert | OFFEN 4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert | OFFEN 4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert;photos/L7.jpg;NOT_OK;L7
