@@ -7,13 +7,16 @@ about 50 minutes left at 33 W. Nothing in this job can plug it in. Every finishe
 committed and pushed to `origin oguz/nav`, so a switch-off loses at most the item in work.
 To continue after a switch-off: start from the first item below that is not `done`.
 
-**Paid OpenAI calls so far: 0 of 80.**
+**Paid OpenAI calls so far: 0 of 80.** `OPENAI_API_KEY` in the shell of this job is the three-character
+placeholder `...`, not a key. Eight requests were sent before this was noticed (item 3); OpenAI refused each
+with `401 invalid_api_key`, 0 tokens, no cost. I did not look for a key anywhere else. Every paid step below
+is therefore **skipped**, and each item says what exactly.
 
 | # | Item | State |
 |---|---|---|
 | 1 | Label test set with ground truth (`data/label_truth.json`) | done |
 | 2 | Find, crop and straighten the label (`ssp/label_crop.py`) | done |
-| 3 | Label reading accuracy, crops against uncropped photos | not started |
+| 3 | Label reading accuracy, crops against uncropped photos | **partly: paid part skipped, no usable key** |
 | 4 | PDF filled from the images; L4 overdue, "DO NOT USE" block | not started |
 | 5 | Dirty is not defective: the question sent to the visual checker | not started |
 | 6 | Walk-by on the real bags again | not started |
@@ -75,3 +78,24 @@ found, 0 wrong crops. Looking at the nine images (`out/label_test/sheets/walkby.
 inspection label at a size where a rectangle with a header can be seen. The two `*_label.jpg` images are
 close views of a bare rail. In `conf_send/ladder_01/000174_full` the Layher rail shows small orange patches
 only. So on the robot images the cropper has had nothing to find yet; it is untested there.
+
+### Item 3 — label reading accuracy (01:25; free part done, paid part SKIPPED)
+
+- **Skipped, needs a key:** reading the label fields with the team's reader (OpenAI) on crops and on whole
+  photos; the per-field table correct / wrong / not read; the test of a changed prompt. No number exists for
+  any of these. **Whether cropping helps the text reading is not known.**
+- **Ready to run when a key is set** (one command, counts its requests and refuses to start over the limit):
+  `python tools/label_accuracy.py --paid --max-calls 24 --photos p17 p16 p07 p08 p11 p10 p03 p01`
+  = 8 whole photos x (1 locate + 1 read) + 8 crops x 1 read = 24 requests; two photos per ladder, one close
+  and one from further away. Without `--photos` it takes all 18 photos with a visible label (52 requests).
+  Output: `out/label_test/accuracy/accuracy.md`.
+- **Run, free** (`python tools/label_accuracy.py`, the reader's barcode stage, ZXing, on 18 photos and 16
+  crops): the only barcode decoded is the EAN-13 `4035209400166` on Layher's own sticker (p13), and **only
+  in the crop**, not in the whole photo. From its GS1 prefix the reader sets manufacturer = Layher. The
+  course labels (L2, L3, L4, L6) carry no barcode, so for them this stage returns nothing either way.
+- Two gaps between the reader and the fields asked for, found by reading its output format (team code not
+  edited): (1) it has **no field for the year on the round sticker**; that year appears only in the free
+  text `label_reading.inspection_marking`, and its prompt tells the model never to use the "Endkontrolle"
+  sticker for the next inspection. (2) its `ladder_id` is the serial or internal number (LE534306, 123);
+  **the course's box "L3" at the top right is not asked for** by its prompt. Getting the box needs a changed
+  prompt in our adapter; that was not written, because without a key it could not be tested.
