@@ -34,6 +34,10 @@ final class FormLayout {
     static final float P1_INSPECTOR_Y = 617.7f;
     static final float P1_NEXT_INSPECTION_Y = 646.9f;
     static final float P1_BANNER_Y = 720f;
+    /** Free right half of the "Sonstige" row and of the "Holz" row: where "not recognised" is written. */
+    static final float P1_UNKNOWN_X = 372f;
+    static final float P1_TYPE_UNKNOWN_Y = 472.6f;
+    static final float P1_MATERIAL_UNKNOWN_Y = 516.2f;
 
     /** Distance from text baseline up to the vertical centre of its row. */
     static final float ROW_CENTER_OFFSET = 3.65f;

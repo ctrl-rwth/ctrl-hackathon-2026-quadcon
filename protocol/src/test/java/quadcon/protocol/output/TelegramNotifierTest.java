@@ -112,51 +112,55 @@ class TelegramNotifierTest {
     @Test
     void notOkMessageHasTheAgreedFormat() {
         String m = TelegramNotifier.message(OutputTestData.result(Verdict.NOT_OK, photo), "Halle 2", NOW);
-        assertTrue(m.startsWith("Pleasant Day Boss"), m);
-        assertTrue(m.contains("❌ <b>Leiterprüfung: NOT OK</b>\nLeiter: LE734255\nOrt: Halle 2\nZeitpunkt: 28.11.2026, 10:00"), m);
-        assertTrue(m.contains("<b>Festgestellte Mängel:</b>\n• 3.2 Spreizsicherung: Funktionsfähigkeit – Spreizgurt lose; nicht gespannt"), m);
-        assertTrue(m.contains("Die Leiter sollte bis zur Freigabe nicht benutzt werden.\nPrüfprotokoll (PDF) und Fotos folgen."), m);
-        assertFalse(m.contains("Bitte manuell prüfen"), m);
+        assertEquals("❌ <b>Leiter LE734255: NICHT OK</b> – sofort aussondern\n"
+                + "Halle 2 · 28.11.2026, 10:00\n"
+                + "Mangel: 3.2 Spreizsicherung\n"
+                + "Details im Prüfprotokoll (PDF).", m);
+    }
+
+    @Test
+    void messagesStayShort() {
+        for (Verdict v : Verdict.values()) {
+            String m = TelegramNotifier.message(OutputTestData.result(v, photo), "Halle 2", NOW);
+            assertTrue(m.split("\n").length <= 4, m);
+            assertFalse(m.contains("Spreizgurt lose"), "model texts belong in the PDF: " + m);
+        }
     }
 
     @Test
     void taggedLadderSaysAlreadyOutOfService() {
         String m = TelegramNotifier.message(OutputTestData.tagged(photo), "Halle 2", NOW);
-        assertTrue(m.contains("🚫 <b>Leiterprüfung: NOT OK – bereits gesperrt</b>\nLeiter: LE734255"), m);
-        assertTrue(m.contains("<b>„Nicht benutzen“-Schild</b> gekennzeichnet (Konfidenz 0,83)."), m);
-        assertTrue(m.contains("<b>nicht weiter auf Schäden geprüft</b>"), m);
-        assertFalse(m.contains("Außerdem festgestellt"), "the tag is not repeated as another defect: " + m);
-        assertFalse(m.contains("Bitte manuell prüfen"), m);
+        assertEquals("🚫 <b>Leiter LE734255: GESPERRT</b> – „Nicht benutzen“-Schild\n"
+                + "Halle 2 · 28.11.2026, 10:00\n"
+                + "Außer Betrieb, keine Schadensprüfung.\n"
+                + "Details im Prüfprotokoll (PDF).", m);
         String s = TelegramNotifier.summary(List.of(OutputTestData.tagged(photo), OutputTestData.result(Verdict.OK)), DATE);
         assertTrue(s.contains("❌ 1 NOT OK   (davon 🚫 1 bereits gesperrt)"), s);
         assertTrue(s.contains("🚫 LE734255 (A1 Keine Sperrkennzeichnung"), s);
     }
 
     @Test
-    void pleaseCheckListsUnsurePointsAndAsksForManualCheck() {
+    void pleaseCheckCountsOpenPoints() {
         String m = TelegramNotifier.message(OutputTestData.result(Verdict.PLEASE_CHECK, photo), null, NOW);
-        assertTrue(m.contains("⚠️ <b>Leiterprüfung: PLEASE CHECK</b>"), m);
-        assertTrue(m.contains("Ort: nicht angegeben"), m);
-        assertTrue(m.contains("<b>Unsichere Punkte:</b>\n• 4.5"), m);
-        assertTrue(m.contains("per Kamera kaum beurteilbar"), m);
-        assertTrue(m.contains("<b>Bitte manuell prüfen.</b>"), m);
-        assertFalse(m.contains("nicht benutzt werden"), m);
+        assertEquals("⚠️ <b>Leiter LE734255: BITTE PRÜFEN</b>\n"
+                + "Ort nicht angegeben · 28.11.2026, 10:00\n"
+                + "2 Punkte offen, Prüfung vor Ort erforderlich.\n"
+                + "Details im Prüfprotokoll (PDF).", m);
     }
 
     @Test
     void okIsAShortConfirmation() {
         String m = TelegramNotifier.message(OutputTestData.result(Verdict.OK, photo), "Halle 3", NOW);
-        assertTrue(m.contains("✅ <b>Leiterprüfung: OK</b>"), m);
-        assertTrue(m.contains("Keine Mängel festgestellt."), m);
-        assertFalse(m.contains("nicht benutzt werden"), m);
-        assertFalse(m.contains("manuell"), m);
+        assertEquals("✅ <b>Leiter LE734255: OK</b> – kein Mangel erkannt\n"
+                + "Halle 3 · 28.11.2026, 10:00\n"
+                + "Details im Prüfprotokoll (PDF).", m);
     }
 
     @Test
     void dynamicTextIsHtmlEscaped() {
         assertEquals("a &lt;b&gt; &amp; c", TelegramNotifier.html("a <b> & c"));
         String m = TelegramNotifier.message(OutputTestData.result(Verdict.NOT_OK, photo), "Halle <2> & Co", NOW);
-        assertTrue(m.contains("Ort: Halle &lt;2&gt; &amp; Co"), m);
+        assertTrue(m.contains("Halle &lt;2&gt; &amp; Co · "), m);
         assertFalse(m.contains("<2>"), m);
     }
 
@@ -166,7 +170,7 @@ class TelegramNotifierTest {
         LadderResult noTime = new LadderResult(r.ladderId(), r.sourceFile(), null, r.referenceDate(), r.profile(),
                 r.label(), r.nextInspection(), r.overviewPhoto(), r.items(), r.verdict(), r.reasons(), r.openItems(),
                 r.issues(), r.labelDataTrusted());
-        assertTrue(TelegramNotifier.message(noTime, "x", NOW).contains("Zeitpunkt: 28.11.2026, 14:32"));
+        assertTrue(TelegramNotifier.message(noTime, "x", NOW).contains("x · 28.11.2026, 14:32"));
     }
 
     @Test
@@ -199,8 +203,8 @@ class TelegramNotifierTest {
         assertTrue(notifier.awaitSent(Duration.ofSeconds(10)));
         assertEquals(List.of("sendMessage", "sendDocument", "sendPhoto", "sendMessage", "sendDocument", "sendPhoto"),
                 sender.methods);
-        assertTrue(sender.text(0).contains("NOT OK"));
-        assertTrue(sender.text(3).contains("Leiterprüfung: OK"));
+        assertTrue(sender.text(0).contains("NICHT OK"));
+        assertTrue(sender.text(3).contains("LE734255: OK"));
     }
 
     @Test

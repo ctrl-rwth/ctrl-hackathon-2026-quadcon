@@ -37,6 +37,8 @@ from ssp import java_protocol  # noqa: E402
 DETECTION_FIELDS = ("ladder_type", "material", "tread_type")
 DETECTION_FLAGS = ("has_wheels", "has_accessories")
 MIN_FLAG_CONFIDENCE = 0.8      # same threshold as the Java rules (--min-confidence). CONFIRM
+MAX_VISUAL_REQUESTS = 20       # cost guard for one ladder: photos x runs. CONFIRM
+BLUR_BLOCKS_PER_LONG_SIDE = 60  # pixelation block = long side / 60 (95 px on a 5712 px photo). CONFIRM
 
 
 # ---------------------------------------------------------------------------- label
@@ -61,14 +63,39 @@ def read_label(photo: Path, work: Path, runs: int, model: str | None, timeout_s:
 
 # ---------------------------------------------------------------------------- visual model
 
-def crop_photo(path: Path, crops: Path, detect: bool = True, detector=None) -> tuple:
-    """Find the ladder in one photo and crop it. Returns (crop image, trace dict without inspection)."""
+_people = None
+
+
+def blur_people(image):
+    """People in the photo are pixelated before anything is saved or sent (ssp/privacy.py).
+    Returns (image, number of people found)."""
+    global _people
+    import numpy as np
+    from PIL import Image
+
+    from ssp.privacy import PersonDetector, blur_regions
+    if _people is None:
+        _people = PersonDetector()
+    rgb = np.asarray(image)
+    boxes = _people.boxes(rgb)
+    # Blocks scale with the photo: 24 px (the patrol's value) left a face half recognisable on a
+    # 5712 px phone photo (28 Nov). CONFIRM
+    block = max(24, round(max(image.size) / BLUR_BLOCKS_PER_LONG_SIDE))
+    return (Image.fromarray(blur_regions(rgb, boxes, block_px=block)), len(boxes)) if boxes else (image, 0)
+
+
+def crop_photo(path: Path, crops: Path, detect: bool = True, detector=None, blur=None) -> tuple:
+    """Find the ladder in one photo and crop it. Returns (crop image, trace dict without inspection).
+    blur: image -> (image, people found), applied first; None = no blurring."""
     from PIL import Image, ImageOps
 
     from ssp import visual_model
     detector = detector or visual_model.detect_ladders
     with Image.open(path) as original:
         image = ImageOps.exif_transpose(original).convert("RGB")
+    people = 0
+    if blur is not None:
+        image, people = blur(image)
     note, detection = None, None
     crop = image
     if detect:
@@ -88,7 +115,8 @@ def crop_photo(path: Path, crops: Path, detect: bool = True, detector=None) -> t
         n += 1
         crop_path = crops / f"visual_{path.stem}_{n}.jpg"
     crop.save(crop_path, quality=90)
-    return crop, {"image": str(path), "crop": str(crop_path), "detection": detection, "note": note}
+    return crop, {"image": str(path), "crop": str(crop_path), "detection": detection, "note": note,
+                  "people_blurred": people}
 
 
 def look_for_tag(crop, trace: dict, check=None) -> dict:
@@ -208,6 +236,7 @@ def main(argv=None) -> int:
     p.add_argument("--visual-runs", type=int, default=None, help="independent looks per photo (default SSP_VISUAL_RUNS or 3)")
     p.add_argument("--model", help="model for the label reader (default: the Java default)")
     p.add_argument("--no-detect", action="store_true", help="photos are already cropped to the ladder")
+    p.add_argument("--no-blur", action="store_true", help="do not pixelate people in the photos")
     p.add_argument("--no-tag", action="store_true",
                    help="do not look for a \"do not use\" tag (item A1 stays open: never OK)")
     p.add_argument("--no-pdf", action="store_true")
@@ -223,6 +252,16 @@ def main(argv=None) -> int:
     if a.telegram and not (os.environ.get("TELEGRAM_BOT_TOKEN") and os.environ.get("TELEGRAM_CHAT_ID")):
         p.error("--telegram needs TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in the environment")
 
+    # One look per photo and run is one request (the label reader runs in Java and is not counted
+    # here). The cap of openai_budget (10, for a whole patrol) is set to what this ladder needs.
+    from ssp import openai_budget, visual_model
+    runs = a.visual_runs or visual_model.RUNS
+    need = len(a.photos) * runs
+    if need > MAX_VISUAL_REQUESTS:
+        p.error(f"{len(a.photos)} photos x {runs} runs = {need} requests, more than {MAX_VISUAL_REQUESTS}: "
+                f"fewer photos or --visual-runs")
+    openai_budget.OPENAI_REQUEST_CAP = max(openai_budget.OPENAI_REQUEST_CAP, need)
+
     out = a.out.expanduser().resolve()
     work = out / "work"
     work.mkdir(parents=True)
@@ -231,7 +270,16 @@ def main(argv=None) -> int:
         label_doc = None
         if a.label:
             print(f"Plakette lesen: {a.label.name} ...", flush=True)
-            label_doc = read_label(a.label.resolve(), work, a.label_runs, a.model)
+            label_photo = a.label.resolve()
+            if not a.no_blur:
+                from PIL import Image, ImageOps
+                with Image.open(label_photo) as original:
+                    image, people = blur_people(ImageOps.exif_transpose(original).convert("RGB"))
+                if people:
+                    print(f"  {people} Person(en) auf dem Plakettenfoto verpixelt", flush=True)
+                    label_photo = work / f"{a.label.stem}_verpixelt.jpg"
+                    image.save(label_photo, quality=95)
+            label_doc = read_label(label_photo, work, a.label_runs, a.model)
             lab = label_doc.get("label", {})
             print(f"  ID {lab.get('ladder_id_barcode') or lab.get('ladder_id')}, nächste Prüfung "
                   f"{lab.get('next_inspection_month')}/{lab.get('next_inspection_year')}, "
@@ -240,7 +288,10 @@ def main(argv=None) -> int:
         crops = []
         for photo in a.photos:
             print(f"Leiter suchen: {photo.name} ...", flush=True)
-            crop, trace = crop_photo(photo.resolve(), out / "photos", detect=not a.no_detect)
+            crop, trace = crop_photo(photo.resolve(), out / "photos", detect=not a.no_detect,
+                                     blur=None if a.no_blur else blur_people)
+            if trace["people_blurred"]:
+                print(f"  {trace['people_blurred']} Person(en) verpixelt", flush=True)
             if not a.no_tag:
                 t = look_for_tag(crop, trace)
                 print(f"  „Nicht benutzen“-Schild: stärkster Treffer {t['confidence']:.2f}"
@@ -272,7 +323,8 @@ def main(argv=None) -> int:
         proc = run_java(ladders, out, today, a.site, not a.no_pdf, a.telegram)
         if proc.returncode == 1 or not (out / "results.json").is_file():
             raise ValueError(f"Java-Protokoll fehlgeschlagen (Exit {proc.returncode}), siehe {out / 'protocol_java.log'}")
-    except (ImportError, OSError, ValueError, subprocess.TimeoutExpired, java_protocol.JavaProtocolError) as exc:
+    except (ImportError, OSError, ValueError, RuntimeError, subprocess.TimeoutExpired,
+            java_protocol.JavaProtocolError) as exc:
         print(f"Fehler: {exc}", file=sys.stderr)
         return 1
 
