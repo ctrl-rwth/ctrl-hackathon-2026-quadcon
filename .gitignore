@@ -15,3 +15,15 @@ out/
 *.iml
 .vscode/
 .DS_Store
+
+# ROS 2 workspace output
+ros2_ws/install/
+ros2_ws/log/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Recordings: too big for git
+*.db3
+*.mcap
+rosbag2_*/
