@@ -72,26 +72,25 @@ class GridMap:
         return np.ascontiguousarray(img.T[::-1])
 
 
-def build(scans: list[np.ndarray], poses: list[tuple[float, float, float]], lidar_height_m: float,
-          cell_m: float = CELL_M, margin_m: float = 1.0, ray_step: int = 4) -> GridMap:
-    """scans: (N, 3) points in the LiDAR frame (x forward, z up). poses: (x, y, yaw) of the
-    LiDAR in the map frame, one per scan. lidar_height_m: LiDAR above the floor."""
-    world, origins = [], []
-    for pts, (x, y, yaw) in zip(scans, poses):
-        z = pts[:, 2] + lidar_height_m
-        rng = np.hypot(pts[:, 0], pts[:, 1])
-        keep = (z > OBSTACLE_Z[0] + TILT_ALLOWANCE * rng) & (z < OBSTACLE_Z[1]) & (rng < MAX_RANGE_M)
-        c, s = math.cos(yaw), math.sin(yaw)
-        p = pts[keep]
-        world.append(np.column_stack([x + c * p[:, 0] - s * p[:, 1], y + s * p[:, 0] + c * p[:, 1]]))
-        origins.append((x, y))
-    allp = np.vstack(world + [np.array(origins, float)])     # the origins too: scans may hold no obstacle at all
+def obstacle_points(points: np.ndarray, heights: np.ndarray, tilt_allowance: float = 0.0) -> np.ndarray:
+    """Which points of one scan are obstacles for the robot: in the height band and near enough.
+    points: (N, 3) in the LiDAR frame. heights: (N,) above the floor. Returns a boolean mask."""
+    rng = np.hypot(points[:, 0], points[:, 1])
+    return (heights > OBSTACLE_Z[0] + tilt_allowance * rng) & (heights < OBSTACLE_Z[1]) & (rng < MAX_RANGE_M)
+
+
+def from_obstacles(obstacles: list[np.ndarray], origins: list[tuple[float, float]], cell_m: float = CELL_M,
+                   margin_m: float = 1.0, ray_step: int = 4) -> GridMap:
+    """obstacles: per scan, (M, 2) obstacle points in the map frame. origins: per scan, where the
+    LiDAR stood. A cell is occupied if enough points from enough scans fell into it and it was
+    not seen through far more often; cells between the LiDAR and an obstacle point are free."""
+    allp = np.vstack(list(obstacles) + [np.array(origins, float).reshape(-1, 2)])     # the origins too: scans may hold no obstacle
     lo, hi = allp.min(0) - margin_m, allp.max(0) + margin_m
     shape = tuple(np.ceil((hi - lo) / cell_m).astype(int))
     hits = np.zeros(shape, np.int32)
     scans_hit = np.zeros(shape, np.int32)
     passes = np.zeros(shape, np.int32)              # scans whose rays went through the cell
-    for p, o in zip(world, origins):
+    for p, o in zip(obstacles, origins):
         if not len(p):
             continue                                # a scan without a single obstacle point
         ij = np.floor((p - lo) / cell_m).astype(int)
@@ -115,6 +114,21 @@ def build(scans: list[np.ndarray], poses: list[tuple[float, float, float]], lida
     cells[passes > 0] = FREE
     cells[(hits >= MIN_HITS) & (scans_hit >= MIN_SCANS) & (scans_hit >= MIN_HIT_SHARE * passes)] = OCCUPIED
     return GridMap((float(lo[0]), float(lo[1])), cells, cell_m)
+
+
+def build(scans: list[np.ndarray], poses: list[tuple[float, float, float]], lidar_height_m: float,
+          cell_m: float = CELL_M, margin_m: float = 1.0, ray_step: int = 4) -> GridMap:
+    """scans: (N, 3) points in the LiDAR frame (x forward, z up). poses: (x, y, yaw) of the
+    LiDAR in the map frame, one per scan. lidar_height_m: LiDAR above the floor. The LiDAR is
+    taken to be level; TILT_ALLOWANCE covers the body's sway. (ssp/mapping.py measures the
+    floor in every scan instead and calls `from_obstacles` directly.)"""
+    world, origins = [], []
+    for pts, (x, y, yaw) in zip(scans, poses):
+        p = pts[obstacle_points(pts, pts[:, 2] + lidar_height_m, TILT_ALLOWANCE)]
+        c, s = math.cos(yaw), math.sin(yaw)
+        world.append(np.column_stack([x + c * p[:, 0] - s * p[:, 1], y + s * p[:, 0] + c * p[:, 1]]))
+        origins.append((x, y))
+    return from_obstacles(world, origins, cell_m, margin_m, ray_step)
 
 
 def plan(grid: GridMap, blocked: np.ndarray, start: tuple[float, float], goal: tuple[float, float]) -> list[tuple[float, float]] | None:
