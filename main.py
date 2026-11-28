@@ -7,6 +7,7 @@ import os
 import json
 import base64
 from openai import OpenAI
+from ssp import openai_budget
 from io import BytesIO
 
 client = OpenAI()
@@ -354,7 +355,8 @@ def analyze_ladder(cropped_image):
         buffer.getvalue()
     ).decode("utf-8")
 
-    response = client.responses.create(
+    openai_budget.spend(1, "main.py, one ladder crop")      # hard cap of requests per run
+    response = client.with_options(max_retries=0).responses.create(      # no silent repeats: one call is one request
         model="gpt-4.1",
         input=[
             {
@@ -488,6 +490,10 @@ for img_path in images:
             print(f"Inspection saved: {json_path}")
 
             status = "success"
+
+        except openai_budget.CapReached as e:
+            print(e)
+            status = "not sent: request cap"
 
         except Exception as e:
             print(f"OpenAI API error: {e}")

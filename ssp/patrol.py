@@ -386,12 +386,16 @@ class Patrol:
 
 
 def decide_and_write(patrol: Patrol, today: dt.date, site: str, location: str = "", pdf: bool = True,
-                     telegram: bool = False) -> tuple[list[LadderRecord], dict]:
+                     telegram: bool = False, enrich=None) -> tuple[list[LadderRecord], dict]:
     """Records of the patrol -> Java protocol (verdicts, CSV, PDFs, optional Telegram) -> records.json
     and per-ladder JSON in patrol.out. The perception's remarks go to the protocol as notes: each
-    one makes the ladder at least PLEASE_CHECK."""
+    one makes the ladder at least PLEASE_CHECK.
+    enrich: called with the records before the protocol decides, e.g. the visual model
+    (tools/patrol_vision.py); it may fill items and add to `reasons`."""
     from . import outputs
     records = patrol.records(location or site)
+    if enrich is not None:
+        enrich(records)
     notes = [list(r.reasons) for r in records]
     result = outputs.write_all(records, patrol.out, today, site=site, photo_dir="photos", pdf=pdf,
                                telegram=telegram, notes=notes)

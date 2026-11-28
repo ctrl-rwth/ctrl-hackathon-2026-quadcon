@@ -5,7 +5,7 @@ import base64
 import json
 from io import BytesIO
 
-from . import checklist
+from . import checklist, openai_budget
 from .java_protocol import JAVA_TO_MATERIAL, JAVA_TO_TYPE
 
 MODEL_ID = "IDEA-Research/grounding-dino-tiny"
@@ -85,6 +85,7 @@ def analyze_ladder(crop):
     buffer = BytesIO()
     crop.save(buffer, format="JPEG")
     encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+    openai_budget.spend(1, "visual model, one ladder crop")       # max_retries=0 below: one call is one request
     try:
         with OpenAI(timeout=60, max_retries=0) as client:
             response = client.responses.create(

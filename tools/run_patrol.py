@@ -44,6 +44,7 @@ from pathlib import Path
 os.environ.setdefault("MUJOCO_GL", "cgl" if sys.platform == "darwin" else "egl")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from ssp import openai_budget  # noqa: E402
 from ssp.interfaces import CameraMount, FolderSource, LiveSource, NotConfigured  # noqa: E402
 from ssp.java_protocol import JavaProtocolError  # noqa: E402
 from ssp.patrol import Patrol, decide_and_write  # noqa: E402
@@ -65,16 +66,42 @@ def track_table(patrol: Patrol) -> list[dict]:
 
 
 TEACH_SEED = 1000            # the mapping drive gets its own sensor noise: seed of the run + this
-# Hard cap of OpenAI requests per run (cost guard). Only --label-reader java sends any. One label
-# read by the Java label command is 1 request to locate the label plus one per VLM run, and its
-# HTTP client repeats a failed request once (protocol/.../label/OpenAiHttpClient.java): at most
-# 2 * (runs + 1) requests. The number of label reads is cut so that the worst case stays below.
-OPENAI_REQUEST_CAP = 10
+# Hard cap of OpenAI requests per run (cost guard): one count for everything, ssp/openai_budget.py.
+# Senders: --label-reader java (sim) and --vision on (bag). One label read by the Java label
+# command is 1 request to locate the label plus one per VLM run, and its HTTP client repeats a
+# failed request once (protocol/.../label/OpenAiHttpClient.java): at most 2 * (runs + 1) requests.
+# They are made in a Java process, so that worst case is counted before each read.
+OPENAI_REQUEST_CAP = openai_budget.OPENAI_REQUEST_CAP
+
+
+def label_read_cost(runs: int) -> int:
+    return 2 * (runs + 1)
 
 
 def label_reads_within_cap(runs: int, wanted: int) -> int:
     """How many labels the Java label reader may read in one run: `wanted`, cut to the cap."""
-    return min(wanted, OPENAI_REQUEST_CAP // (2 * (runs + 1)))
+    return min(wanted, OPENAI_REQUEST_CAP // label_read_cost(runs))
+
+
+class CountedLabelReader:
+    """A label reader whose every read is counted against the cap first; at the cap it reads nothing."""
+
+    def __init__(self, reader, cost: int):
+        self.reader, self.cost = reader, cost
+
+    def locate(self, obs):
+        return self.reader.locate(obs)
+
+    def read(self, obs):
+        try:
+            openai_budget.spend(self.cost, f"label read of {obs.name}")
+        except openai_budget.CapReached as e:
+            self.reader.errors.append(str(e))
+            return None
+        return self.reader.read(obs)
+
+    def __getattr__(self, name):                         # calls, errors
+        return getattr(self.reader, name)
 
 
 def run_sim(a, out: Path) -> dict:
@@ -128,7 +155,8 @@ def run_sim(a, out: Path) -> dict:
         from ssp.java_protocol import JavaLabelReader
         reads = label_reads_within_cap(a.label_runs, a.max_label_reads)
         print(f"Java label reader: at most {reads} label reads of {a.label_runs} runs (cap of {OPENAI_REQUEST_CAP} OpenAI requests per run)", flush=True)
-        reader = JavaLabelReader(reader, out / "label_reads", runs=a.label_runs, max_reads=reads)
+        reader = CountedLabelReader(JavaLabelReader(reader, out / "label_reads", runs=a.label_runs, max_reads=reads),
+                                    label_read_cost(a.label_runs))
     observer = fixtures.MockSiteObserver(a.seed) if site.fixtures else None
     m = mission.Mission(io, localizer, imu, planner, follower, patrol, reader, inspector, geometry, mission_cfg, observer, site.date)
     route = mission.teach_waypoints(mission.centre_path(built.path, geometry), mission_cfg.waypoint_every_m, mission_cfg.waypoint_every_deg)
@@ -254,11 +282,21 @@ def run_bag(a, out: Path) -> dict:
         with_pose += obs.pose is not None
         patrol.observe(obs)
     today = dt.date.fromisoformat(a.date) if a.date else dt.date.today()
-    records, result = decide_and_write(patrol, today, Path(a.folder).name, pdf=not a.no_pdf, telegram=a.telegram)
+    # The team's visual model, one look per record at the sharpest close-up of its track
+    # (tools/patrol_vision.py). --dry-vision only says which photo would be sent.
+    vision, enrich = [], None
+    if a.vision == "on" or a.dry_vision:
+        import patrol_vision                               # tools/patrol_vision.py
+        enrich = lambda records: vision.extend(patrol_vision.run(patrol, records, send=a.vision == "on" and not a.dry_vision))
+    records, result = decide_and_write(patrol, today, Path(a.folder).name, pdf=not a.no_pdf, telegram=a.telegram, enrich=enrich)
     (out / "tracks.json").write_text(json.dumps(track_table(patrol), indent=1), encoding="utf-8")
+    sent = sum(c.sent for c in vision)
+    inspector = "none" if not vision else (f"visual model ({sent} of {len(vision)} ladders sent to OpenAI)" if sent or not a.dry_vision
+                                           else "none (--dry-vision: photos chosen, nothing sent)")
     return {"source": "bag", "folder": str(a.folder), "label_reader": "none (no close-up in a recording, no API key)",
-            "item_inspector": "none", "pose": "KISS-ICP trajectory (LiDAR), camera offset from the tape measure. CONFIRM",
-            "detector": f"{a.weights} imgsz {a.imgsz}", "vlm_image_calls": 0, "frames_observed": patrol.frames_seen,
+            "item_inspector": inspector, "vision_photos": {c.ladder_id: c.crop for c in vision},
+            "openai_requests": openai_budget.spent(), "pose": "KISS-ICP trajectory (LiDAR), camera offset from the tape measure. CONFIRM",
+            "detector": f"{a.weights} imgsz {a.imgsz}", "vlm_image_calls": sent, "frames_observed": patrol.frames_seen,
             "frames_with_pose": with_pose, "boxes": patrol.boxes_seen, "tracks_unconfirmed": len(patrol.tracker.tracks),
             "people_blurred_in_evidence": not a.no_blur, "evidence_photos_with_people": patrol.photos_with_people,
             "records": len(records), "errors": result["errors"], "today": today.isoformat(), **notify_all(out, None, a.telegram)}
@@ -294,6 +332,11 @@ def main() -> int:
     ap.add_argument("--no-eval", action="store_true")
     ap.add_argument("--telegram", action="store_true",
                     help="send every ladder (Java protocol) and the site observations to Telegram")
+    ap.add_argument("--vision", choices=("off", "on"), default="off",
+                    help=f"bag: the visual model (OpenAI, costs money) looks once at every ladder's sharpest close-up; "
+                         f"at most {OPENAI_REQUEST_CAP} OpenAI requests per run, then it stops")
+    ap.add_argument("--dry-vision", action="store_true",
+                    help="bag: print which photo of every ladder would be sent to the visual model; sends nothing, also with --vision on")
     ap.add_argument("--label-reader", choices=("mock", "java"), default="mock",
                     help="sim: stand-in (default) or the Java label reader on the rendered close-ups (OpenAI, costs money)")
     ap.add_argument("--label-runs", type=int, default=3, help="sim with --label-reader java: VLM runs per label")
