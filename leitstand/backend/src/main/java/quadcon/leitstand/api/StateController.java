@@ -72,6 +72,7 @@ public class StateController {
         Map<String, Object> s = new LinkedHashMap<>();
         s.put("lastEventId", events.lastId());
         s.put("demoMode", "simulated".equals(robot.source()));
+        s.put("publicDemo", props.publicDemo());
         s.put("location", props.location());
         s.put("robot", robot.getStatus());
         s.put("patrol", patrols.current());

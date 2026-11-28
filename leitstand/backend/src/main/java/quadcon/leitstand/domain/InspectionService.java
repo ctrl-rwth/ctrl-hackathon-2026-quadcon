@@ -98,7 +98,8 @@ public class InspectionService {
 
         Path pdf = null;
         try {
-            pdf = new PdfFormWriter(props.location()).write(r, store.dataDir().resolve("pdf"), pdfIndex.incrementAndGet());
+            String location = "simulated".equals(source) ? "SIMULATION · " + props.location() : props.location();
+            pdf = new PdfFormWriter(location).write(r, store.dataDir().resolve("pdf"), pdfIndex.incrementAndGet());
         } catch (IOException | RuntimeException e) {
             log.warn("PDF für {} nicht geschrieben: {}", ladderId, e.toString());
         }

@@ -19,7 +19,10 @@ public record LeitstandProperties(
         double minConfidence,
         double minBatteryPercent,
         double minLocalizationQuality,
-        boolean telegram) {
+        boolean telegram,
+        boolean publicDemo,
+        String publicOrigin,
+        boolean seedDemo) {
 
     public boolean simulated() {
         return demoMode || "mock".equalsIgnoreCase(robotGateway);

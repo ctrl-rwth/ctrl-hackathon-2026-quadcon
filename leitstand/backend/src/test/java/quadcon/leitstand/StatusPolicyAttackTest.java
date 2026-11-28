@@ -46,7 +46,7 @@ class StatusPolicyAttackTest {
     void setUp() throws IOException {
         photo = Files.write(dir.resolve("p.jpg"), new byte[] {(byte) 0xFF, (byte) 0xD8, 1, 2});
         policy = new StatusPolicy(json, new LeitstandProperties(dir, false, "mock", null, null, null, "Test", null,
-                null, null, 0.8, 25, 0.6, false));
+                null, null, 0.8, 25, 0.6, false, false, null, false));
     }
 
     /** A one-piece aluminium leaning ladder, everything seen and fine: the only way to OK. */

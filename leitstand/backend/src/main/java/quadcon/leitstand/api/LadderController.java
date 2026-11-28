@@ -33,6 +33,7 @@ import quadcon.leitstand.domain.InspectionService;
 import quadcon.leitstand.domain.LadderRegistry;
 import quadcon.leitstand.events.EventBus;
 import quadcon.leitstand.store.Store;
+import quadcon.leitstand.config.LeitstandProperties;
 
 /** Ladder register, inspections, evidence, protocols, export, acknowledgements. */
 @RestController
@@ -45,14 +46,16 @@ public class LadderController {
     private final Store store;
     private final EventBus events;
     private final ObjectMapper json;
+    private final LeitstandProperties props;
 
     public LadderController(LadderRegistry registry, InspectionService inspections, Store store, EventBus events,
-                            ObjectMapper json) {
+                            ObjectMapper json, LeitstandProperties props) {
         this.registry = registry;
         this.inspections = inspections;
         this.store = store;
         this.events = events;
         this.json = json;
+        this.props = props;
     }
 
     @GetMapping("/api/ladders")
@@ -74,7 +77,7 @@ public class LadderController {
         Map<String, Object> m = new LinkedHashMap<>(json.convertValue(l, Map.class));
         m.put("latest", history.isEmpty() ? null : history.get(0));
         m.put("history", history);
-        m.put("audit", store.auditEntries(ladderId, 200));
+        m.put("audit", props.publicDemo() ? List.of() : store.auditEntries(ladderId, 200));
         return m;
     }
 
@@ -140,7 +143,8 @@ public class LadderController {
 
     @GetMapping("/api/evidence/{id}")
     ResponseEntity<FileSystemResource> evidence(@PathVariable String id) {
-        Store.EvidenceFile e = store.evidence(id).orElseThrow(() -> new NoSuchElementException("Beleg " + id));
+        Store.EvidenceFile e = store.evidence(id).filter(f -> !props.publicDemo() || "simulated".equals(f.source()))
+                .orElseThrow(() -> new NoSuchElementException("Beleg " + id));
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(e.mime()))
                 .header(HttpHeaders.CACHE_CONTROL, "private, max-age=86400")
                 .body(new FileSystemResource(e.path()));
@@ -192,7 +196,7 @@ public class LadderController {
                         }
                         for (JsonNode e : n.path("evidence")) {
                             var f = store.evidence(e.path("id").asText());
-                            if (f.isPresent()) {
+                            if (f.isPresent() && (!props.publicDemo() || "simulated".equals(f.get().source()))) {
                                 zip.putNextEntry(new ZipEntry("belege/" + n.path("ladderId").asText().replaceAll("[^A-Za-z0-9._-]", "_")
                                         + "/" + f.get().path().getFileName()));
                                 zip.write(Files.readAllBytes(f.get().path()));

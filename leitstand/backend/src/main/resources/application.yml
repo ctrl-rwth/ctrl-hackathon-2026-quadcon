@@ -1,5 +1,6 @@
 server:
   port: ${LEITSTAND_PORT:8090}
+  address: ${LEITSTAND_BIND_ADDRESS:0.0.0.0}
   servlet:
     session:
       timeout: 12h
@@ -8,6 +9,8 @@ server:
         http-only: true
         same-site: strict
 spring:
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
   servlet:
     multipart:
       max-file-size: 15MB
@@ -16,6 +19,9 @@ spring:
     async:
       request-timeout: -1
 leitstand:
+  public-demo: ${LEITSTAND_PUBLIC_DEMO:false}
+  public-origin: ${LEITSTAND_PUBLIC_ORIGIN:}
+  seed-demo: ${LEITSTAND_SEED_DEMO:false}
   data-dir: ${LEITSTAND_DATA_DIR:./data}
   demo-mode: ${LEITSTAND_DEMO_MODE:false}
   robot-gateway: ${LEITSTAND_ROBOT_GATEWAY:mock}          # mock | rosbridge

@@ -6,14 +6,16 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import quadcon.leitstand.security.AuthInterceptor;
 
-/** Auth for /api; CORS only for the Vite dev server (same origin in production). */
+/** API authentication and the allowed origins for local development and the public simulator. */
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
 
     private final AuthInterceptor auth;
+    private final LeitstandProperties props;
 
-    public WebConfig(AuthInterceptor auth) {
+    public WebConfig(AuthInterceptor auth, LeitstandProperties props) {
         this.auth = auth;
+        this.props = props;
     }
 
     @Override
@@ -23,7 +25,13 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
-        registry.addMapping("/api/**").allowedOrigins("http://localhost:5173").allowCredentials(true)
-                .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE");
+        if (props.publicDemo()) {
+            if (props.publicOrigin() != null && props.publicOrigin().matches("https://[A-Za-z0-9.-]+")) {
+                registry.addMapping("/api/**").allowedOrigins(props.publicOrigin()).allowedMethods("GET");
+            }
+        } else {
+            registry.addMapping("/api/**").allowedOrigins("http://localhost:5173").allowCredentials(true)
+                    .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE");
+        }
     }
 }

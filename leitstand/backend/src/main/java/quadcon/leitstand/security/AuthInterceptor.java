@@ -4,8 +4,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
+import quadcon.leitstand.config.LeitstandProperties;
 
 /**
  * Access rules for /api: public = health, login, video streams (own token); robot/ML ingestion
@@ -17,17 +19,29 @@ public class AuthInterceptor implements HandlerInterceptor {
 
     public static final String USER = "user";
     public static final String ROLE = "role";
+    private static final Pattern PUBLIC_READ = Pattern.compile(
+            "/api/(health|state|events|map(/image)?|ladders(/[^/]+)?|inspections|export|protocols/[^/]+/pdf|evidence/[^/]+)");
 
     private final AuthService auth;
+    private final LeitstandProperties props;
 
-    public AuthInterceptor(AuthService auth) {
+    public AuthInterceptor(AuthService auth, LeitstandProperties props) {
         this.auth = auth;
+        this.props = props;
     }
 
     @Override
     public boolean preHandle(HttpServletRequest req, HttpServletResponse res, Object handler) throws IOException {
         String path = req.getRequestURI();
         String method = req.getMethod();
+        if (props.publicDemo()) {
+            if (!"GET".equals(method) || !PUBLIC_READ.matcher(path).matches()) {
+                return deny(res, 403, "Öffentliche Simulation: nur Lesezugriff");
+            }
+            req.setAttribute(USER, "Demo-Gast");
+            req.setAttribute(ROLE, "VIEWER");
+            return true;
+        }
         if (path.equals("/api/health") || path.equals("/api/login") || path.equals("/api/logout")
                 || path.matches("/api/cameras/sessions/[^/]+/(stream|still)")) {
             return true;

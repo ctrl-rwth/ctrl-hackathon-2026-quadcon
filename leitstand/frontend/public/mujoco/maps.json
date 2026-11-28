@@ -1,0 +1,16 @@
+[
+  {
+    "id": "default",
+    "name": "Halle und Nebenräume",
+    "sceneUrl": "/mujoco/site.json",
+    "replayUrl": "/mujoco/tour.json",
+    "replayVisits": 8
+  },
+  {
+    "id": "s1",
+    "name": "Halle mit Leiterschäden",
+    "sceneUrl": "/mujoco/s1/site.json",
+    "replayUrl": "/mujoco/s1/tour.json",
+    "replayVisits": 8
+  }
+]

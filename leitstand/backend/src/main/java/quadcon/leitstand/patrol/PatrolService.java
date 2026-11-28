@@ -137,6 +137,7 @@ public class PatrolService {
         if (state.ended()) {
             go(PatrolState.IDLE, user, "neue Runde");
         }
+        Preflight pf = preflight();
         Pose ladderPose = null;
         if ("ladder".equals(scopeKind)) {
             var l = registry.get(ladderId).orElseThrow(() -> new Refused(404, "Leiter unbekannt: " + ladderId));
@@ -162,7 +163,6 @@ public class PatrolService {
         current.put("source", robot.source());
         track.clear();
         go(PatrolState.PREFLIGHT, user, scopeKind);
-        Preflight pf = preflight();
         if (!pf.ok()) {
             String why = pf.checks().stream().filter(c -> !c.ok()).map(Check::detail).reduce((a, b) -> a + "; " + b).orElse("");
             go(PatrolState.IDLE, user, "Preflight nicht bestanden: " + why);

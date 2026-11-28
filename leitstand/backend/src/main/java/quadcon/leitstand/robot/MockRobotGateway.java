@@ -13,6 +13,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.OffsetDateTime;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -25,6 +26,7 @@ import java.util.function.Consumer;
 import javax.imageio.ImageIO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import quadcon.leitstand.domain.InspectionService;
 import quadcon.leitstand.map.DemoSite;
 import quadcon.leitstand.store.Store;
 
@@ -280,6 +282,17 @@ public class MockRobotGateway implements RobotGateway {
 
     // ------------------------------------------------------------------ simulated inspection
 
+    /** Writes one sample per demo ladder through the normal inspection pipeline. */
+    public void seedInspections(InspectionService inspections) {
+        for (DemoSite.SimLadder ladder : DemoSite.LADDERS) {
+            if (!store.inspectionExists("demo-" + ladder.trackId())) {
+                ObjectNode sample = inspection(ladder, "demo");
+                sample.put("id", "demo-" + ladder.trackId());
+                inspections.ingest(sample, "simulator");
+            }
+        }
+    }
+
     private ObjectNode inspection(DemoSite.SimLadder l, String run) {
         String overview = photo(l, false);
         String label = photo(l, true);
@@ -335,7 +348,7 @@ public class MockRobotGateway implements RobotGateway {
         lab.put("readable", !unreadable);
         lab.put("confidence", unreadable ? 0.85 : 0.9);
         lab.put("gridState", unreadable ? "UNREADABLE" : "FILLED");
-        lab.put("nextDue", "overdue".equals(l.scenario()) ? "2026-03" : "2027-05");
+        lab.put("nextDue", YearMonth.now().plusMonths("overdue".equals(l.scenario()) ? -8 : 6).toString());
         lab.put("ladderIdConfidence", 0.95);
         lab.put("rawText", "SIMULATION – kein echtes Prüfschild");
         lab.put("photoRef", label);

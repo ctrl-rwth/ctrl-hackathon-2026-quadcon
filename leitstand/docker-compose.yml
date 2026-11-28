@@ -1,0 +1,19 @@
+services:
+  leitstand:
+    build:
+      context: ..
+      dockerfile: leitstand/Dockerfile
+    ports:
+      - "127.0.0.1:${LEITSTAND_DEMO_PORT:-8090}:8090"
+    environment:
+      TZ: Europe/Berlin
+      LEITSTAND_DEMO_MODE: "true"
+      LEITSTAND_SEED_DEMO: "true"
+      LEITSTAND_LOCATION: Demo-Baustelle
+      LEITSTAND_DATA_DIR: /app/data
+      LEITSTAND_VIEWER_PIN: "${LEITSTAND_VIEWER_PIN:-123456}"
+      LEITSTAND_MANAGER_PIN: "${LEITSTAND_MANAGER_PIN:-654321}"
+    volumes:
+      - demo-data:/app/data
+volumes:
+  demo-data:

@@ -806,6 +806,7 @@ components:
       properties:
         lastEventId: {type: integer}
         demoMode: {type: boolean}
+        publicDemo: {type: boolean, description: 'Öffentlicher, schreibgeschützter Simulator ohne PIN-Sitzung'}
         robot: {$ref: '#/components/schemas/RobotStatus'}
         patrol: {oneOf: [{$ref: '#/components/schemas/Patrol'}, {type: 'null'}]}
         lastCompletedPatrol: {oneOf: [{$ref: '#/components/schemas/Patrol'}, {type: 'null'}]}
