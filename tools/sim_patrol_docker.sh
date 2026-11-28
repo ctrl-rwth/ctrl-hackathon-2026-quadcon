@@ -4,8 +4,10 @@
 # go home, write the report (Java protocol: verdicts, CSV, nesseler PDFs). Watch it on the kit's
 # noVNC page. Run from the repository root, with the kit's containers up (docker compose up -d).
 #
-#   bash tools/sim_patrol_docker.sh                 # site "default", window on the kit desktop
-#   bash tools/sim_patrol_docker.sh s1 --headless   # another site, no window
+#   bash tools/sim_patrol_docker.sh                 # site "default", no window: watch patrol_replay.mp4
+#   bash tools/sim_patrol_docker.sh s1              # another site
+#   bash tools/sim_patrol_docker.sh default --window   # 3D window on the kit desktop: give Docker
+#                                                      # 6 GB of memory first, or it freezes
 #
 # First run: installs Java 17, PyTorch (CPU), Ultralytics, MuJoCo in the container (~2 GB, ~10 min).
 # The report is copied back to out/patrol/<site>-<time>/ in this repository.
@@ -47,12 +49,15 @@ echo "== pause the kit's own simulator while the patrol runs (it needs the CPU);
 docker exec $C bash -c "pkill -STOP -f /opt/kit/robot/sim.py; pkill -STOP -f stand_b2.py" || true
 trap 'docker exec $C bash -c "pkill -CONT -f /opt/kit/robot/sim.py; pkill -CONT -f stand_b2.py" || true' EXIT
 
-echo "== patrol on site '$SITE' (watch it on the kit's noVNC page) ..."
+MODE=--headless
+if [[ " $* " == *" --window "* ]]; then MODE=""; set -- "${@/--window/}"; fi
+if [ -n "$MODE" ]; then SHOW="no window"; else SHOW="window on the kit noVNC page"; fi
+echo "== patrol on site $SITE ($SHOW) ..."
 docker exec $C bash -c "cd $W/repo && DISPLAY=:2 MUJOCO_GL=egl $W/venv/bin/python -u tools/sim_patrol_live.py \
-  --site $SITE --out $W/out/$RUN --fast $* 2>&1 | grep -vE 'Ultralytics|Settings|━'"
+  --site $SITE --out $W/out/$RUN --fast $MODE $* 2>&1 | grep -vE 'Ultralytics|Settings|━'"
 
 echo "== report -> out/patrol/$RUN"
 mkdir -p out/patrol
 docker cp $C:$W/out/$RUN out/patrol/$RUN
 docker exec $C rm -rf $W/out/$RUN/sim_build
-echo "open out/patrol/$RUN/top_view.png, out/patrol/$RUN/protocol.csv, out/patrol/$RUN/pdf/"
+echo "open out/patrol/$RUN/patrol_replay.mp4, protocol.csv, pdf/, scene3d/ (docs/SCENE3D.md)"
