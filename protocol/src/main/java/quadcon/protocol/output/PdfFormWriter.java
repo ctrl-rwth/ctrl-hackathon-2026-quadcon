@@ -151,7 +151,7 @@ public final class PdfFormWriter {
                 var c = FormLayout.circle(r.profile().material());
                 cross(cs, INK, c.x(), h - c.y() + FormLayout.ROW_CENTER_OFFSET, 3.2f);
             }
-            if (labelTrusted && r.label() != null) {
+            if (r.labelDataTrusted() && r.label() != null) {
                 var l = r.label();
                 if (l.rungs() != null) {
                     String unit = r.profile().tread() == null ? "" : " " + r.profile().tread().german();

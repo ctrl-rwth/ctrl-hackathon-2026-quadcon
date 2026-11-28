@@ -356,6 +356,107 @@ class LabelReaderTest {
     }
 
     @Test
+    void catalogConfirmedMasterDataSurviveAnUnsureInspectionDate() throws IOException {
+        JsonObject a = LabelTestData.answer();           // Layher 1043.010, 10 steps, 2.50 m: in the catalog
+        a.addProperty("inspection_confidence", 0.6);     // month marking ambiguous
+        var client = new LabelTestData.FakeClient().add(resp(a)).add(resp(a));
+        var matcher = new quadcon.protocol.catalog.CatalogMatcher(quadcon.protocol.catalog.LadderCatalog.load(null));
+        var reader = new LabelReader(new BarcodeScanner(), new LabelVlm(client, "m"), 2, CLOCK, false, matcher);
+        JsonObject ladder = reader.read(photo).ladderJson();
+        JsonObject label = ladder.getAsJsonObject("label");
+        assertEquals(0.95, label.get("master_data_confidence").getAsDouble());
+        assertEquals(0.6, label.get("confidence").getAsDouble());
+        LadderResult result = protocol(ladder);
+        assertTrue(result.labelDataTrusted(), "steps, length, maker and article go onto the form");
+        assertEquals(quadcon.protocol.model.LadderType.STEPLADDER, result.profile().type());
+        assertEquals(Status.NOT_CHECKED, status(result, CheckItem.LABEL_PRESENT), "the date stays unsure");
+    }
+
+    @Test
+    void withoutCatalogConfirmationMasterDataFollowTheLabelConfidence() throws IOException {
+        JsonObject a = LabelTestData.answer();
+        a.addProperty("inspection_confidence", 0.6);
+        a.addProperty("article_number", "1099.010");     // not in the catalog
+        var client = new LabelTestData.FakeClient().add(resp(a)).add(resp(a));
+        var matcher = new quadcon.protocol.catalog.CatalogMatcher(quadcon.protocol.catalog.LadderCatalog.load(null));
+        var reader = new LabelReader(new BarcodeScanner(), new LabelVlm(client, "m"), 2, CLOCK, false, matcher);
+        JsonObject ladder = reader.read(photo).ladderJson();
+        assertTrue(!ladder.getAsJsonObject("label").has("master_data_confidence"));
+        assertTrue(!protocol(ladder).labelDataTrusted());
+    }
+
+    private static JsonObject marked(JsonObject a, int year, Integer month, int... months) {
+        a.addProperty("next_inspection_year", year);
+        if (month == null) {
+            a.add("next_inspection_month", com.google.gson.JsonNull.INSTANCE);
+        } else {
+            a.addProperty("next_inspection_month", month);
+        }
+        var m = new com.google.gson.JsonArray();
+        for (int x : months) {
+            m.add(x);
+        }
+        a.add("marked_months", m);
+        return a;
+    }
+
+    @Test
+    void differentMonthMarksAreCombinedAndAllOverdueIsNotOk() throws IOException {
+        // the ladder_01 case: one run "26, 03", the other "26, 03 and 04"; the model is cautious
+        JsonObject a = marked(LabelTestData.answer(), 2026, 3, 3);
+        JsonObject b = marked(LabelTestData.answer(), 2026, null, 3, 4);
+        a.addProperty("inspection_confidence", 0.68);
+        b.addProperty("inspection_confidence", 0.7);
+        var client = new LabelTestData.FakeClient().add(resp(a)).add(resp(b));
+        JsonObject ladder = reader(client, 2).read(photo).ladderJson();
+        JsonObject label = ladder.getAsJsonObject("label");
+        assertEquals("[3,4]", label.get("next_inspection_month_candidates").toString());
+        assertTrue(label.get("next_inspection_month").isJsonNull());
+        assertEquals(LabelReader.AGREED_DEFECT_CONFIDENCE, label.get("confidence").getAsDouble());
+        LadderResult result = protocol(ladder);
+        assertEquals(Verdict.NOT_OK, result.verdict());
+        assertEquals(CheckItem.LABEL_VALID, result.reasons().get(0).item());
+    }
+
+    @Test
+    void aRunThatSawNoMarkStaysADisagreement() {
+        JsonObject a = marked(LabelTestData.answer(), 2027, 11, 11);
+        JsonObject b = marked(LabelTestData.answer(), 2027, null);
+        List<String> dis = new ArrayList<>();
+        JsonObject merged = LabelReader.merge(List.of(a, b), dis);
+        LabelReader.unionMarkedMonths(List.of(a, b), merged, dis, new ArrayList<>());
+        assertTrue(dis.contains("marked_months"), "never a single (valid) month from a union with an empty run");
+        assertTrue(merged.get("marked_months").isJsonNull());
+    }
+
+    @Test
+    void agreementRaisesConfidenceOnlyTowardsADefect() throws IOException {
+        JsonObject empty = marked(LabelTestData.answer(), 2027, null);
+        empty.add("next_inspection_year", com.google.gson.JsonNull.INSTANCE);
+        empty.addProperty("inspection_grid_empty", true);
+        empty.addProperty("inspection_confidence", 0.55);
+        var client = new LabelTestData.FakeClient().add(resp(empty)).add(resp(empty));
+        LadderResult r = protocol(reader(client, 2).read(photo).ladderJson());
+        assertEquals(Verdict.NOT_OK, r.verdict(), "empty grid, all runs agree");
+
+        JsonObject valid = marked(LabelTestData.answer(), 2027, 11, 11);
+        valid.addProperty("inspection_confidence", 0.6);
+        var client2 = new LabelTestData.FakeClient().add(resp(valid)).add(resp(valid));
+        JsonObject label = reader(client2, 2).read(photo).ladderJson().getAsJsonObject("label");
+        assertEquals(0.6, label.get("confidence").getAsDouble(), "a valid date is never raised");
+
+        JsonObject unsure = empty.deepCopy();
+        unsure.addProperty("inspection_confidence", 0.3);
+        var client3 = new LabelTestData.FakeClient().add(resp(unsure)).add(resp(unsure));
+        JsonObject l3 = reader(client3, 2).read(photo).ladderJson().getAsJsonObject("label");
+        assertEquals(0.3, l3.get("confidence").getAsDouble(), "too unsure runs do not count");
+
+        var client4 = new LabelTestData.FakeClient().add(resp(empty));
+        JsonObject l4 = reader(client4, 1).read(photo).ladderJson().getAsJsonObject("label");
+        assertEquals(0.55, l4.get("confidence").getAsDouble(), "one run is no agreement");
+    }
+
+    @Test
     void manufacturerNearMissesAreCorrected() {
         assertEquals("euroline", LabelReader.knownManufacturer("eurolite"));
         assertEquals("euroline", LabelReader.knownManufacturer("EUROLINE"));

@@ -35,6 +35,9 @@ java -jar protocol/build/libs/ladder-protocol.jar \
 | `--no-pdf` | CSV only |
 | `--telegram` | send results; needs `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` |
 
+Writes `protocol.csv`, `results.json` (verdict, reasons and open items per ladder, for other
+programs such as the Python patrol) and `pdf/`.
+
 Exit codes: `0` ok · `1` fatal (no CSV) · `2` a PDF failed · `3` Telegram failed. With 2 and 3 the CSV is complete.
 
 ## Reading the inspection label (`label` command)
@@ -153,7 +156,11 @@ Photo paths are relative to the JSON file. Parsing is strict (no comments, no du
     "rungs": 10, "length_m": 2.5, "article_number": "1043.010",
     "inspection_grid_empty": false,
     "next_inspection_year": 2027,      // "27" is accepted
-    "next_inspection_month": 11
+    "next_inspection_month": 11,
+    "next_inspection_month_candidates": [11],   // all marked months; more than one = ambiguous
+    "ladder_id_confidence": 0.95,      // optional: confidence of the ID alone (else "confidence")
+    "master_data_confidence": 0.95     // optional: type, material, steps, length, maker, article number
+                                       // (0.95 when the verified catalog confirmed them; else "confidence")
   },
   "detection": {                      // ladder-level facts from the ML model
     "ladder_type": "STEPLADDER", "ladder_type_confidence": 0.96,
@@ -192,6 +199,10 @@ Photo paths are relative to the JSON file. Parsing is strict (no comments, no du
 | Z1, Z2 | `RAILS_NO_PATCH`, `NO_CONTAMINATION` | 1, 2 |
 
 Z3 (label) and S1/S2 (angle, ground) are computed from `label` and `placement`; sending them in `items` is an error.
+
+`perception_notes` (optional, list of texts): doubts of the perception, e.g. "seen only twice: may
+not be a ladder". Each one is an input problem, so the ladder is at least `PLEASE_CHECK`. The
+Python patrol (`ssp/java_protocol.py`) writes them.
 
 ## Decision rules
 

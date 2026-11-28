@@ -152,7 +152,7 @@ class TelegramNotifierTest {
         LadderResult r = OutputTestData.result(Verdict.OK, photo);
         LadderResult noTime = new LadderResult(r.ladderId(), r.sourceFile(), null, r.referenceDate(), r.profile(),
                 r.label(), r.nextInspection(), r.overviewPhoto(), r.items(), r.verdict(), r.reasons(), r.openItems(),
-                r.issues());
+                r.issues(), r.labelDataTrusted());
         assertTrue(TelegramNotifier.message(noTime, "x", NOW).contains("Zeitpunkt: 28.11.2026, 14:32"));
     }
 

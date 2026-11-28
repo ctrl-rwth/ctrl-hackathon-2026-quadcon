@@ -65,6 +65,9 @@ public final class LabelReader {
     static final List<String> KNOWN_MANUFACTURERS = List.of(
             "Layher", "euroline", "Hymer", "Zarges", "Krause", "Günzburger", "Hailo", "Munk", "Altrex", "Svelt");
 
+    /** Confidence of master data confirmed by the verified manufacturer catalog (see catalogConfirmed). */
+    static final double CATALOG_CONFIRMED_CONFIDENCE = 0.95;
+
     /** Rotations of the serial number crop: stickers are glued at any angle. */
     static final int[] SERIAL_ROTATIONS = {0, 90, 180, 270};
 
@@ -209,6 +212,8 @@ public final class LabelReader {
         Double idConfidence = null;
         if (!answers.isEmpty()) {
             merged = merge(answers, disagreements);
+            unionMarkedMonths(answers, merged, disagreements, notes);
+            agreedDefectConfidence(answers, merged, disagreements, runs, LocalDate.now(clock), notes);
             idConfidence = idConfidence(answers, merged.get("ladder_id"));
             if (answers.size() < runs) {
                 merged.add("inspection_confidence", JsonNull.INSTANCE);
@@ -253,6 +258,9 @@ public final class LabelReader {
             var ctx = new CatalogMatcher.Context(high, abs.toString(), vlm == null ? "-" : vlm.model(),
                     LocalDate.now(clock).toString());
             catalogReport = catalog.apply(label, ean, ctx);
+            if (catalogConfirmed(catalogReport)) {
+                label.addProperty("master_data_confidence", CATALOG_CONFIRMED_CONFIDENCE);
+            }
         }
 
         JsonObject meta = new JsonObject();
@@ -282,6 +290,24 @@ public final class LabelReader {
         root.add("label", label);
         root.add("label_reading", meta);
         return new Result(root, errors, in, out);
+    }
+
+    /**
+     * Master data confirmed by a VERIFIED catalog entry: found by the EAN, by a resolved article
+     * number, or by the read article number together with matching steps or length, and nothing
+     * contradicts it. Then type, material, steps, length, manufacturer and article number are as
+     * sure as the manufacturer's catalog, independent of how sure the inspection date was read.
+     */
+    static boolean catalogConfirmed(JsonObject report) {
+        if (report == null || !"VERIFIED".equals(text(report, "match")) || !report.getAsJsonArray("contradictions").isEmpty()) {
+            return false;
+        }
+        String via = text(report, "via");
+        if ("EAN".equals(via) || "ARTICLE_PATTERN".equals(via)) {
+            return true;
+        }
+        String confirmed = report.getAsJsonArray("confirmed").toString();
+        return "ARTICLE".equals(via) && (confirmed.contains("\"rungs\"") || confirmed.contains("\"length_m\""));
     }
 
     private static boolean touchesCatalogField(String note) {
@@ -395,6 +421,110 @@ public final class LabelReader {
             }
         }
         return true;
+    }
+
+    /**
+     * The runs agree on the year but list different marked months ("03" and "03, 04"): take all of
+     * them. Several months are an ambiguous marking, which the rules can only turn into NOT_OK (all
+     * overdue) or PLEASE_CHECK, never into a valid label. Only if every run saw at least one mark:
+     * a run that saw none is a real disagreement.
+     */
+    static void unionMarkedMonths(List<JsonObject> answers, JsonObject merged, List<String> disagreements,
+                                  List<String> notes) {
+        if (!disagreements.contains("marked_months") || disagreements.contains("next_inspection_year")
+                || disagreements.contains("inspection_grid_empty") || merged.get("next_inspection_year").isJsonNull()) {
+            return;
+        }
+        java.util.TreeSet<Integer> all = new java.util.TreeSet<>();
+        for (JsonObject a : answers) {
+            JsonElement m = a.get("marked_months");
+            if (m == null || !m.isJsonArray() || m.getAsJsonArray().isEmpty()) {
+                return;
+            }
+            for (JsonElement e : m.getAsJsonArray()) {
+                if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive().isNumber()) {
+                    return;
+                }
+                all.add(e.getAsInt());
+            }
+        }
+        JsonArray union = new JsonArray();
+        all.forEach(union::add);
+        merged.add("marked_months", union);
+        disagreements.remove("marked_months");
+        if (all.size() > 1) {
+            merged.add("next_inspection_month", JsonNull.INSTANCE);
+            disagreements.remove("next_inspection_month");
+        }
+        notes.add("Monatsmarkierung in den Abfragen verschieden, alle zusammen genommen: " + all);
+    }
+
+    /** Confidence given to a label that every run read as overdue or empty (see agreedDefectConfidence). */
+    static final double AGREED_DEFECT_CONFIDENCE = 0.85;
+    /** Below this self-reported confidence a run does not count for agreement. */
+    static final double AGREEMENT_MIN_SELF_CONFIDENCE = 0.4;
+
+    /**
+     * The model is cautious with its own confidence (it read the inspection outcome right in 9-10 of
+     * 10 measured photos but rarely says more than 0.8). If at least two independent runs, all of
+     * them, agree on every inspection field and the label is overdue or empty, the confidence is
+     * raised to {@link #AGREED_DEFECT_CONFIDENCE}. Only in this direction: a wrong NOT_OK costs a
+     * look, a wrong valid label would be dangerous, so a valid reading keeps its own confidence.
+     */
+    static void agreedDefectConfidence(List<JsonObject> answers, JsonObject merged, List<String> disagreements,
+                                       int runs, LocalDate today, List<String> notes) {
+        if (answers.size() < 2 || answers.size() < runs) {
+            return;
+        }
+        for (String key : List.of("label_found", "readable", "inspection_grid_empty", "marked_months",
+                "next_inspection_year", "next_inspection_month")) {
+            if (disagreements.contains(key)) {
+                return;
+            }
+        }
+        for (JsonObject a : answers) {
+            JsonElement c = a.get("inspection_confidence");
+            if (c == null || !c.isJsonPrimitive() || c.getAsDouble() < AGREEMENT_MIN_SELF_CONFIDENCE) {
+                return;
+            }
+        }
+        if (!Boolean.TRUE.equals(bool(merged, "label_found")) || Boolean.FALSE.equals(bool(merged, "readable"))) {
+            return;
+        }
+        String outcome = null;
+        if (Boolean.TRUE.equals(bool(merged, "inspection_grid_empty"))) {
+            outcome = "Prüfraster leer";
+        } else if (merged.get("next_inspection_year").isJsonPrimitive()) {
+            int raw = merged.get("next_inspection_year").getAsInt();
+            final int year = raw < 100 ? 2000 + raw : raw;
+            List<Integer> months = new ArrayList<>();
+            JsonElement m = merged.get("marked_months");
+            if (m != null && m.isJsonArray()) {
+                m.getAsJsonArray().forEach(e -> months.add(e.getAsInt()));
+            }
+            JsonElement single = merged.get("next_inspection_month");
+            if (single != null && single.isJsonPrimitive()) {
+                months.add(single.getAsInt());
+            }
+            java.time.YearMonth now = java.time.YearMonth.from(today);
+            boolean overdue = year < today.getYear()
+                    || (!months.isEmpty() && months.stream().allMatch(mo -> mo >= 1 && mo <= 12
+                    && java.time.YearMonth.of(year, mo).isBefore(now)));
+            if (overdue) {
+                outcome = "Prüfung überfällig";
+            }
+        }
+        JsonElement own = merged.get("inspection_confidence");
+        if (outcome != null && (own == null || own.isJsonNull() || own.getAsDouble() < AGREED_DEFECT_CONFIDENCE)) {
+            merged.addProperty("inspection_confidence", AGREED_DEFECT_CONFIDENCE);
+            notes.add("Alle " + answers.size() + " Abfragen einig: " + outcome + ", Konfidenz auf "
+                    + AGREED_DEFECT_CONFIDENCE + " angehoben (nur in Richtung Mangel)");
+        }
+    }
+
+    private static Boolean bool(JsonObject o, String key) {
+        JsonElement e = o.get(key);
+        return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isBoolean() ? e.getAsBoolean() : null;
     }
 
     /** Lowest id_confidence of the answers that gave the accepted ID. */

@@ -4,3 +4,7 @@ WARNING Sat Nov 28 10:55:36 2026: ARB_clip_control unavailable while mjDEPTH_ZER
 
 WARNING Sat Nov 28 10:56:02 2026: ARB_clip_control unavailable while mjDEPTH_ZEROFAR requested, depth accuracy will be limited
 
+WARNING Sat Nov 28 10:59:46 2026: ARB_clip_control unavailable while mjDEPTH_ZEROFAR requested, depth accuracy will be limited
+
+WARNING Sat Nov 28 11:07:33 2026: ARB_clip_control unavailable while mjDEPTH_ZEROFAR requested, depth accuracy will be limited
+

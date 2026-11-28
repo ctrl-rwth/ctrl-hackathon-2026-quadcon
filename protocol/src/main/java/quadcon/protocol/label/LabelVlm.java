@@ -95,9 +95,11 @@ public final class LabelVlm {
                 ("(Jahr)") and month boxes 01-12; the month is marked by a cross, stroke, punch or sticker.
                 Use the LAST row that has a year written in it.
               * Round sticker "nächster Prüftermin": use only if a year/month is clearly marked.
-              * inspection_grid_empty: true only if an inspection grid/sticker is visible and has NO year
-                and NO month marked at all. null if no grid is visible.
-              * marked_months: ALL month numbers (1-12) in that row that show any mark at all
+              * A row counts as an inspection entry ONLY if a year is written in it. Marks or dirt in the
+                month boxes of a row without a year are not an entry (mention them in inspection_marking).
+              * inspection_grid_empty: true if an inspection grid/sticker is visible and NO row has a year
+                written in it. false if at least one row has a year. null if no grid is visible.
+              * marked_months: ALL month numbers (1-12) in the row with the year that show any mark at all
                 (cross, stroke, punch, smudge). If one stroke touches two boxes, list both. [] if none.
               * next_inspection_year: 4 digits ("26" -> 2026).
               * next_inspection_month: 1-12, ONLY if exactly one month is clearly marked; otherwise null.

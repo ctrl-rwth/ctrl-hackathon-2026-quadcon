@@ -273,7 +273,7 @@ class JavaLabelReader:
         self.work.mkdir(parents=True, exist_ok=True)
         self.runs = runs
         self.model = model
-        self.learned = learned
+        self.learned = learned or self.work / "learned_ladders.json"   # never into the repository
         self.max_reads = max_reads
         self.timeout_s = timeout_s
         self.calls = 0
@@ -296,8 +296,7 @@ class JavaLabelReader:
                "--runs", str(self.runs)]
         if self.model:
             cmd += ["--model", self.model]
-        if self.learned:
-            cmd += ["--learned", str(self.learned)]
+        cmd += ["--learned", str(self.learned)]
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=self.timeout_s, env=os.environ.copy())
         (out.parent / f"{out.name}.log").write_text(proc.stdout + proc.stderr, encoding="utf-8")
         files = sorted(out.glob("*.json")) if out.is_dir() else []

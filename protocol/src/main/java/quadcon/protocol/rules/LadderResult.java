@@ -8,7 +8,11 @@ import quadcon.protocol.input.LabelData;
 import quadcon.protocol.model.LadderProfile;
 import quadcon.protocol.model.Verdict;
 
-/** Complete result for one ladder: everything CSV, PDF and Telegram need. */
+/**
+ * Complete result for one ladder: everything CSV, PDF and Telegram need.
+ * labelDataTrusted: the label's master data (steps, length, manufacturer, article number) were read
+ * with enough confidence to be printed on the form.
+ */
 public record LadderResult(
         String ladderId,
         Path sourceFile,
@@ -22,7 +26,8 @@ public record LadderResult(
         Verdict verdict,
         List<ItemResult> reasons,
         List<ItemResult> openItems,
-        List<String> issues) {
+        List<String> issues,
+        boolean labelDataTrusted) {
 
     public LadderResult {
         items = List.copyOf(items);
