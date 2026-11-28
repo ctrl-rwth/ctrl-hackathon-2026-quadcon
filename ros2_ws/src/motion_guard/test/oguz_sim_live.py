@@ -2,7 +2,7 @@
 
     mjpython oguz_sim_live.py --oguz ../oguz-sim            # macOS (mjpython comes with mujoco)
     python   oguz_sim_live.py --oguz ../oguz-sim            # Linux
-    options: --auto      play the route from oguz_sim_check.py by itself
+    options: --auto      play the route from oguz_sim_check.py by itself, again and again
              --no-guard  same, but commands go straight to the robot (to compare)
              --headless  no window: print the decisions only (for tests)
 
@@ -57,7 +57,9 @@ def main():
     guard = MotionGuard(GuardConfig())
     inputs = Inputs(now=0.0)
     keys = {"v": 0.0, "w": 0.0, "lat": 0.0}
-    state = {"estop": False, "points": np.empty((0, 3)), "decision": None, "last_level": None}
+    state = {"estop": False, "points": np.empty((0, 3)), "decision": None, "last_level": None,
+             "start_tick": 0}  # tick at which the scripted route (re)started
+    route_seconds = sum(row[0] for row in route.SCRIPT)
     clamp = lambda x, lim: max(-lim, min(lim, round(x, 2)))
 
     def on_key(key):
@@ -93,7 +95,7 @@ def main():
         """One control cycle: read the sensors, ask the guard, move the robot."""
         t = round(tick * DT, 3)
         if a.auto:
-            vx, vy, wz, lidar_ok, phase = scripted_command(t)
+            vx, vy, wz, lidar_ok, phase = scripted_command(round((tick - state["start_tick"]) * DT, 3))
         else:
             vx, vy, wz, lidar_ok, phase = keys["v"], keys["lat"], keys["w"], True, "keyboard"
         asked = Velocity(vx, vy, wz)
@@ -181,7 +183,7 @@ def main():
             step(tick)
             draw(scn)
             tick += 1
-            if a.auto and tick * DT > sum(r[0] for r in route.SCRIPT) + 1.0:
+            if a.auto and tick * DT > route_seconds + 1.0:
                 break
         robot.close()
         return 0
@@ -191,7 +193,8 @@ def main():
                                       show_left_ui=False, show_right_ui=False) as viewer:
         viewer.cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING
         viewer.cam.trackbodyid = robot.base_id
-        viewer.cam.distance, viewer.cam.elevation, viewer.cam.azimuth = 5.0, -35, 200
+        # Behind the robot and above it (azimuth 0 looks along +x, where the route starts going).
+        viewer.cam.distance, viewer.cam.elevation, viewer.cam.azimuth = 6.0, -50, -20
         viewer.opt.geomgroup[3] = 0  # hide the B2's collision boxes
         while viewer.is_running() and (t_end is None or time.monotonic() < t_end):
             t0 = time.perf_counter()
@@ -203,6 +206,11 @@ def main():
                               left, right))
             viewer.sync()
             tick += 1
+            if a.auto and (tick - state["start_tick"]) * DT > route_seconds + 3.0:
+                with viewer.lock():
+                    robot.set_pose(*route.START)  # play the route again, as long as the window is open
+                state["start_tick"] = tick
+                print("--- the route starts again")
             time.sleep(max(0.0, DT - (time.perf_counter() - t0)))
     robot.close()
     return 0

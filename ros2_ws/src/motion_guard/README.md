@@ -131,6 +131,21 @@ Then (`mjpython` is needed on macOS for the window; use `python` on Linux):
 
 Optional, to see the real B2 instead of a box: `bash ../oguz-sim/tools/fetch_b2_model.sh` (31 MB).
 
+If Homebrew's Python is broken (`pip` fails with `invalid literal for int()` in `truststore`, or
+`import plistlib` fails on `libexpat`), show the window on the kit's virtual desktop instead, with
+nothing installed on the Mac:
+
+```bash
+docker exec unitree-robot mkdir -p /tmp/live
+docker cp ../oguz-sim unitree-robot:/tmp/live/oguz_sim
+docker cp ros2_ws/src/motion_guard unitree-robot:/tmp/live/motion_guard
+docker exec unitree-robot bash -c 'python3 -m venv /tmp/live/venv && /tmp/live/venv/bin/pip install mujoco numpy opencv-python-headless pyyaml'
+docker exec -d unitree-robot bash -c 'cd /tmp/live && DISPLAY=:2 /tmp/live/venv/bin/python motion_guard/test/oguz_sim_live.py --oguz /tmp/live/oguz_sim --auto > /tmp/live/live.log 2>&1'
+```
+
+Then open the kit's noVNC page (`http://localhost:6081/vnc.html`, or the port your compose file
+publishes) and click Connect. Stop it with `docker exec unitree-robot pkill -f oguz_sim_live`.
+
 ## Replay the payload rosbag
 
 Replay the payload rosbag (it has `/scan_cloud`, `/imu/data` and `/tf`, but no `/lowstate`).
