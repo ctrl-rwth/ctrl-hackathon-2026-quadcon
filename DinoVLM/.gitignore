@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# Test images and results
+images/
+results_dino/
+
+# Training datasets
+Warning-Label-Detection-1/
+Warning-Label-Detection-2/
+Warning-Label-Detection-1.zip
+trainingImages/
+warning_label_dataset/
+
+# Training outputs
+runs/
+yolov8n.pt

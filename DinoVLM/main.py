@@ -8,11 +8,14 @@ import json
 import base64
 from openai import OpenAI
 from io import BytesIO
+from ultralytics import YOLO
 
 client = OpenAI()
 
 
-
+warning_model = YOLO(
+    Path(__file__).resolve().parent / "models" / "best.pt"
+)
 
 # ---------- Settings ----------
 MODEL_ID = "IDEA-Research/grounding-dino-tiny"   # or "grounding-dino-base" (more accurate, slower)
@@ -41,6 +44,25 @@ def crop_ladder(image, box, padding=0.08):
 
     return image.crop((x1, y1, x2, y2))
 
+def check_warning_label(ladder_crop):
+
+    results = warning_model.predict(
+        source=ladder_crop,
+        conf=0.05,
+        verbose=False
+    )
+
+    boxes = results[0].boxes
+
+    if boxes is None or len(boxes) == 0:
+        return "NOT_DETECTED", 0.0
+
+    confidence = float(boxes.conf.max().item())
+
+    if confidence >= 0.60:
+        return "DETECTED", confidence
+
+    return "UNCERTAIN", confidence
 
 INSPECTION_PROMPT = """
 You are an assistant performing a visual ladder safety inspection
@@ -463,38 +485,100 @@ for img_path in images:
 
         print(f"Crop saved: {crop_path}")
 
-        # 2. Send crop to OpenAI
-        try:
-            inspection_result = analyze_ladder(cropped_ladder)
+       
+        # 2. Check the cropped ladder with YOLO
+        print("\nChecking for warning label with YOLO...")
 
-            print("\n--- OPENAI INSPECTION RESULT ---")
-            print(inspection_result)
+        label_status, label_confidence = check_warning_label(cropped_ladder)
 
-            # 3. Save inspection result
-            json_path = OUTPUT_DIR / f"{ladder_name}_inspection.json"
+        print(f"Warning label: {label_status}")
+        print(f"Label confidence: {label_confidence:.2f}")
 
-            with open(json_path, "w", encoding="utf-8") as f:
-                json.dump(
-                    {
-                        "image": img_path.name,
-                        "ladder": i,
-                        "detection_confidence": float(score),
-                        "inspection": inspection_result
-                    },
-                    f,
-                    indent=4,
-                    ensure_ascii=False
-                )
+        # Prepare the common result information
+        result_data = {
+            "image": img_path.name,
+            "ladder": i,
+            "detection_confidence": float(score),
+            "warning_label": {
+                "detected": label_status == "DETECTED",
+                "status": label_status,
+                "confidence": label_confidence
+            },
+            "inspection": None
+        }
 
-            print(f"Inspection saved: {json_path}")
+        # 3. Decide what happens next
 
-            status = "success"
+        
+        # 3. Decide what happens next
 
-        except Exception as e:
-            print(f"OpenAI API error: {e}")
-            status = "API error"
+        if label_status == "DETECTED":
 
-        # 4. Add detection to CSV data
+            print("WARNING LABEL FOUND!")
+            print("Skipping OpenAI inspection.")
+
+            result_data["status"] = "ALREADY_CHECKED"
+            result_data["safety_status"] = "NOT_TO_USE"
+
+            status = "ALREADY_CHECKED"
+
+        else:
+
+            # Both NOT_DETECTED and UNCERTAIN continue to OpenAI
+
+            if label_status == "UNCERTAIN":
+                print("WARNING LABEL UNCERTAIN!")
+                print("Continuing inspection, but human review is required.")
+
+                result_data["human_review_required"] = True
+
+            else:
+                print("No warning label detected.")
+
+                result_data["human_review_required"] = False
+
+            print("Starting OpenAI ladder inspection...")
+
+            try:
+
+                inspection_result = analyze_ladder(cropped_ladder)
+
+                print("\nOPENAI RESPONSE RECEIVED!")
+                print(json.dumps(inspection_result, indent=4))
+
+                result_data["inspection"] = inspection_result
+
+                result_data["status"] = "INSPECTION_COMPLETED"
+                result_data["safety_status"] = "REQUIRES_CHECKLIST_REVIEW"
+
+                status = "INSPECTION_COMPLETED"
+
+            except Exception as e:
+
+                import traceback
+
+                print("\nOPENAI ERROR:")
+                traceback.print_exc()
+
+                result_data["status"] = "API_ERROR"
+                result_data["safety_status"] = "UNKNOWN"
+
+                status = "API_ERROR"
+
+        # Save JSON result for every ladder
+        json_path = OUTPUT_DIR / f"{ladder_name}_inspection.json"
+
+        with open(json_path, "w", encoding="utf-8") as f:
+            json.dump(
+                result_data,
+                f,
+                indent=4,
+                ensure_ascii=False
+            )
+
+        print(f"Result saved: {json_path}")
+
+        # Add detection to CSV data
         rows.append([
             img_path.name,
             i,
@@ -502,6 +586,31 @@ for img_path in images:
             [x1, y1, x2, y2],
             status
         ])
+
+
+        # Save the JSON result for every ladder
+        json_path = OUTPUT_DIR / f"{ladder_name}_inspection.json"
+
+        with open(json_path, "w", encoding="utf-8") as f:
+            json.dump(
+                result_data,
+                f,
+                indent=4,
+                ensure_ascii=False
+            )
+
+        print(f"Result saved: {json_path}")
+
+        # Add detection to CSV data
+        rows.append([
+            img_path.name,
+            i,
+            float(score),
+            [x1, y1, x2, y2],
+            status
+        ])
+
+
 
 
 # ---------- Save CSV ----------
