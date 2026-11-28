@@ -64,10 +64,10 @@ Each sub-item is `items["<ID>"]` with `status` (`ok`, `defect`, `uncertain`, `no
 `uncertain`, which gives `PLEASE_CHECK` for the groups that are required for `OK`
 (rails, rungs, fittings, feet, marking, and the spreader where there is one).
 
-An item is written as `ok` only when two independent looks (made from different photos) both
-say so (`ssp.patrol.MIN_OK_LOOKS`); the confidence is the lower of the two and the evidence
-lists the photos of both. "ok" in one look only is written as `uncertain`. A defect reported
-by any look stays a defect.
+An item is written as `ok` when one look with a photo says so (`ssp.patrol.MIN_OK_LOOKS = 1`,
+the team's decision; with a higher number that many looks from different photos are needed, the
+confidence is the lowest of them and "ok" in fewer looks is written as `uncertain`). A defect
+reported by any look stays a defect.
 
 ## Section 8 and our extras
 

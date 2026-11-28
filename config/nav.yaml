@@ -1,0 +1,38 @@
+# Settings of the navigation stack (NAV_REPORT.md), read by ssp/navconfig.py.
+# Only what differs per robot or per site is here. Every other number has its default and the
+# reason for it next to the code that uses it. A key that the code does not know is an error.
+
+localisation:
+  # Where the LiDAR is when the first scan arrives, in the map frame:
+  #   map-start          the robot is put on the spot where the mapping drive began (mark it on the floor)
+  #   map-end            where the mapping drive ended
+  #   [x, y, yaw_deg]    metres and degrees
+  # The first fix corrects a start that is wrong by up to 0.5 m and 20 deg and refuses a worse
+  # one (ssp/localize.py, Limits; measured in NAV_REPORT.md, step 2).
+  start_pose: map-start
+
+robot:
+  # Tape-measure values. The stack steers the body centre and needs to know how far ahead of it
+  # the LiDAR sits; the camera's place relative to the LiDAR puts ladders on the map.
+  lidar_forward_m: 0.34            # LiDAR ahead of the body centre. CONFIRM on the robot
+  camera_ahead_of_lidar_m: 0.08    # photo measurement (CLAUDE.md). CONFIRM
+  camera_left_of_lidar_m: -0.012   # colour sensor 12 mm right of the housing's centre. CONFIRM
+
+planner:
+  robot_half_width_m: 0.23         # Unitree's data sheet: the B2 is 450 mm wide. CONFIRM
+
+# follower: and mission: take their defaults from ssp/follow.py and ssp/mission.py. Any key of
+# FollowerConfig or MissionConfig may be set here, for example
+#   follower:
+#     speed_fraction: 0.5          # of the base's speed limits
+
+ros:
+  # For ros/localize_node.py and ros/follow_node.py. The topic and frame names are those of the
+  # organisers' bag (config/bag.yaml).
+  scan_topic: /scan_cloud          # sensor_msgs/PointCloud2 with a time per point
+  imu_topic: /imu/data             # sensor_msgs/Imu
+  lidar_frame: lidar_link
+  # The topic the robot takes velocity commands from (geometry_msgs/Twist). EMPTY ON PURPOSE:
+  # `follow_node --arm` refuses to start until the supervisor has written the name here.
+  # Without --arm the node only publishes to /ssp/cmd_vel_dry, whatever stands here.
+  command_topic:

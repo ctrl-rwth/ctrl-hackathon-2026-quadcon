@@ -179,8 +179,26 @@ def test_label_fusion_keeps_states_and_drops_contradicting_fields():
 
 
 # ------------------------------------------------------------------ several looks at one ladder
-def test_an_item_passes_only_when_two_independent_looks_say_so():
+def test_one_look_is_enough_for_an_item_and_a_defect_is_never_cancelled():
+    from ssp import patrol
     from ssp.record import DEFECT, OK, UNCERTAIN, Check
+    assert patrol.MIN_OK_LOOKS == 1                                                            # the team's rule
+    a = {"RAILS_DAMAGE": Check(OK, "", 0.9, ["a.jpg"], "vlm"), "FEET_COMPLETE": Check(UNCERTAIN, "no clear view", 0.4, ["a.jpg"], "vlm"),
+         "RUNGS_DAMAGE": Check(OK, "", 0.95, [], "vlm")}
+    b = {"RAILS_DAMAGE": Check(DEFECT, "bent", 0.6, ["b.jpg"], "vlm"), "FEET_COMPLETE": Check(OK, "", 0.9, ["b.jpg"], "vlm")}
+    one = Patrol.fuse_items([a])
+    assert one["RAILS_DAMAGE"].status == OK and one["RAILS_DAMAGE"].confidence == 0.9 and one["RAILS_DAMAGE"].evidence == ["a.jpg"]
+    assert one["FEET_COMPLETE"].status == UNCERTAIN
+    assert one["RUNGS_DAMAGE"].status == UNCERTAIN and "no photo" in one["RUNGS_DAMAGE"].note   # an "ok" without a photo does not count
+    two = Patrol.fuse_items([a, b])
+    assert two["RAILS_DAMAGE"].status == DEFECT and two["RAILS_DAMAGE"].note == "bent"          # not cancelled by the look that missed it
+    assert two["FEET_COMPLETE"].status == OK
+
+
+def test_with_the_look_count_raised_an_item_passes_only_when_two_independent_looks_say_so(monkeypatch):
+    from ssp import patrol
+    from ssp.record import DEFECT, OK, UNCERTAIN, Check
+    monkeypatch.setattr(patrol, "MIN_OK_LOOKS", 2)
     a = {"RAILS_DAMAGE": Check(OK, "", 0.9, ["a.jpg"], "vlm"), "FITTINGS_DAMAGE_CORROSION": Check(OK, "", 0.8, ["a.jpg"], "vlm"),
          "RUNGS_DAMAGE": Check(OK, "", 0.95, ["a.jpg"], "vlm"), "FEET_COMPLETE": Check(UNCERTAIN, "no clear view", 0.4, ["a.jpg"], "vlm")}
     b = {"RAILS_DAMAGE": Check(OK, "", 0.75, ["b.jpg"], "vlm"), "FITTINGS_DAMAGE_CORROSION": Check(DEFECT, "rust", 0.85, ["b.jpg"], "vlm"),
@@ -202,3 +220,60 @@ def test_appearance_fields_that_two_looks_contradict_stay_open():
     out, notes = Patrol.fuse_appearance([Appearance("step", "aluminium", 6, "standing"), Appearance("step", None, 7, "standing")])
     assert (out.ladder_type, out.material, out.rung_count, out.setup) == ("step", "aluminium", None, "standing")
     assert notes == ["rung count: looks disagree (6, 7)"]
+
+
+# ------------------------------------------------------------------ Grounding DINO boxes -> ladders
+def test_a_dino_candidate_is_dropped_only_if_a_staircase_box_on_the_same_thing_scores_clearly_higher():
+    from ssp.detector import DINO_MATCH_IOU, DINO_NMS_IOU, DINO_OTHER_FLOOR, DINO_THRESHOLD, DINO_VETO_MARGIN, iou, is_staircase, keep_ladders, merge_boxes
+    assert DINO_VETO_MARGIN == 0.1
+    # The three ladders and the one staircase of our frames (ladder score, staircase score):
+    assert not any(is_staircase(l, s) for l, s in ((0.907, 0.921), (0.743, 0.754), (0.856, 0.877)))
+    assert is_staircase(0.629, 0.885) and not is_staircase(0.6, 0.7) and is_staircase(0.6, 0.71)
+    assert DINO_NMS_IOU == 0.5 and DINO_MATCH_IOU == 0.5 and DINO_OTHER_FLOOR <= DINO_THRESHOLD
+    assert iou((0, 0, 10, 10), (0, 0, 10, 10)) == 1.0 and iou((0, 0, 10, 10), (10, 0, 20, 10)) == 0.0
+    assert abs(iou((0, 0, 10, 10), (5, 0, 15, 10)) - 1 / 3) < 1e-9                  # 50 of 150
+    boxes = [(0, 0, 100, 200),      # a ladder
+             (5, 0, 100, 200),      # the same ladder again, weaker: merged
+             (300, 0, 400, 200),    # the staircase, which "ladder ." also boxes
+             (600, 0, 700, 200),    # a ladder with a weaker staircase box on it
+             (900, 0, 1000, 200)]   # a ladder next to a strong staircase box that barely touches it
+    scores = [0.80, 0.60, 0.55, 0.70, 0.60]
+    assert merge_boxes(boxes, scores) == [0, 3, 4, 2]
+    stairs = [(298, 0, 400, 200), (600, 0, 700, 190), (990, 0, 1200, 200)]
+    stair_scores = [0.75, 0.65, 0.90]
+    found, rows = keep_ladders(boxes, scores, stairs, stair_scores)
+    assert [(d.box[0], d.conf) for d in found] == [(0.0, 0.80), (600.0, 0.70), (900.0, 0.60)]      # best first
+    assert [r["fate"] for r in rows] == ["ladder", "merged into a better box", "staircase", "ladder", "ladder"]
+    # Both scores are reported for every candidate; 0 = no staircase box overlaps it enough.
+    assert [(r["ladder"], r["staircase"]) for r in rows] == [(0.8, 0.0), (0.6, 0.0), (0.55, 0.75), (0.7, 0.65), (0.6, 0.0)]
+
+
+def test_a_staircase_box_that_covers_half_of_a_candidate_and_scores_higher_drops_it():
+    from ssp.detector import keep_ladders
+    found, rows = keep_ladders([(0, 0, 100, 200)], [0.8], [(0, 100, 100, 200)], [0.95])
+    assert found == [] and rows[0]["fate"] == "staircase"
+    found, _ = keep_ladders([(0, 0, 100, 200)], [0.8], [(0, 101, 100, 200)], [0.95])       # a little less than half: not the same thing
+    assert len(found) == 1
+    assert keep_ladders([], []) == ([], []) and len(keep_ladders([(0, 0, 1, 1)], [0.9])[0]) == 1    # no staircase pass: nothing vetoes
+    found, rows = keep_ladders([(0, 0, 100, 200)], [0.8], [(0, 0, 100, 200)], [0.85])       # higher, but not by the margin: a ladder
+    assert len(found) == 1 and rows[0]["staircase"] == 0.85
+    assert keep_ladders([(0, 0, 100, 200)], [0.8], [(0, 0, 100, 200)], [0.85], veto_margin=0.0)[0] == []
+
+
+def test_the_detector_sees_every_third_frame_while_walking_and_every_frame_while_standing():
+    from ssp.interfaces import Observation
+    from ssp.patrol import FrameSampler
+    obs = lambda k, x, yaw=0.0, pose=True: Observation(f"f{k}", k / 15.0, None, None, (1, 1, 0, 0), (x, 0.0, yaw) if pose else None)
+    walking = FrameSampler(3)                                                     # 15 frames a second, 0.5 m/s
+    assert [walking.use(obs(k, 0.5 * k / 15.0)) for k in range(12)] == [True, False, False] * 4
+    standing = FrameSampler(3)
+    taken = [standing.use(obs(k, 1.0)) for k in range(15)]
+    # Half a second has to pass before it can be said that the robot stands: until then every third frame.
+    assert taken[:8] == [True, False, False, True, False, False, True, False] and all(taken[8:])
+    assert standing.used == 10 and standing.standing == 7 and standing.seen == 15
+    turning = FrameSampler(3)                                                     # on the spot, 0.3 rad/s: not standing
+    assert [turning.use(obs(k, 1.0, 0.3 * k / 15.0)) for k in range(12)] == [True, False, False] * 4
+    creeping = FrameSampler(3)                                                    # 0.04 m/s: below the limit, counts as standing
+    assert all([creeping.use(obs(k, 0.04 * k / 15.0)) for k in range(20)][8:])
+    blind = FrameSampler(3)                                                       # no pose: never standing
+    assert [blind.use(obs(k, 1.0, pose=False)) for k in range(6)] == [True, False, False] * 2

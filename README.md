@@ -45,14 +45,26 @@ gradle -p protocol test                                        # Java: rules, la
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q # Python: perception, simulation, bridge (needs the jar)
 ```
 
+Navigation (mapping, localisation, planning, following, the patrol in closed loop, the hand-over
+for the real robot): what runs, what was measured and what is weak is in `NAV_REPORT.md`.
+
 ## The whole pipeline in one command
 
 ```bash
 .venv/bin/python tools/run_patrol.py --source sim --site s1 --out out/patrol/s1        # simulated site (default, s1..s5, seed:<n>)
 .venv/bin/python tools/run_patrol.py --source sim --site default --out out/patrol/x --label-reader java --telegram
-.venv/bin/python tools/run_patrol.py --source bag --folder out/bag/<name> --out out/patrol/bag   # extracted bag
+#   closed loop: the robot steers by its own pose in its own map (--pose estimated --map built, the defaults).
+#   --pose truth / --map floorplan: the simulator's pose or floor plan instead, for comparison only.
+#   --config config/nav.sim.yaml: the simulated robot's size.  --disturb delay|slow|fast|dead_band|slip|people|all
+#   --view: watch it live in Rerun; every run saves <out>/view.rrd either way (--no-rrd to skip)
+.venv/bin/python tools/run_patrol.py --source bag --folder out/bag/<name> --out out/patrol/bag   # extracted bag (+ tools/run_odometry.py for poses)
+#   --detector dino (the default): Grounding DINO, "ladder ." (threshold 0.5, NMS IoU 0.5), then "staircase ." on the
+#   frames with a candidate; a candidate goes if a staircase box on it scores more than 0.1 higher. <out>/dino_boxes.csv
+#   On a bag dino looks at every 3rd frame, and at every frame while the robot stands still. --detector yolo: YOLOv8.
+#   --vision on: the visual model (OpenAI) looks once at every ladder's sharpest close-up; --dry-vision: only says which photo
+#   at most 10 OpenAI requests per run, whoever sends them (ssp/openai_budget.py)
 .venv/bin/python tools/run_patrol.py --source live --out out/patrol/live               # not possible yet: prints what is missing
-.venv/bin/python tools/evaluate.py out/patrol/s1 out/patrol/s2 --out out/patrol/evaluation.md    # against ground truth
+.venv/bin/python tools/evaluate.py out/patrol/s1 out/patrol/s2 --out out/patrol/evaluation.md    # against the simulator's ground truth
 ```
 
 `--label-reader java` reads the rendered label close-ups with the Java label reader (needs
@@ -80,12 +92,26 @@ SensorSource -> detector -> measure (floor, angle, base) -> tracker -> label rea
 | `ssp/checklist.py`, `ssp/items.py` | nesseler's 23 checklist sub-items, which apply to which ladder, which a camera cannot judge. |
 | `ssp/outputs.py` | Writes the patrol's files around the Java protocol's outputs. |
 | `ssp/gridmap.py` | Occupancy grid from LiDAR scans, A*. |
+| `ssp/planner.py` | A path on that grid as a few waypoints: obstacles grown by half the robot's width plus a margin; a blocked goal is moved to the nearest free cell and the plan says so. |
+| `ssp/follow.py` | Velocity commands to a goal pose (a P law on a holonomic base, half the speed limits), and every reason to command zero: pose INVALID or old, no scan, LiDAR points in the stop zone, goal reached. |
+| `ssp/mission.py` | The patrol: waypoints taught from a driven trajectory, a viewpoint per ladder, and the loop that turns scans, IMU samples and images into velocity commands. Every stop is logged with its reason. Knows no simulator. |
+| `ssp/localize.py` | Pose in a map built before: every scan registered against the fixed map (KISS-ICP's ICP), with a quality value; a fix it does not believe is flagged INVALID. |
 | `ssp/observations.py`, `ssp/privacy.py`, `ssp/notify.py` | Fire-safety observations from the second nesseler checklist, blurring of people, Telegram messages for site observations (ladders: Java). |
 | `sim/generate.py`, `sim/truth.py` | Seeded site generator (12 ladders per site) and ground truth in the protocol's schema. |
 | `sim/mission.py`, `sim/adapters.py` | Survey + per-ladder inspection in simulation; the simulator behind the two interfaces. |
 | `sim/standins.py`, `sim/fixtures.py` | Stand-ins for the vision-language model: they read ground truth with injected errors. |
 | `tools/sim_gallery.py` | One contact sheet per site: every ladder with its ground truth. |
-| `tools/teach_and_replay.py` | Teach a route, map it with the LiDAR, replay it on that map. |
+| `ssp/imu.py`, `ssp/motion.py` | Turning about the vertical from an IMU whose mounting is unknown; the guess of the LiDAR's motion between two scans. |
+| `ssp/mapping.py`, `tools/build_map.py` | Map of one recorded drive: trajectory, point map, occupancy grid, picture (`<run>/map/`). |
+| `tools/localize_run.py`, `tools/start_pose_sweep.py` | Localise a recorded drive in a map; how wrong the start pose may be. |
+| `ssp/navconfig.py`, `config/nav.yaml` | Settings of the navigation stack: what differs per robot or site (start pose, tape-measure values). A key the code does not know is an error. |
+| `tools/sim_teach.py` | The teleoperator's stand-in: drives a tour of a simulated site and records LiDAR and IMU. |
+| `sim/closedloop.py`, `sim/disturb.py`, `sim/people.py` | The simulated robot as the mission sees a robot (scans, IMU, images in; velocity commands out), the switchable disturbances of the base, people walking through. |
+| `ssp/viz.py`, `tools/view.py` | Live viewer and `.rrd` recording (Rerun): `python tools/view.py out/bag/<name>` replays a recorded folder. It only reads. |
+| `tools/nav_table.py` | One table for the closed-loop runs of several sites. |
+| `ros/`, `tools/bag_dry_run.py`, `HANDOVER.md` | For the real robot: two thin ROS 2 nodes (localise; follow, DRY RUN by default), the recording script, the offline proof on a bag, and one page for the supervisor. |
+| `config/nav.sim.yaml` | The same settings for the simulated robot (a disc of 0.42 m). |
+| `tools/score_map.py`, `tools/score_localization.py`, `sim/score.py` | Scoring against the simulator's truth; nothing in `ssp/` uses them. |
 | `tools/render_dataset.py` | Synthetic ladder pictures with outlines from generated sites (never the evaluation sites). |
 | `tools/train_detector.py`, `tools/eval_detector.py` | Fine-tune the detector on Open Images and synthetic pictures; compare weights on labelled pictures. See `NIGHT_REPORT.md` before using the result. |
 
@@ -157,7 +183,7 @@ plus a corridor and two rooms, and eight ladders that cover every state in the b
 pip install -r requirements-sim.txt
 tools/fetch_b2_model.sh                    # optional: Unitree's B2 model, 31 MB, BSD-3 (else a box stand-in)
 python tools/sim_tour.py out/sim/run       # scripted patrol -> rgb/, depth/, cloud/, frames.csv, ground_truth.json
-python tools/sim_teleop.py --record out/sim/teleop    # drive it yourself with the arrow keys
+python tools/sim_teleop.py --record out/sim/teleop    # drive it yourself with the arrow keys (--view: sensors live in Rerun)
 ```
 
 | Ladder | Type | State | Where |
@@ -209,8 +235,8 @@ One rule set, in Java (`protocol/README.md`, "Decision rules"), for the patrol, 
 and the simulator's ground truth. In short: any phase-1 defect, an overdue or empty inspection
 grid, an angle outside the band or a ladder on a pallet gives `NOT_OK`; anything not seen, not
 readable, uncertain or a doubt of the perception (`perception_notes`) gives `PLEASE_CHECK`;
-`OK` only if every applicable item was seen and passed with a photo. The patrol adds its own
-caution before that: an item is "ok" only after two independent looks.
+`OK` only if every applicable item was seen and passed with a photo. The patrol adds no rule of
+its own: one look at an item is enough (`ssp.patrol.MIN_OK_LOOKS = 1`; raise it to ask for more).
 
 The jury's first criterion is "no unsafe ladder marked safe", so the two errors do not cost
 the same: a wrong `OK` is the worst outcome, a `PLEASE_CHECK` on a good ladder costs a person

@@ -13,7 +13,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from . import fixtures, ladders, textures
+from . import distractors, fixtures, ladders, people, textures
 from . import layout as L
 from . import sensors as S
 
@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent
 B2_XML = ROOT / "assets" / "b2" / "b2.xml"
 DEFAULT_BUILD_DIR = ROOT.parent / "out" / "sim"
 ROBOT_PREFIX = "b2/"
+PEOPLE_PREFIX = "people/"
 
 # Where the sensor head sits on the body: the B2 model has its front sensor here. CONFIRM
 HEAD_X = 0.342              # m ahead of the body centre
@@ -29,7 +30,7 @@ COLOUR_PAD = 24             # px rendered around the colour image so that lens d
 # Unitree's stand pose (b2_stand_example.py): hip, thigh, calf for FR, FL, RR, RL.
 STAND_POSE = np.array([0.0, 0.67, -1.3] * 4)
 
-_KIND_MATERIAL = {"wall": "wall", "column": "wall", "partition": "plasterboard", "bigbag": "bigbag",
+_KIND_MATERIAL = {"window": "window", "wall": "wall", "column": "wall", "partition": "plasterboard", "bigbag": "bigbag",
                   "pallet": "wood", "timber": "wood", "barrier": "barrier", "board": "wood"}
 
 _PROXY_ROBOT = """
@@ -85,7 +86,10 @@ def _box_xml(b: L.Box) -> str:
 
 
 def _distractor_xml(d: L.Box) -> str:
-    """Things with rails and cross bars that are not ladders: a shelf, a scaffold frame, a railing."""
+    """Things with rails and cross bars that are not ladders: a shelf, a scaffold frame, a railing.
+    The other kinds are built in sim/distractors.py."""
+    if d.kind in distractors.BUILDERS:
+        return distractors.distractor_xml(d)
     sx, sy, sz = d.size
     rows = [f'<body name="{d.name}" pos="{_f((*d.center, d.z0))}" euler="0 0 {d.yaw_deg:.5g}">']
 
@@ -112,16 +116,86 @@ def _distractor_xml(d: L.Box) -> str:
 def _ladder_xml(lad: L.Ladder) -> str:
     i = lad.ladder_id
     rows = [f'<body name="ladder_{i}" pos="{_f((*lad.xy, lad.base_height_m))}" euler="0 0 {lad.aisle_yaw_deg:.5g}">']
+    if lad.lying and lad.lying_side:                     # on one rail: the ladder frame turned 90 deg about its length
+        rows = [f'<body name="ladder_{i}_frame" pos="{_f((*lad.xy, lad.base_height_m))}" euler="0 0 {lad.aisle_yaw_deg:.5g}">',
+                f'<body name="ladder_{i}" pos="0 0 {lad.width_m / 2:.4g}" euler="90 0 0">']
     for p in ladders.ladder_parts(lad):
         collide = "" if p.collide else ' contype="0" conaffinity="0"'
-        rows.append(f'<geom name="{i}/{p.name}" type="box" size="{_f(p.half_size)}" pos="{_f(p.pos)}" '
+        size = p.half_size if p.shape == "box" else (p.half_size[0], p.half_size[2])
+        rows.append(f'<geom name="{i}/{p.name}" type="{p.shape}" size="{_f(size)}" pos="{_f(p.pos)}" '
                     f'quat="{_quat(p.rot)}" material="{p.material}"{collide}/>')
     for name, (w, h), pos, rot in ladders.stickers(lad):
         material = "pictogram" if name == "pictogram" else f"{name}_{i}"
         rows.append(f'<geom name="{i}/{name}" type="box" size="{_f((w / 2, h / 2, 0.001))}" pos="{_f(pos)}" '
                     f'quat="{_quat(rot)}" material="{material}" contype="0" conaffinity="0"/>')
     rows.append("</body>")
+    if lad.lying and lad.lying_side:
+        rows.append("</body>")
     return "\n".join(rows)
+
+
+def _base_xml(lad: L.Ladder) -> str:
+    """What an unsuitably based ladder stands on: a brick under each foot, or one crate under both."""
+    h = L.BASE_HEIGHTS[lad.base_object]
+    rows = [f'<body name="base_{lad.ladder_id}" pos="{_f((*lad.xy, 0))}" euler="0 0 {lad.aisle_yaw_deg:.5g}">']
+    if lad.base_object == "bricks":
+        y = lad.width_m / 2 - lad.rail_size[1] / 2
+        for side, tag in ((1, "l"), (-1, "r")):
+            rows.append(f'<geom name="base_{lad.ladder_id}/brick_{tag}" type="box" size="0.12 0.0575 {h / 2:.4g}" '
+                        f'pos="0 {side * y:.4g} {h / 2:.4g}" material="brick"/>')
+    else:
+        rows.append(f'<geom name="base_{lad.ladder_id}/crate" type="box" size="0.15 {max(0.2, lad.width_m / 2 + 0.02):.4g} {h / 2:.4g}" '
+                    f'pos="0 0 {h / 2:.4g}" material="crate"/>')
+    rows.append("</body>")
+    return "\n".join(rows)
+
+
+# Lighting presets. MuJoCo's renderer uses at most 8 active lights, the headlight included; the
+# new presets have one shadow-casting light. "normal" is the lighting every site had before.
+LIGHTING = ("normal", "backlight", "low_light")
+MAX_LIGHTS = 8
+
+
+def _lamp_grid(site: L.Site, n: int) -> list[tuple[float, float]]:
+    x0, y0, x1, y1 = site.bounds
+    cols = 3 if n >= 3 else n
+    rows = max(1, n // cols)
+    return [(x0 + (x1 - x0) * (i + 0.5) / cols, y0 + (y1 - y0) * (j + 0.5) / rows) for j in range(rows) for i in range(cols)][:n]
+
+
+def _lighting(site: L.Site) -> tuple[str, str, str]:
+    """(lights, headlight, window material) of the site's lighting preset."""
+    lamp = lambda k, x, y, diffuse, shadow: (
+        f'<light name="lamp_{k}" pos="{_f((x, y, L.WALL_H + 0.6))}" dir="0 0 -1" diffuse="{diffuse} {diffuse} {diffuse * 0.96:.3g}" '
+        f'specular="0.1 0.1 0.1" castshadow="{"true" if shadow else "false"}" cutoff="80" attenuation="1 0 0.012"/>')
+    glass = '<material name="window" rgba="0.78 0.82 0.86 1" specular="0.3"/>'
+    if site.lighting == "normal":
+        lights = [lamp(k, x, y, 0.5, k < 3) for k, (x, y) in
+                  enumerate(((5, 5), (11.2, 5), (14.4, 2.5), (14.4, 7.5), (2.5, 2.5), (7.5, 7.5)))]
+        head = '<headlight ambient="0.42 0.42 0.42" diffuse="0.25 0.25 0.25" specular="0 0 0"/>'
+    elif site.lighting == "backlight":
+        # A bright window behind the ladders and daylight through it towards the camera. CONFIRM
+        lights = [lamp(k, x, y, 0.3, False) for k, (x, y) in enumerate(_lamp_grid(site, 6))]
+        windows = [b for b in site.boxes if b.kind == "window"]
+        if windows:
+            w = windows[0]
+            a = math.radians(w.yaw_deg)
+            into = (-math.sin(a), math.cos(a)) if w.size[0] >= w.size[1] else (math.cos(a), math.sin(a))
+            cx, cy = (site.bounds[0] + site.bounds[2]) / 2, (site.bounds[1] + site.bounds[3]) / 2
+            if (cx - w.center[0]) * into[0] + (cy - w.center[1]) * into[1] < 0:
+                into = (-into[0], -into[1])
+            lights.append(f'<light name="daylight" directional="true" pos="{_f((*w.center, 2.5))}" dir="{_f((into[0], into[1], -0.35))}" '
+                          'diffuse="0.95 0.95 0.9" specular="0.3 0.3 0.3" castshadow="true"/>')
+        head = '<headlight ambient="0.3 0.3 0.3" diffuse="0.15 0.15 0.15" specular="0 0 0"/>'
+        glass = '<material name="window" rgba="1 1 0.98 1" emission="1"/>'
+    elif site.lighting == "low_light":
+        # One weak lamp left on at each end of the room. CONFIRM (not measured on the course)
+        lights = [lamp(k, x, y, 0.16, k == 0) for k, (x, y) in enumerate(_lamp_grid(site, 2))]
+        head = '<headlight ambient="0.12 0.12 0.12" diffuse="0.08 0.08 0.08" specular="0 0 0"/>'
+    else:
+        raise ValueError(f"unknown lighting {site.lighting!r}; one of {LIGHTING}")
+    assert len(lights) + 1 <= MAX_LIGHTS, "MuJoCo renders at most 8 lights, the headlight included"
+    return "\n".join(lights), head, glass
 
 
 def site_xml(site: L.Site, texture_files: dict[str, Path]) -> str:
@@ -136,10 +210,7 @@ def site_xml(site: L.Site, texture_files: dict[str, Path]) -> str:
     # A leaning ladder stands across the pallet's long side; a standing ladder needs the long side for its depth.
     pallets = [L.Box(f"pallet_{l.ladder_id}", "pallet", l.xy, (*L.PALLET_SIZE, L.PALLET_H),
                      l.aisle_yaw_deg + (90 if l.ladder_type == L.LEANING else 0)) for l in site.ladders if l.on_pallet]
-    lamps = "\n".join(
-        f'<light name="lamp_{k}" pos="{_f((x, y, L.WALL_H + 0.6))}" dir="0 0 -1" diffuse="0.5 0.5 0.48" '
-        f'specular="0.1 0.1 0.1" castshadow="{"true" if k < 3 else "false"}" cutoff="80" attenuation="1 0 0.012"/>'
-        for k, (x, y) in enumerate(((5, 5), (11.2, 5), (14.4, 2.5), (14.4, 7.5), (2.5, 2.5), (7.5, 7.5))))
+    lamps, headlight, window = _lighting(site)
     return f"""
 <mujoco model="site_safety_patrol_mock_site">
   <compiler angle="degree"/>
@@ -148,7 +219,7 @@ def site_xml(site: L.Site, texture_files: dict[str, Path]) -> str:
   <visual>
     <global offwidth="1920" offheight="1200" azimuth="-110" elevation="-50"/>
     <quality shadowsize="4096" offsamples="4"/>
-    <headlight ambient="0.42 0.42 0.42" diffuse="0.25 0.25 0.25" specular="0 0 0"/>
+    {headlight}
     <map znear="0.004" zfar="8"/>
     <rgba haze="0.75 0.8 0.85 1"/>
   </visual>
@@ -169,6 +240,9 @@ def site_xml(site: L.Site, texture_files: dict[str, Path]) -> str:
     <material name="shelf" rgba="0.55 0.57 0.6 1"/>
     <material name="red" rgba="0.8 0.12 0.1 1"/>
     <material name="strap" rgba="0.85 0.1 0.08 1"/>
+    <material name="brick" rgba="0.68 0.3 0.2 1"/>
+    <material name="crate" rgba="0.15 0.35 0.7 1"/>
+    {window}
     {sticker_mats}
   </asset>
   <worldbody>
@@ -178,6 +252,7 @@ def site_xml(site: L.Site, texture_files: dict[str, Path]) -> str:
     {chr(10).join(_box_xml(b) for b in (*site.boxes, *pallets))}
     {chr(10).join(_distractor_xml(d) for d in site.distractors)}
     {chr(10).join(fixtures.fixture_xml(f) for f in site.fixtures)}
+    {chr(10).join(_base_xml(l) for l in site.ladders if l.base_object)}
     {chr(10).join(_ladder_xml(l) for l in site.ladders)}
   </worldbody>
 </mujoco>
@@ -257,9 +332,26 @@ def _robot_spec(sensors: S.Sensors) -> tuple[mujoco.MjSpec, bool]:
     return spec, is_b2
 
 
+def _add_people(spec: mujoco.MjSpec, walkers) -> None:
+    """One mocap body per person (sim/people.py), after the robot so that no other geom id
+    changes. Geom group 0 like the site, so the LiDAR hits them; no contacts (the base is
+    kinematic, collisions with people are checked in SimRobot)."""
+    kinds = {"capsule": mujoco.mjtGeom.mjGEOM_CAPSULE, "sphere": mujoco.mjtGeom.mjGEOM_SPHERE}
+    for w in walkers:
+        body = spec.worldbody.add_body(name=f"{PEOPLE_PREFIX}{w.name}", mocap=True, pos=[*w.route[0], 0.0])
+        for part in people.model_parts(w):
+            where = {"fromto": list(part["fromto"])} if "fromto" in part else {"pos": list(part["pos"])}
+            body.add_geom(name=f"{PEOPLE_PREFIX}{w.name}/{part['name']}", type=kinds[part["kind"]],
+                          size=[part["size"], 0, 0], rgba=list(part["rgba"]), contype=0, conaffinity=0,
+                          group=0, density=0, **where)
+
+
 def build(site: L.Site | None = None, build_dir: Path = DEFAULT_BUILD_DIR,
-          sensors: S.Sensors | None = None) -> tuple[mujoco.MjModel, dict]:
-    """Compile the site with the robot. Returns (model, info); also writes `site.xml` to `build_dir`."""
+          sensors: S.Sensors | None = None, walkers=()) -> tuple[mujoco.MjModel, dict]:
+    """Compile the site with the robot. Returns (model, info); also writes `site.xml` to `build_dir`.
+
+    `walkers` (sim/people.py) are added as moving bodies; they are not part of the site and not
+    in `site.xml`. Without them the model is exactly the one without people."""
     site = site or L.default_site()
     sensors = sensors or S.active()
     build_dir = Path(build_dir).resolve()
@@ -271,5 +363,7 @@ def build(site: L.Site | None = None, build_dir: Path = DEFAULT_BUILD_DIR,
     x, y, _ = site.start_pose
     frame = spec.worldbody.add_frame(pos=[x, y, 0])
     spec.attach(robot, prefix=ROBOT_PREFIX, frame=frame)
+    _add_people(spec, walkers)
     model = spec.compile()
-    return model, {"site": site, "is_b2_model": is_b2, "build_dir": build_dir, "sensors": sensors}
+    return model, {"site": site, "is_b2_model": is_b2, "build_dir": build_dir, "sensors": sensors,
+                   "walkers": tuple(walkers)}

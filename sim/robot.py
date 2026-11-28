@@ -16,23 +16,33 @@ What each sensor does is set by `sim/sensors.py` (preset BAG: the bag's real val
           the revolution, so the scan is skewed like a real one and has a time per point.
   imu     orientation, angular velocity and specific force of the body. The orientation and the
           rates follow the simulated motion; the acceleration is gravity plus noise only.
+
+Optional: people walking through the site (`SimRobot(people=2)`, sim/people.py), which the
+sensors see and which the robot can collide with. Collisions are counted (`collisions`, see
+`drive`). Disturbances of the base's response to commands are in sim/disturb.py and SimBase.
 """
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Optional, Sequence, Union
 
 import cv2
 import mujoco
 import numpy as np
 
+from ssp.motion import rotation_vector
+
 from . import layout as L
 from . import scene
 from . import sensors as S
+from .people import Crowd, Walker, walkers as plan_walkers
 
 ROBOT_RADIUS = 0.42               # m, circle around the body incl. legs, used for collision
-IMU_ACCEL_SIGMA = (0.95, 1.29, 2.33)   # m/s^2, standard deviation of the bag's IMU acceleration while walking
 G = 9.81
+
+OBSTACLE = "obstacle"             # Collision.kind: wall, box, ladder, fixture or the site boundary
+PERSON = "person"                 # Collision.kind: one of the people walking through the site
 
 
 @dataclass
@@ -61,6 +71,17 @@ class Frame:
         return self.colour_T_world[:3, :3].T @ np.array([0.0, 0.0, 1.0])
 
 
+@dataclass(frozen=True)
+class Collision:
+    """The start of one contact between the robot and something (see SimRobot.drive)."""
+    t: float                                        # simulator time at the start of the step
+    kind: str                                       # OBSTACLE or PERSON
+    what: str                                       # name of the box, wall, ladder body or fixture, "site boundary", or the person
+    velocity: tuple[float, float, float]            # (vx, vy, wz) in the body frame the base executed in that step
+    command: Optional[tuple[float, float, float]]   # what the stack commanded (after watchdog and limits), if known
+    pose: tuple[float, float, float]                # true (x, y, yaw) at the start of the step
+
+
 def wrap_angle(a: float) -> float:
     return (a + math.pi) % (2 * math.pi) - math.pi
 
@@ -76,12 +97,26 @@ def _rot_zyx(yaw: float, pitch: float, roll: float) -> np.ndarray:
 
 
 class SimRobot:
+    """`people`: how many people walk through the site (routes drawn from `people_seed`, see
+    sim/people.walkers), or the walkers themselves. 0 (the default) builds exactly the robot and
+    site without people: same model, same scans, images and random numbers."""
+
     def __init__(self, site: L.Site | None = None, build_dir=scene.DEFAULT_BUILD_DIR,
-                 sensors: S.Sensors | None = None, seed: int = 0):
+                 sensors: S.Sensors | None = None, seed: int = 0,
+                 people: Union[int, Sequence[Walker]] = 0, people_seed: int = 0):
         self.site = site or L.default_site()
         self.sensors = sensors or S.active()
-        self.model, self.info = scene.build(self.site, build_dir, self.sensors)
+        if isinstance(people, int):
+            people = plan_walkers(self.site, people, people_seed)
+        self.crowd = Crowd(people)
+        self.model, self.info = scene.build(self.site, build_dir, self.sensors, walkers=self.crowd.walkers)
         self.data = mujoco.MjData(self.model)
+        self.collisions: list[Collision] = []
+        self.contact_steps = 0                                 # steps in which the robot was in contact (all kinds)
+        self._contacts: set[tuple[str, str]] = set()           # (kind, what) touched in the last step
+        self._named_footprints = self._footprint_names()
+        self._person_mocap = [self.model.body(scene.PEOPLE_PREFIX + w.name).mocapid[0] for w in self.crowd.walkers]
+        self._write_people(self.data)
         self._scratch = mujoco.MjData(self.model)          # for poses inside a LiDAR revolution
         m = self.model
         self.rng = np.random.default_rng(seed)
@@ -111,6 +146,7 @@ class SimRobot:
         self._attitude = (0.0, 0.0)                            # pitch, roll of the body, rad
         self.set_pose(self.pose.x, self.pose.y, self.pose.yaw)
         self._imu_prev = self._imu_state()
+        self._imu_velocity = np.zeros(3)
 
     # ------------------------------------------------------------------ setup
     @staticmethod
@@ -141,6 +177,25 @@ class SimRobot:
         index = {f"ladder_{lad.ladder_id}": k + 1 for k, lad in enumerate(self.site.ladders)}
         return np.array([index.get(m.body(m.geom_bodyid[g]).name, 0) for g in range(m.ngeom)], np.int32)
 
+    def _footprint_names(self) -> list[str]:
+        """A name for every entry of site.footprints(), in the same order."""
+        site = self.site
+        names = [b.name for b in (*site.boxes, *site.distractors)] + [f"ladder_{l.ladder_id}" for l in site.ladders]
+        if site.fixtures:
+            from .fixtures import footprint
+            names += [f.name for f in site.fixtures if footprint(f) is not None]
+        return names
+
+    def _write_people(self, data: mujoco.MjData) -> None:
+        """Put the people's bodies where the crowd says they are (no kinematics: call mj_forward after)."""
+        for mocap, (x, y, heading) in zip(self._person_mocap, self.crowd.poses):
+            data.mocap_pos[mocap] = (x, y, 0.0)
+            data.mocap_quat[mocap] = (math.cos(heading / 2), 0.0, 0.0, math.sin(heading / 2))
+
+    def people_poses(self) -> list[tuple[str, float, float, float]]:
+        """(name, x, y, heading) of every person, map frame. Truth: the navigation never sees it."""
+        return [(w.name, *pose) for w, pose in zip(self.crowd.walkers, self.crowd.poses)]
+
     @property
     def camera_offset(self) -> float:
         """How far the colour camera is ahead of the body centre, metres."""
@@ -160,6 +215,60 @@ class SimRobot:
             if ex * ex + ey * ey < ROBOT_RADIUS ** 2:
                 return True
         return False
+
+    def obstacle_at(self, x: float, y: float) -> Optional[str]:
+        """What `collides(x, y)` runs into: "site boundary", or the name of the first footprint
+        (box, wall, distractor, `ladder_<id>`, fixture) the circle overlaps. None if it is free."""
+        x0, y0, x1, y1 = self.site.bounds
+        if not (x0 + ROBOT_RADIUS < x < x1 - ROBOT_RADIUS and y0 + ROBOT_RADIUS < y < y1 - ROBOT_RADIUS):
+            return "site boundary"
+        for name, ((cx, cy), (sx, sy), yaw) in zip(self._named_footprints, self.site.footprints()):
+            c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+            dx, dy = x - cx, y - cy
+            lx, ly = c * dx + s * dy, -s * dx + c * dy
+            ex, ey = max(abs(lx) - sx / 2, 0.0), max(abs(ly) - sy / 2, 0.0)
+            if ex * ex + ey * ey < ROBOT_RADIUS ** 2:
+                return name
+        return None
+
+    def _blocked(self, x: float, y: float) -> bool:
+        """A static obstacle, or a person the robot would run into (people.Crowd.blocking)."""
+        return self.collides(x, y) or (len(self.crowd) > 0 and
+                                       self.crowd.blocking(x, y, (self.pose.x, self.pose.y), ROBOT_RADIUS) is not None)
+
+    def _hits(self, x: float, y: float) -> set[tuple[str, str]]:
+        """(kind, what) of everything a move of the robot from its pose to (x, y) runs into."""
+        hits = set()
+        if self.collides(x, y):
+            hits.add((OBSTACLE, self.obstacle_at(x, y) or "unknown"))
+        if len(self.crowd):
+            who = self.crowd.blocking(x, y, (self.pose.x, self.pose.y), ROBOT_RADIUS)
+            if who is not None:
+                hits.add((PERSON, who))
+        return hits
+
+    def _end_step(self, t: float, dt: float, before: Pose2D, hits: set, velocity: tuple, command) -> None:
+        """Once per step, after the robot has moved: the people walk, then the contact count."""
+        if len(self.crowd):
+            self.crowd.step(dt, (self.pose.x, self.pose.y), ROBOT_RADIUS)
+            self._write_people(self.data)
+            mujoco.mj_forward(self.model, self.data)
+        for kind, what in sorted(hits - self._contacts):
+            self.collisions.append(Collision(t, kind, what, tuple(velocity), None if command is None else tuple(command),
+                                             (before.x, before.y, before.yaw)))
+        self.contact_steps += bool(hits)
+        self._contacts = hits
+
+    @property
+    def collision_count(self) -> int:
+        return len(self.collisions)
+
+    def collision_summary(self) -> dict:
+        """For a report: number of collisions, split by kind, and how long the robot was in contact."""
+        return {"collisions": len(self.collisions),
+                "obstacle": sum(c.kind == OBSTACLE for c in self.collisions),
+                "person": sum(c.kind == PERSON for c in self.collisions),
+                "contact_steps": self.contact_steps}
 
     def _sway(self, phase: float, stepping: float) -> tuple[float, float, float]:
         """(pitch, roll, height offset) of the body at this point of the step cycle."""
@@ -196,9 +305,20 @@ class SimRobot:
         mujoco.mj_forward(self.model, self.data)
 
     def move_to(self, x: float, y: float, yaw: float, dt: float = 0.1, check: bool = True) -> bool:
-        """Move to a pose if it is free; `dt` seconds pass. Returns False (and stays) if it would collide."""
+        """Move to a pose if it is free; `dt` seconds pass. Returns False (and stays) if it would collide.
+        A refused move counts as a collision (see `drive`); with check=False nothing is checked or counted."""
+        p, t = self.pose, self.time
+        hits = self._hits(x, y) if check else set()
+        moved = self._move_to(x, y, yaw, dt, check)
+        c, s = math.cos(p.yaw), math.sin(p.yaw)
+        dx, dy = (x - p.x) / dt, (y - p.y) / dt
+        self._end_step(t, dt, p, hits if not moved else set(),
+                       (c * dx + s * dy, -s * dx + c * dy, wrap_angle(yaw - p.yaw) / dt), None)
+        return moved
+
+    def _move_to(self, x: float, y: float, yaw: float, dt: float, check: bool) -> bool:
         self.time += dt
-        if check and self.collides(x, y):
+        if check and self._blocked(x, y):
             self.yaw_rate = self.pitch_rate = 0.0
             return False
         step = math.hypot(x - self.pose.x, y - self.pose.y)
@@ -211,22 +331,48 @@ class SimRobot:
         self.pitch_rate = (self._attitude[0] - pitch_before) / dt
         return True
 
-    def drive(self, v: float, w: float, dt: float = 0.1, lateral: float = 0.0) -> bool:
+    def drive(self, v: float, w: float, dt: float = 0.1, lateral: float = 0.0,
+              command: Optional[tuple[float, float, float]] = None) -> bool:
         """Velocity command in the body frame: forward `v`, sideways `lateral` (m/s), turn `w` (rad/s).
-        Slides along obstacles instead of stopping dead."""
+        Slides along obstacles instead of stopping dead. `command`: what the stack commanded, if
+        that differs from what the base executes (SimBase with disturbances); only for the record.
+
+        Collisions. The robot is a circle of ROBOT_RADIUS (legs included), a person a circle of
+        people.PERSON_RADIUS. The robot hits something in a step when the full move it was told to
+        make (v, lateral over dt) would end
+          - overlapping a wall, box, ladder footprint, fixture footprint or the site boundary
+            (kind OBSTACLE; the same test as `collides`), or
+          - overlapping a person and closer to that person than before (kind PERSON): the robot
+            drove into a person. People never walk into the robot (sim/people.py).
+        Such a move is refused, and the robot slides or stays exactly as without the count. A
+        collision is counted once per contact: an entry in `collisions` is made in the first step
+        in which the robot hits that thing (same kind and name) after a step in which it did not.
+        Pushing along a wall for 3 s is one collision; backing off and driving in again is two.
+        `contact_steps` counts every step with any contact. Turning on the spot never collides
+        (the circle does not change), and a robot that teleported into something and drives out
+        is not counted. move_to(check=True) counts the same way; move_to(check=False) and
+        set_pose never do.
+
+        The circle is larger than the B2's body outline, so near a wall this counts contacts a
+        real B2 might just miss: it is the conservative side for a "must be 0" figure."""
         p = self.pose
         yaw = p.yaw + w * dt
         c, s = math.cos(p.yaw), math.sin(p.yaw)
         dx, dy = (v * c - lateral * s) * dt, (v * s + lateral * c) * dt
         t = self.time
         if self.collides(p.x, p.y):                      # already inside something (teleported there): let it get out
-            self.move_to(p.x + dx, p.y + dy, yaw, dt, check=False)
+            self._move_to(p.x + dx, p.y + dy, yaw, dt, check=False)
+            self._end_step(t, dt, p, set(), (v, lateral, w), command)
             return True
+        hits = self._hits(p.x + dx, p.y + dy)
+        moved = False
         for tx, ty in ((p.x + dx, p.y + dy), (p.x + dx, p.y), (p.x, p.y + dy), (p.x, p.y)):
             self.time = t
-            if self.move_to(tx, ty, yaw, dt):
-                return (tx, ty) != (p.x, p.y) or w != 0.0
-        return False
+            if self._move_to(tx, ty, yaw, dt, check=True):
+                moved = (tx, ty) != (p.x, p.y) or w != 0.0
+                break
+        self._end_step(t, dt, p, hits, (v, lateral, w), command)
+        return moved
 
     # ------------------------------------------------------------------ cameras
     def _renderer(self, width: int, height: int) -> mujoco.Renderer:
@@ -330,6 +476,7 @@ class SimRobot:
             """Kinematics of the model with the body `fraction` of the way from start to end."""
             d = self._scratch
             d.qpos[:] = self.data.qpos
+            d.mocap_pos[:], d.mocap_quat[:] = self.data.mocap_pos, self.data.mocap_quat      # the people
             self._write_base(d, start.x + fraction * (end.x - start.x), start.y + fraction * (end.y - start.y),
                              start.yaw + fraction * wrap_angle(end.yaw - start.yaw), self._phase, self._stepping)
             mujoco.mj_forward(m, d)
@@ -366,29 +513,54 @@ class SimRobot:
                 "origin_world": origin0, "R_world_lidar": R0}
 
     # ------------------------------------------------------------------ imu
-    def _imu_state(self) -> tuple[float, float, float, float]:
-        return self.time, self.pose.yaw, self._attitude[0], self._attitude[1]
+    def _imu_state(self) -> tuple[float, float, float, float, np.ndarray]:
+        height = self.base_z + self._sway(self._phase, self._stepping)[2]
+        return self.time, self.pose.yaw, self._attitude[0], self._attitude[1], np.array([self.pose.x, self.pose.y, height])
 
     def imu_since_last_call(self) -> list[tuple]:
-        """IMU samples at `imu_hz` covering the time since the previous call. Each row:
-        (stamp, qx, qy, qz, qw, wx, wy, wz, ax, ay, az). The IMU frame is the body frame
-        (x forward, y left, z up). CONFIRM: where the real Xsens sits and how it is turned."""
-        t0, yaw0, pitch0, roll0 = self._imu_prev
-        t1, yaw1, pitch1, roll1 = self._imu_state()
-        self._imu_prev = (t1, yaw1, pitch1, roll1)
-        n = int(round((t1 - t0) * self.sensors.imu_hz))
+        """IMU samples at `imu_hz` covering the time since the previous call, in the layout of
+        the organisers' imu.csv: (stamp, qx, qy, qz, qw, wx, wy, wz, ax, ay, az).
+
+            orientation       world from IMU, as the Xsens' filter reports it (exact here)
+            angular velocity  rad/s in the IMU frame: the rotation between two samples divided
+                              by their spacing, which is what a gyroscope measures, plus the
+                              sensor's constant error and noise
+            acceleration      m/s^2 in the IMU frame, what an accelerometer measures: +g upwards
+                              at rest, plus the body's own acceleration (its change of velocity
+                              since the last call, spread over the interval), plus noise at the
+                              level seen in the bag at rest or while walking
+
+        The IMU is mounted as `sensors.imu_mount_rpy_deg` says and sits at the body's centre
+        (no lever arm: where the real Xsens sits is not known). Nothing outside the simulator
+        is told the mounting."""
+        s = self.sensors
+        t0, yaw0, pitch0, roll0, p0 = self._imu_prev
+        t1, yaw1, pitch1, roll1, p1 = self._imu_state()
+        self._imu_prev = (t1, yaw1, pitch1, roll1, p1)
+        n = int(round((t1 - t0) * s.imu_hz))
         if n <= 0:
+            self._imu_velocity = np.zeros(3)                         # no time has passed: the robot was put somewhere
             return []
+        roll_m, pitch_m, yaw_m = (math.radians(v) for v in s.imu_mount_rpy_deg)
+        mount = _rot_zyx(yaw_m, pitch_m, roll_m)                     # IMU axes in the body frame
         dyaw = wrap_angle(yaw1 - yaw0)
-        rates = (roll1 - roll0) / (t1 - t0), (pitch1 - pitch0) / (t1 - t0), dyaw / (t1 - t0)
+        velocity = (p1 - p0) / (t1 - t0)
+        accel_world = (velocity - self._imu_velocity) / (t1 - t0) + np.array([0.0, 0.0, G])
+        self._imu_velocity = velocity
+        sigma_acc = s.imu_accel_sigma_walking if self._stepping > 0 else s.imu_accel_sigma_resting
+        bias, sigma_gyro = np.radians(s.imu_gyro_bias_dps), np.radians(s.imu_gyro_sigma_dps)
+        dt = (t1 - t0) / n
+        before = _rot_zyx(yaw0, pitch0, roll0) @ mount
         rows = []
         for k in range(n):
             f = (k + 1) / n
-            R = _rot_zyx(yaw0 + f * dyaw, pitch0 + f * (pitch1 - pitch0), roll0 + f * (roll1 - roll0))
+            R = _rot_zyx(yaw0 + f * dyaw, pitch0 + f * (pitch1 - pitch0), roll0 + f * (roll1 - roll0)) @ mount
             q = np.zeros(4)
             mujoco.mju_mat2Quat(q, R.reshape(9))                         # w x y z
-            acc = R.T @ np.array([0.0, 0.0, G]) + self.rng.normal(0.0, IMU_ACCEL_SIGMA)
-            rows.append((t0 + f * (t1 - t0), q[1], q[2], q[3], q[0], *rates, *acc))
+            rate = rotation_vector(before.T @ R) / dt + bias + self.rng.normal(0.0, 1.0, 3) * sigma_gyro
+            acc = R.T @ accel_world + self.rng.normal(0.0, 1.0, 3) * np.asarray(sigma_acc)
+            rows.append((t0 + f * (t1 - t0), q[1], q[2], q[3], q[0], *rate, *acc))
+            before = R
         return rows
 
     # ------------------------------------------------------------------ misc

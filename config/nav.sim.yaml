@@ -1,0 +1,35 @@
+# Settings for the SIMULATED robot: the same keys as config/nav.yaml, with the simulated
+# robot's size instead of the real one's.
+#     python tools/run_patrol.py --source sim --site default --out <folder> --config config/nav.sim.yaml
+#
+# The simulator stops its robot with a disc of 0.42 m around the body centre (sim/robot.py,
+# ROBOT_RADIUS): 0.84 m wide, where the B2 is 0.45 m. A stack that is told the B2's width walks
+# its narrow body past things that the simulator's disc touches. This file tells the stack the
+# size of the robot it is actually driving. The simulated sites were built with 0.50 m between
+# the robot's centre and everything else (sim/generate.py, PLAN_INFLATE_M), which leaves the
+# disc 0.08 m: that is all the margin this file can give the planner.
+
+localisation:
+  start_pose: map-start
+
+robot:
+  lidar_forward_m: 0.34            # the simulated head is 0.342 m ahead of the body centre (sim/scene.py, HEAD_X)
+  camera_ahead_of_lidar_m: 0.08
+  camera_left_of_lidar_m: -0.012
+
+planner:
+  robot_half_width_m: 0.42         # the simulator's disc
+  margin_m: 0.08                   # what the sites leave: 0.50 - 0.42
+
+follower:
+  stop_half_width_m: 0.47          # the disc + 0.05: the strip must be as wide as what the simulator stops
+  # The disc's rim is 0.42 - 0.34 = 0.08 m ahead of the LiDAR; the B2's nose is 0.21 m ahead of
+  # it. With the B2's number the strip was 0.13 m longer than this robot, and a taught waypoint
+  # that brings the disc to 0.50 m from a wall (the LiDAR to 0.16 m) could never be reached: in
+  # the first complete run of site default 84 of 661 waypoints were given up that way.
+  nose_m: 0.08
+  # The shortest strip. Not nose_m + 0.05 as on the B2: the simulator counts a contact 0.10 m
+  # before a ladder's feet (sim/generate.py, Ladder.footprint), and the lowest point of a leaning
+  # ladder that the strip counts (0.12 m above the floor) is another 0.08 m behind the feet at
+  # 56 deg. 0.08 + 0.10 + 0.08 = 0.26.
+  stop_min_m: 0.26

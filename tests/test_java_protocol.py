@@ -141,6 +141,28 @@ def test_verdicts_come_from_java(tmp_path, photos):
     assert [r["input_file"] for r in results] == [f"{i:03d}_LE734255.json" for i in range(1, 6)]
 
 
+def test_no_ladder_is_a_valid_result_with_an_empty_protocol(tmp_path, photos):
+    res = run([], tmp_path, photos)
+    assert res["exit"] == 0 and res["errors"] == []
+    assert json.loads((tmp_path / "out" / "results.json").read_text())["ladders"] == []
+    assert len((tmp_path / "out" / "protocol.csv").read_text(encoding="utf-8").splitlines()) == 1     # the header only
+    assert not list((tmp_path / "out" / "ladders").iterdir())
+    # The patrol's own files are written around it: an empty records.json.
+    from ssp import outputs
+    result = outputs.write_all([], tmp_path / "all", TODAY, site="Halle 3")
+    assert result["errors"] == [] and json.loads((tmp_path / "all" / "records.json").read_text()) == []
+
+
+def test_a_patrol_that_found_no_ladder_ends_with_an_empty_protocol_not_an_error(tmp_path):
+    from ssp.patrol import Patrol, decide_and_write
+    patrol = Patrol(detector=None, out_dir=tmp_path)                 # nothing was observed: no track, no record
+    records, result = decide_and_write(patrol, TODAY, "Halle 3")
+    assert records == [] and result["exit"] == 0 and result["errors"] == []
+    assert json.loads((tmp_path / "records.json").read_text()) == []
+    assert json.loads((tmp_path / "results.json").read_text())["ladders"] == []
+    assert (tmp_path / "protocol.csv").is_file()
+
+
 def test_unsafe_truth_is_never_ok(tmp_path):
     """A perfectly observed defect, overdue label or pallet never gives OK."""
     bad = [record(), record(), record(base_height_m=0.2)]

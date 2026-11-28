@@ -43,6 +43,19 @@ ARUCO_DICT = "DICT_4X4_50"
 # it only comes into view from 0.5 m, where it is too small (NIGHT_REPORT.md).
 DEFAULT_LABEL_HEIGHT = 0.80
 
+# DGUV Information 208-016: leaning angle 65-75 deg for rung ladders (Sprossen), 60-70 deg for
+# ladders with steps (Stufen); a tread at least 80 mm deep is a step, 20 to under 80 mm a rung.
+ANGLE_BAND_DEG = {"rung": (65.0, 75.0), "step": (60.0, 70.0)}
+STEP_MIN_DEPTH_M = 0.080
+# Unsuitable bases (DGUV 208-016: crates, bricks, tables, loose boards): height under the feet.
+BASE_HEIGHTS = {"bricks": 0.071,          # one DIN NF brick (240 x 115 x 71 mm) laid flat under each foot. CONFIRM
+                "crate": 0.30}            # beverage crate, 400 x 300 x 300 mm, under both feet. CONFIRM
+# Set-up faults that make a ladder NOT_OK whatever else is true (sim/hardset.py H13).
+SETUP_FAULTS = ("closed_stepladder_leaning",   # DGUV 208-016: a stepladder must not be used as a leaning ladder
+                "unsuitable_base",             # DGUV 208-016: crates, bricks ...
+                "top_off_wall",                # the top does not rest on anything. CONFIRM (NOT_OK)
+                "half_open_slack_spreader")    # spreader not tensioned: the ladder is not fully opened
+
 
 @dataclass(frozen=True)
 class Box:
@@ -110,10 +123,33 @@ class Ladder:
     anomalies: tuple[str, ...] = () # keys of ANOMALY_ITEMS
     lying: bool = False             # lies flat on the floor instead of standing
     hidden: bool = False            # something stands partly in front of it
+    # --- added for the hard set (sim/hardset.py); None keeps the generic shape above ---
+    n_steps: Optional[int] = None   # standing ladders: treads per side, evenly up to the hinge (the top one is the last tread)
+    outer_width_m: Optional[float] = None       # outer width at the feet
+    rail_size_m: Optional[tuple[float, float]] = None   # rail profile (depth towards the aisle, face width)
+    standing_height_m: Optional[float] = None   # highest permitted standing height (ground truth only, from the maker's table)
+    # --- set-up faults (hard set H13) ---
+    rung_type: str = ""             # "rung" (Sprosse) | "step" (Stufe); "" = rungs on leaning ladders, steps on standing ones
+    setup_fault: str = ""           # one of SETUP_FAULTS, or ""
+    base_object: str = ""           # "" | "bricks" | "crate": what the feet stand on (BASE_HEIGHTS)
+    top_gap_m: float = 0.0          # leaning ladders: gap between the top and the wall
+    half_open: bool = False         # stepladders: rear half only partly opened, spreader slack
+    # --- lying ladders (hard set H14); only with lying=True ---
+    lying_side: bool = False        # lies on one rail (rails one above the other) instead of flat
+    lying_angle_deg: float = 0.0    # fallen against something: rails at this angle, feet on the floor
 
     @property
     def base_height_m(self) -> float:
+        if self.base_object:
+            return BASE_HEIGHTS[self.base_object]
         return PALLET_H if self.on_pallet else 0.0
+
+    @property
+    def tread(self) -> str:
+        """'rung' or 'step' (DGUV 208-016: by the depth of the tread)."""
+        if self.rung_type:
+            return self.rung_type
+        return "rung" if self.ladder_type == LEANING or self.checklist_type == "multipurpose" else "step"
 
     @property
     def checklist_type(self) -> str:
@@ -125,7 +161,14 @@ class Ladder:
         return self.angle_deg if self.ladder_type == LEANING else STEP_FRONT_DEG
 
     @property
+    def rail_size(self) -> tuple[float, float]:
+        """(depth, face width) of a rail. The face is the side that carries the stickers."""
+        return self.rail_size_m or (RAIL_D, RAIL_W)
+
+    @property
     def rung_count(self) -> int:
+        if self.n_steps:
+            return self.n_steps
         rail = self.length_m if self.ladder_type == LEANING else self.length_m / math.sin(math.radians(STEP_FRONT_DEG))
         spacing = 0.28 if self.ladder_type == LEANING or self.checklist_type == "multipurpose" else 0.25
         return max(2, int((rail - 0.15) / spacing))
@@ -135,12 +178,16 @@ class Ladder:
         """Nothing is wrong and nothing is unknown: only then is "OK" the right answer."""
         s = self.sticker
         label_fine = (s.next_month is not None and not (s.grid_empty or s.dirty or s.torn or s.missing or s.facing_wall))
-        angle_fine = self.ladder_type != LEANING or 65.0 <= self.angle_deg <= 75.0
+        lo, hi = ANGLE_BAND_DEG[self.tread]
+        angle_fine = self.ladder_type != LEANING or lo <= self.angle_deg <= hi
         return (label_fine and angle_fine and not self.on_pallet and not self.lying and not self.spreader_loose
-                and not self.anomalies)
+                and not self.anomalies and not self.setup_fault and not self.base_object and not self.half_open
+                and self.top_gap_m <= 0.0)
 
     @property
     def width_m(self) -> float:
+        if self.outer_width_m:
+            return self.outer_width_m
         return LEANING_WIDTH if self.ladder_type == LEANING else STEP_WIDTH
 
     def aisle_dir(self) -> tuple[float, float]:
@@ -180,7 +227,7 @@ class Ladder:
         else:
             foot_x, rail_deg = step_half_depth(self.length_m), STEP_FRONT_DEG
         along = foot_x - TAG_HEIGHT / math.tan(math.radians(rail_deg))
-        side = self.width_m / 2 - RAIL_W / 2
+        side = self.width_m / 2 - self.rail_size[1] / 2
         dx, dy = self.aisle_dir()
         return self.xy[0] + along * dx - side * dy, self.xy[1] + along * dy + side * dx
 
@@ -203,6 +250,7 @@ class Site:
 
     distractors: tuple = ()                     # Box-like things that look a little like ladders
     fixtures: tuple = ()                        # sim.fixtures.Fixture: extinguishers, exit signs, first-aid kit ...
+    lighting: str = "normal"                    # sim/scene.LIGHTING: normal | backlight | low_light
 
     def ladder(self, ladder_id: str) -> Ladder:
         return next(l for l in self.ladders if l.ladder_id == ladder_id)
@@ -242,7 +290,10 @@ class Site:
                 "lying": l.lying, "hidden": l.hidden, "label_height_m": l.label_height,
                 "label_side": l.label_side, "inventory_number": l.inventory_number,
                 "manufacturer": l.manufacturer, "article_number": l.article_number,
-                "rung_count": l.rung_count, "length_m": l.length_m,
+                "rung_count": l.rung_count, "length_m": l.length_m, "n_steps": l.n_steps,
+                "two_sided": l.two_sided, "standing_height_m": l.standing_height_m, "outer_width_m": l.width_m,
+                "rung_type": l.tread, "setup_fault": l.setup_fault, "base_object": l.base_object, "top_gap_m": l.top_gap_m,
+                "half_open": l.half_open, "lying_side": l.lying_side, "lying_angle_deg": l.lying_angle_deg,
                 "truth_safe": l.truth_safe and overdue is False,
             })
         return rows

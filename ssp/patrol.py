@@ -45,11 +45,12 @@ ANGLE_DISAGREE_DEG = 10.0
 # simulation the only angle outside its stated uncertainty came from a single view (5 deg off,
 # stated 3 deg). CONFIRM
 SINGLE_VIEW_SIGMA_FACTOR = 2.0
-# A checklist item counts as passed only if this many independent looks (different photos) say
-# so. One look that overlooks a defect must not be enough for "OK": in simulation a ladder with
-# rust on its fittings was marked OK after a single look that missed the rust. Two looks do not
-# make this impossible, only less likely, and less so the more alike the photos are. CONFIRM
-MIN_OK_LOOKS = 2
+# A checklist item counts as passed if this many independent looks (different photos) say so.
+# 1 = one look is enough: the team's decision (28 Nov), so that the Java protocol is the only
+# place that turns an "ok" into a doubt. It was 2: in simulation a ladder with rust on its
+# fittings was marked OK after a single look that missed the rust. Raise it again to get that
+# caution back; fuse_items and the mission (ssp/mission.py) both follow this number. CONFIRM
+MIN_OK_LOOKS = 1
 WEAK_SIGHTINGS = 6
 WEAK_CONFIDENCE = 0.65
 LEANING_FAMILY = ("leaning", "extension", "rope", "sectional")
@@ -97,6 +98,52 @@ class _Findings:
     looks: list[dict[str, Check]] = field(default_factory=list)                # one dict per independent look at the ladder
     appearances: list[Appearance] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+
+
+STILL_SPEED_M_S = 0.05           # slower than this over STILL_OVER_S counts as standing. CONFIRM
+STILL_TURN_RAD_S = 0.05          # and turning slower than this (about 3 deg/s). CONFIRM
+STILL_OVER_S = 0.5               # the pose is compared with the one this long ago: frames come faster than poses
+
+
+class FrameSampler:
+    """Which frames of a recording the detector looks at: every `every`-th while the robot moves,
+    every one while it stands still.
+
+    Why: a slow detector cannot see every frame, and between two frames of a walking robot
+    little changes. A robot that stands is looking at something, usually a ladder: those are
+    the sharp frames, worth all of them.
+    Standing still is read from the poses: moved less than STILL_SPEED_M_S * dt and turned less
+    than STILL_TURN_RAD_S * dt since the pose at least STILL_OVER_S ago. Without a pose, or
+    before that much time has passed, the robot counts as moving.
+    Fails when: the odometry drifts while the robot stands (then nothing counts as standing and
+    only every `every`-th frame is used, which is the safe side), or creeps slower than the limit."""
+
+    def __init__(self, every: int = 3):
+        self.every = max(1, every)
+        self.seen = self.used = self.standing = 0
+        self._poses: list[tuple[float, float, float, float]] = []      # stamp, x, y, yaw
+
+    def still(self, obs: Observation) -> bool:
+        if obs.pose is None:
+            self._poses.clear()
+            return False
+        self._poses.append((obs.stamp, *obs.pose))
+        while len(self._poses) > 1 and obs.stamp - self._poses[1][0] >= STILL_OVER_S:
+            self._poses.pop(0)                                         # keep the newest pose that is old enough
+        t, x, y, yaw = self._poses[0]
+        dt = obs.stamp - t
+        if dt < STILL_OVER_S:
+            return False
+        turn = abs((obs.pose[2] - yaw + math.pi) % (2 * math.pi) - math.pi)
+        return math.hypot(obs.pose[0] - x, obs.pose[1] - y) < STILL_SPEED_M_S * dt and turn < STILL_TURN_RAD_S * dt
+
+    def use(self, obs: Observation) -> bool:
+        still = self.still(obs)
+        take = still or self.seen % self.every == 0
+        self.seen += 1
+        self.used += int(take)
+        self.standing += int(still)
+        return take
 
 
 def camera_point_to_ground(p: np.ndarray, floor: Floor) -> tuple[float, float, float]:
@@ -246,7 +293,7 @@ class Patrol:
             elif len(oks) >= MIN_OK_LOOKS:
                 used = oks[:MIN_OK_LOOKS]
                 out[item_id] = Check(OK, "", used[-1].confidence, sorted({e for c in used for e in c.evidence}), used[0].source)
-            elif oks:
+            elif oks:                                # only reached with MIN_OK_LOOKS > 1
                 out[item_id] = Check(UNCERTAIN, f"no defect seen in {len(oks)} look; {MIN_OK_LOOKS} independent looks are needed",
                                      oks[0].confidence, list(oks[0].evidence), oks[0].source)
             elif reported_ok:
@@ -385,12 +432,16 @@ class Patrol:
 
 
 def decide_and_write(patrol: Patrol, today: dt.date, site: str, location: str = "", pdf: bool = True,
-                     telegram: bool = False) -> tuple[list[LadderRecord], dict]:
+                     telegram: bool = False, enrich=None) -> tuple[list[LadderRecord], dict]:
     """Records of the patrol -> Java protocol (verdicts, CSV, PDFs, optional Telegram) -> records.json
     and per-ladder JSON in patrol.out. The perception's remarks go to the protocol as notes: each
-    one makes the ladder at least PLEASE_CHECK."""
+    one makes the ladder at least PLEASE_CHECK.
+    enrich: called with the records before the protocol decides, e.g. the visual model
+    (tools/patrol_vision.py); it may fill items and add to `reasons`."""
     from . import outputs
     records = patrol.records(location or site)
+    if enrich is not None:
+        enrich(records)
     notes = [list(r.reasons) for r in records]
     result = outputs.write_all(records, patrol.out, today, site=site, photo_dir="photos", pdf=pdf,
                                telegram=telegram, notes=notes)

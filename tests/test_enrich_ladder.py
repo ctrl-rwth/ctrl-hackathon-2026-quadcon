@@ -31,7 +31,7 @@ def test_visual_report_fills_missing_fields_keeps_plaque_and_requires_review():
     assert record.sticker is original_label
     assert record.position_map == (1.0, 2.0)
     assert record.items["RAILS_DAMAGE"] == Check(DEFECT, "Cracked left rail", 0.9, ["crop.jpg"], "vlm")
-    assert record.items["RUNGS_DAMAGE"].status == UNCERTAIN
+    assert record.items["RUNGS_DAMAGE"].status == OK                # one look is enough (ssp.patrol.MIN_OK_LOOKS = 1)
     assert record.items["FEET_WEAR_DAMAGE"].note == "Show rear feet"
     assert record.items["SPREADER_FUNCTION"].status == NOT_ASSESSED
     assert record.items["RAILS_NO_PATCH"].status == DEFECT

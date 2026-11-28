@@ -1,6 +1,6 @@
 # Night report
 
-28 Nov 2026, branch `night/sim-e2e`: 13 commits on top of `main`, not pushed, not merged,
+28 Nov 2026, branch `night/sim-e2e`: 14 commits on top of `main`, not pushed, not merged,
 `main` untouched. Bag details are in `BAG_REPORT.md`. Only things that were run are reported.
 
 **Three things to know before anything else**
@@ -21,7 +21,7 @@
 
 ```bash
 export PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
-python -m pytest -q                                                   # 272 passed
+python -m pytest -q                                                   # 283 passed
 
 python tools/run_patrol.py --source sim --site s1 --out out/patrol/s1  # default, s1..s5, seed:<n>
 python tools/evaluate.py out/patrol/default out/patrol/s1 out/patrol/s2 out/patrol/s3 out/patrol/s4 out/patrol/s5 --out out/patrol/evaluation.md
@@ -31,7 +31,7 @@ python tools/run_odometry.py out/bag/<name>                           # poses fr
 python tools/run_patrol.py --source bag --folder out/bag/<name> --out out/patrol/bag --date 2026-11-28
 
 python tools/run_patrol.py --source live --out out/patrol/live        # stops and lists what config/robot.yaml lacks
-python tools/teach_and_replay.py out/sim/teach --site default
+python tools/teach_and_replay.py out/sim/teach --site default         # --pose truth|estimated, see 2.6   (removed on 28 Nov: see NAV_REPORT.md)
 python tools/sim_gallery.py out/sim/gallery
 ```
 
@@ -185,19 +185,86 @@ were used. "False boxes" on Open Images may be ladders nobody labelled. On nesse
 photos the three files put boxes on 5, 8 and 11 photos; which of them are right was not
 checked.
 
-### 2.6 Teach and replay (Phase 5)
+### 2.6 Teach and replay, with localisation in the taught map (Phase 5; redone later on 28 Nov)
 
-`python tools/teach_and_replay.py out/sim/teach --site default` (about 2 min): 3008 scans,
-taught path 109 m.
+*Later note: `tools/teach_and_replay.py` and the `PoseTracker` described here were replaced by
+the navigation stack of `NAV_REPORT.md` (`tools/sim_teach.py`, `tools/build_map.py`,
+`tools/localize_run.py`). The numbers below are those of the night; the commands no longer exist.*
 
-- KISS-ICP against the true path, both starting at the true start pose: 0.32 m RMS, 0.80 m at
-  most, 0.02 m at the end. After fitting one rotation and one shift: 0.08 m RMS, 0.34 m at most.
-- Map built from the scans: 95.5 % of its occupied cells lie within 0.2 m of a true obstacle.
-- Replay of 80 taught waypoints on that map: 71 reached within 0.2 m, 9 had no plan
-  (the goal lay in a cell the map calls occupied), 83 m driven.
-- **The robot's pose during replay is the simulator's truth**, and the map was put into the
-  true frame by fitting the taught path to it. Finding the robot in its own map is not done.
-- Control law and where it fails: docstring of `sim.mission.Navigator`.
+The replay no longer needs the simulator's pose. `ssp/localize.py` registers every LiDAR scan
+against the taught point map (KISS-ICP's `Registration.align_points_to_map` on a
+`VoxelHashMap` that is filled once and never updated) and returns a pose with a quality value:
+the share of scan points that have a map point within 10 cm, and their mean distance. A fix
+is refused when that share is under 85 %, when the mean distance is over 5 cm, or when the
+pose is more than 0.2 m or 12 deg from the last one; the robot then stops, stands and tries
+again with up to ten scans, and stays where it is if none of them is accepted.
+
+```bash
+python tools/teach_and_replay.py out/sim/teach                                # teach, maps, replay by the estimated pose
+python tools/teach_and_replay.py out/sim/teach --replay-only --pose truth     # same map, steering by the true pose
+python tools/teach_and_replay.py out/sim/teach --replay-only --start-error 0.141 0.141 10
+python tools/teach_and_replay.py out/sim/teach --replay-only --no-gyro
+```
+
+Teach (site default): 3008 scans, 109 m. KISS-ICP against the true path: 0.33 m RMS, 0.76 m at
+most, 0.04 m at the end; after fitting one rotation and one shift 0.084 m RMS, 0.31 m at most.
+That fit defines the map frame, so **every pose error below includes this distortion of the
+map**. 96.7 % of the grid's occupied cells lie within 0.2 m of a true obstacle.
+
+Replay of the 80 taught waypoints. "Reached" is scored with the true pose.
+
+| The navigator steers by | the true pose (localiser only scored) | the estimated pose |
+|---|---|---|
+| Waypoints reached within 0.2 m | 73 of 80 | 73 of 80 |
+| No plan on the built map | 7 | 7 |
+| Legs given up (blocked for 3 s) | 0 | 1 |
+| Quality stops | 0 (no fix refused) | 1, went on after one standing scan |
+| Pose error, RMS / largest | 0.079 / 0.224 m | 0.090 / 0.255 m |
+| Heading error, RMS / largest | 0.89 / 2.84 deg | 0.85 / 3.72 deg |
+| Runtime per scan: mean / median / 95 % / largest | 20 / 18 / 37 / 107 ms | 25 / 22 / 51 / 107 ms |
+| Scans (simulated time) | 3213 (321 s) | 4472 (447 s) |
+
+Runtime is `PoseTracker.update` alone (deskew, thinning, registration, quality) on this laptop
+(i9-12950HX, all cores); not measured on a Jetson.
+
+Start pose wrong by 0.2 m and 10 deg (the robot is put down beside the taught start and told
+it stands on it):
+
+- Full replay, 0.141 m ahead, 0.141 m left, +10 deg: 0.090 m and 0.41 deg off after the five
+  standing scans, then 73 of 80 waypoints, 1 quality stop, error 0.087 m RMS / 0.288 m largest.
+- Full replay, the opposite direction and -10 deg: 0.136 m and 1.55 deg off after the standing
+  scans, then 73 of 80, 3 quality stops (each recovered), 0.089 m RMS / 0.32 m largest,
+  heading error 6.4 deg at worst.
+- Standing only, eight start errors (script typed into the shell): all seven with 0.2 m and
+  10 deg, and one with 0.4 m and 10 deg, were accepted and ended 0.05 to 0.14 m and 0.0 to
+  1.6 deg from the true pose (0.09 m and 0.5 deg without any start error). 20 and 30 deg off
+  were refused ("only 44 % of the scan matches the map"): the robot would not have moved.
+
+**So: it converges, but not to one point.** From different sides the registration settles in
+poses up to 0.1 m and 1.6 deg apart, all with a perfect quality value.
+
+What made it work, and what did not:
+
+- **The rotation during each scan comes from the gyroscope.** KISS-ICP unbends a scan with the
+  motion of the previous scan; whenever a turn starts, stops or reverses that is wrong.
+  Without the gyroscope (`--no-gyro`) the replay was lost after 56 s at waypoint 17: 14 of 80
+  reached, 9 quality stops, heading error 3.2 deg RMS and 15.7 deg at worst. On 700 recorded
+  scans the heading error was 1.08 deg RMS that way and 0.18 deg with the gyroscope. **The
+  simulated gyroscope is exact; 0.2 deg/s of constant error and 0.1 deg/s of noise were
+  added. The Xsens' real values and its mounting are not known to us.**
+- KISS-ICP's adaptive pairing distance is not used: after a wrong prediction it opened to
+  metres and the registration settled 0.5 m and 17 deg from the truth with 73 % inliers.
+- Estimating the motion from the scan itself in two passes was tried and dropped (unstable).
+
+What the quality value can and cannot see (30 scans placed at the right pose plus an offset,
+no registration): 0.1 m or 1 deg off is invisible (inlier share 0.99 to 1.00); 0.2 m off is
+refused in 13 of 30 cases, 2 deg in 3 of 30; 0.3 m or 5 deg always. The mean distance hardly
+moves (3.4 to 5.0 cm) and decides nothing.
+
+Weak points: in the corridor the position along it jitters by 0.1 to 0.2 m from scan to scan;
+the navigator answers by turning back and forth, which is why the same route takes 447 s
+instead of 321 s. Nothing in the simulated site moves or has changed since teaching. The
+localiser was not run on the organisers' bag.
 
 Bag odometry (18.8 m, back to within 0.26 m of the start) and the comparison with and
 without deskewing are in `BAG_REPORT.md`.
@@ -225,7 +292,8 @@ the detector misses is not pixelated: **look at the photos before they leave the
 - **A label is readable only between about 0.53 m and 1.0 m above the floor** with a level
   camera at 0.77 m, if reading needs 1.2 px/mm (a guess). At 0.40 m it is not; on a flat
   ladder or a ladder on a pallet the robot cannot get close enough.
-- **Pose in simulated patrols is the simulator's truth; the map is the floor plan.**
+- **Pose in simulated patrols (`run_patrol`) is the simulator's truth; the map is the floor
+  plan.** Only the waypoint replay (2.6) localises in a taught map.
 - **Not generated in simulation**: cracked rail, bent rung, worn feet, uneven ground, a top
   that does not rest on the wall, round rails, rope ladders, two ladders side by side, people.
 - The remarks in the German form are English sentences.
@@ -236,7 +304,7 @@ the detector misses is not pixelated: **look at the photos before they leave the
 
 ## 4. Guesses still in the code, and questions
 
-Every one is marked `CONFIRM` (`grep -rn CONFIRM ssp sim tools config`, 67 lines):
+Every one is marked `CONFIRM` (`grep -rn CONFIRM ssp sim tools config`, 76 lines):
 
 - **Decision** (`ssp/decide.py`, `ssp/checklist.py`, `ssp/patrol.py`): angle band 65 to 75°
   with a 3° margin (leaves a window about 1° wide for `OK`); pallet threshold 5 cm; empty grid
@@ -248,6 +316,10 @@ Every one is marked `CONFIRM` (`grep -rn CONFIRM ssp sim tools config`, 67 lines
   patch of 0.25 m² at 8 cm or more; all segmentation thresholds.
 - **Tracking and map** (`ssp/tracker.py`, `ssp/gridmap.py`): merge radius 0.8 m, 3 sightings,
   obstacle heights 0.15 to 1.6 m, range 6 m, tilt allowance.
+- **Localisation** (`ssp/localize.py`, `tools/teach_and_replay.py`): inlier distance 10 cm, at
+  least 85 % inliers, at most 0.2 m and 12 deg between two scans, 0.5 m and 20 deg for the
+  start pose, pairing distances 0.5 / 1.0 / 2.0 m, 10 standing scans before giving up, the
+  error added to the gyroscope.
 - **Robot** (`ssp/interfaces.py`, `tools/run_patrol.py`, `config/`): speed limits 0.6 / 0.3 m/s
   and 1.0 rad/s; camera 8 cm ahead and 1.2 cm right of the LiDAR; depth unit.
 - **Simulation only** (`sim/sensors.py`, `sim/standins.py`): every noise value, the 1.2 px/mm

@@ -229,3 +229,95 @@ def test_recorder_writes_the_layout_of_an_extracted_bag(noisy, tmp_path):
     assert np.mean([float(r["az"]) for r in imu]) == pytest.approx(9.81, abs=1.0)
     assert (tmp_path / "poses.csv").is_file() and (tmp_path / "truth" / "labels" / "000000.png").is_file()
     assert len(json.loads((tmp_path / "ground_truth.json").read_text())) == len(noisy.site.ladders)
+
+
+# ------------------------------------------------------------------ the simulated IMU
+def _imu_robot(tmp_path_factory, sensors):
+    r = SimRobot(build_dir=tmp_path_factory.mktemp("sim_imu"), sensors=sensors)
+    r.imu_since_last_call()
+    return r
+
+
+def _mount(sensors):
+    from sim.robot import _rot_zyx
+    roll, pitch, yaw = (math.radians(v) for v in sensors.imu_mount_rpy_deg)
+    return _rot_zyx(yaw, pitch, roll)
+
+
+def test_imu_rows_have_the_layout_and_rate_of_the_bags_imu_csv(tmp_path_factory):
+    r = _imu_robot(tmp_path_factory, S.ideal(S.BAG))
+    p = r.pose
+    assert r.move_to(p.x, p.y, p.yaw + 0.05, 0.1, check=False)
+    rows = np.array(r.imu_since_last_call())
+    assert rows.shape == (10, 11)                                              # 100 Hz; stamp, q x y z w, w x y z, a x y z
+    assert np.allclose(np.diff(rows[:, 0]), 0.01) and rows[-1, 0] == pytest.approx(r.time)
+    assert np.allclose(np.linalg.norm(rows[:, 1:5], axis=1), 1.0)
+    assert r.imu_since_last_call() == []                                       # no time has passed
+    r.close()
+
+
+def test_imu_at_rest_measures_gravity_in_its_own_tilted_frame_and_the_gyro_its_bias(tmp_path_factory):
+    r = _imu_robot(tmp_path_factory, S.BAG)
+    p = r.pose
+    for _ in range(20):
+        r.move_to(p.x, p.y, p.yaw, 0.1, check=False)
+    rows = np.array(r.imu_since_last_call())
+    up_in_imu = _mount(S.BAG).T @ np.array([0.0, 0.0, 1.0])                    # the body is level: only the mounting tilts it
+    assert rows[:, 8:11].mean(axis=0) == pytest.approx(9.81 * up_in_imu, abs=0.01)
+    assert abs(up_in_imu[2]) < 0.9995                                          # the made-up mounting is really tilted
+    assert np.degrees(rows[:, 5:8].mean(axis=0)) == pytest.approx(S.BAG.imu_gyro_bias_dps, abs=0.08)
+    assert np.degrees(rows[:, 5:8].std(axis=0)) == pytest.approx(S.BAG.imu_gyro_sigma_dps, rel=0.35)
+    r.close()
+
+
+@pytest.mark.parametrize("with_orientation", [True, False])
+def test_the_turn_about_the_vertical_is_recovered_without_knowing_the_mounting(tmp_path_factory, with_orientation):
+    from ssp.imu import ImuTrack
+    r = _imu_robot(tmp_path_factory, S.ideal(S.BAG))                           # no noise, but the made-up mounting
+    p = r.pose
+    rows = []
+    for k in range(1, 31):                                                     # 3 s at 0.4 rad/s, standing on the spot
+        r.move_to(p.x, p.y, p.yaw + 0.04 * k, 0.1, check=False)
+        rows += r.imu_since_last_call()
+    rows = np.array(rows)
+    assert np.abs(rows[:, 5:7]).max() > 0.01                                   # the rate is NOT only on the IMU's z axis
+    if not with_orientation:
+        rows[:, 1:5] = 0.0
+    imu = ImuTrack(rows)
+    assert imu.yaw_change(rows[0, 0], rows[-1, 0]) == pytest.approx(0.4 * (rows[-1, 0] - rows[0, 0]), rel=0.01)
+    r.close()
+
+
+def test_the_accelerometer_feels_the_robot_speeding_up(tmp_path_factory):
+    r = _imu_robot(tmp_path_factory, S.ideal(S.BAG))
+    p = r.pose
+    r.move_to(p.x + 0.05, p.y, p.yaw, 0.1, check=False)                        # from rest to 0.5 m/s within 0.1 s
+    speeding_up = np.array(r.imu_since_last_call())[:, 8:11]
+    r.move_to(p.x + 0.10, p.y, p.yaw, 0.1, check=False)                        # the same speed again
+    steady = np.array(r.imu_since_last_call())[:, 8:11]
+    in_body = lambda a: (_mount(S.BAG) @ a.T).T                                # IMU frame -> body frame
+    start = r.site.start_pose
+    ahead = np.array([math.cos(start[2]), math.sin(start[2]), 0.0])            # the drive was along world x; the body's x if it faces that way
+    felt = in_body(speeding_up).mean(axis=0)
+    assert felt[2] == pytest.approx(9.81, abs=0.05)
+    assert math.hypot(felt[0], felt[1]) == pytest.approx(5.0, abs=0.1)         # 0.5 m/s gained in 0.1 s
+    assert felt[:2] @ ahead[:2] == pytest.approx(5.0 * math.cos(start[2]), abs=0.1)     # ... along the direction of travel (world x), seen from the body
+    assert math.hypot(*in_body(steady).mean(axis=0)[:2]) < 0.05
+    r.close()
+
+
+def test_the_scene_is_the_same_in_every_process():
+    """The waste pile's boxes were placed with a generator seeded by hash(name), and Python salts
+    the hash of a string anew in every process: the mapping drive and the patrol saw two different
+    piles, and two runs of the same patrol drifted apart (found with the viewer comparison of step 9)."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    code = ("import hashlib; from sim import fixtures, generate; "
+            "print(hashlib.md5(''.join(fixtures.fixture_xml(f) for n in ('default', 's2') "
+            "for f in generate.get_site(n).fixtures).encode()).hexdigest())")
+    root = Path(__file__).resolve().parent.parent
+    seen = {subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True, check=True,
+                           env={**os.environ, "PYTHONHASHSEED": seed}).stdout.strip() for seed in ("1", "2", "3")}
+    assert len(seen) == 1 and len(next(iter(seen))) == 32

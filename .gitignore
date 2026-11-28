@@ -24,6 +24,7 @@ results_dino/
 data/
 runs/
 bags/
+bags_robot/
 *.pt
 sim/assets/b2/
 learned_ladders.json
