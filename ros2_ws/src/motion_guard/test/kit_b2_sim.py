@@ -373,8 +373,9 @@ def main():
                         view_data.qpos[:] = qpos
                         mujoco.mj_forward(robot.model, view_data)
                         draw(viewer.user_scn)
-                        viewer.set_texts((mujoco.mjtFontScale.mjFONTSCALE_150,
-                                          mujoco.mjtGridPos.mjGRID_TOPLEFT, texts(), ""))
+                    # Outside the lock: set_texts takes the viewer's lock itself (inside, it can deadlock).
+                    viewer.set_texts((mujoco.mjtFontScale.mjFONTSCALE_150,
+                                      mujoco.mjtGridPos.mjGRID_TOPLEFT, texts(), ""))
                     viewer.sync()
                     time.sleep(0.1)  # 10 frames per second is enough to watch
                 stop.set()

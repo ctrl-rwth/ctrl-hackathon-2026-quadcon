@@ -798,6 +798,8 @@ def main() -> int:
     if robot is None:
         return result.get("code", 1)
     import mujoco.viewer
+    robot.model.light_castshadow[:] = 0   # no shadows or reflections: 4x cheaper to draw on a CPU
+    robot.model.mat_reflectance[:] = 0
     view = mujoco.MjData(robot.model)  # the window's own copy: its slow rendering never holds up the patrol
     with mujoco.viewer.launch_passive(robot.model, view, show_left_ui=False, show_right_ui=False) as viewer:
         viewer.cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING
@@ -808,8 +810,8 @@ def main() -> int:
                 view.qpos[:] = robot.data.qpos
                 mujoco.mj_forward(robot.model, view)
                 draw(viewer.user_scn, robot)
-                viewer.set_texts((mujoco.mjtFontScale.mjFONTSCALE_150, mujoco.mjtGridPos.mjGRID_TOPLEFT,
-                                  texts(), ""))
+            # Outside the lock: set_texts takes the viewer's lock itself (inside, it deadlocks).
+            viewer.set_texts((mujoco.mjtFontScale.mjFONTSCALE_150, mujoco.mjtGridPos.mjGRID_TOPLEFT, texts(), ""))
             viewer.sync()
             time.sleep(0.1)
     return result.get("code", 0)
