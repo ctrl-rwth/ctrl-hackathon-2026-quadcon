@@ -223,8 +223,12 @@ def test_appearance_fields_that_two_looks_contradict_stay_open():
 
 
 # ------------------------------------------------------------------ Grounding DINO boxes -> ladders
-def test_a_dino_candidate_is_dropped_only_if_a_staircase_box_on_the_same_thing_scores_higher():
-    from ssp.detector import DINO_MATCH_IOU, DINO_NMS_IOU, DINO_OTHER_FLOOR, DINO_THRESHOLD, iou, keep_ladders, merge_boxes
+def test_a_dino_candidate_is_dropped_only_if_a_staircase_box_on_the_same_thing_scores_clearly_higher():
+    from ssp.detector import DINO_MATCH_IOU, DINO_NMS_IOU, DINO_OTHER_FLOOR, DINO_THRESHOLD, DINO_VETO_MARGIN, iou, is_staircase, keep_ladders, merge_boxes
+    assert DINO_VETO_MARGIN == 0.1
+    # The three ladders and the one staircase of our frames (ladder score, staircase score):
+    assert not any(is_staircase(l, s) for l, s in ((0.907, 0.921), (0.743, 0.754), (0.856, 0.877)))
+    assert is_staircase(0.629, 0.885) and not is_staircase(0.6, 0.7) and is_staircase(0.6, 0.71)
     assert DINO_NMS_IOU == 0.5 and DINO_MATCH_IOU == 0.5 and DINO_OTHER_FLOOR <= DINO_THRESHOLD
     assert iou((0, 0, 10, 10), (0, 0, 10, 10)) == 1.0 and iou((0, 0, 10, 10), (10, 0, 20, 10)) == 0.0
     assert abs(iou((0, 0, 10, 10), (5, 0, 15, 10)) - 1 / 3) < 1e-9                  # 50 of 150
@@ -251,3 +255,25 @@ def test_a_staircase_box_that_covers_half_of_a_candidate_and_scores_higher_drops
     found, _ = keep_ladders([(0, 0, 100, 200)], [0.8], [(0, 101, 100, 200)], [0.95])       # a little less than half: not the same thing
     assert len(found) == 1
     assert keep_ladders([], []) == ([], []) and len(keep_ladders([(0, 0, 1, 1)], [0.9])[0]) == 1    # no staircase pass: nothing vetoes
+    found, rows = keep_ladders([(0, 0, 100, 200)], [0.8], [(0, 0, 100, 200)], [0.85])       # higher, but not by the margin: a ladder
+    assert len(found) == 1 and rows[0]["staircase"] == 0.85
+    assert keep_ladders([(0, 0, 100, 200)], [0.8], [(0, 0, 100, 200)], [0.85], veto_margin=0.0)[0] == []
+
+
+def test_the_detector_sees_every_third_frame_while_walking_and_every_frame_while_standing():
+    from ssp.interfaces import Observation
+    from ssp.patrol import FrameSampler
+    obs = lambda k, x, yaw=0.0, pose=True: Observation(f"f{k}", k / 15.0, None, None, (1, 1, 0, 0), (x, 0.0, yaw) if pose else None)
+    walking = FrameSampler(3)                                                     # 15 frames a second, 0.5 m/s
+    assert [walking.use(obs(k, 0.5 * k / 15.0)) for k in range(12)] == [True, False, False] * 4
+    standing = FrameSampler(3)
+    taken = [standing.use(obs(k, 1.0)) for k in range(15)]
+    # Half a second has to pass before it can be said that the robot stands: until then every third frame.
+    assert taken[:8] == [True, False, False, True, False, False, True, False] and all(taken[8:])
+    assert standing.used == 10 and standing.standing == 7 and standing.seen == 15
+    turning = FrameSampler(3)                                                     # on the spot, 0.3 rad/s: not standing
+    assert [turning.use(obs(k, 1.0, 0.3 * k / 15.0)) for k in range(12)] == [True, False, False] * 4
+    creeping = FrameSampler(3)                                                    # 0.04 m/s: below the limit, counts as standing
+    assert all([creeping.use(obs(k, 0.04 * k / 15.0)) for k in range(20)][8:])
+    blind = FrameSampler(3)                                                       # no pose: never standing
+    assert [blind.use(obs(k, 1.0, pose=False)) for k in range(6)] == [True, False, False] * 2

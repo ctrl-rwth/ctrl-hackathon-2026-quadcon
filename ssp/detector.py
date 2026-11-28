@@ -40,14 +40,12 @@ class YoloLadderDetector:
 # spreads a box's score over the two words and most ladders fall below the threshold: 3 of 11
 # ladder frames found (the table in commit de05030; tools/dino_table.py measures this version). Asked for "ladder ." alone
 # it finds them, and the staircase is asked about separately, only to veto.
-# Measured on 24 judged frames (tools/dino_table.py, 28 Nov, 1280 x 720, GPU): 7 of 11 ladder
-# frames found, 0 of 3 staircase frames with a ladder box, 0 false boxes in the 10 other frames;
-# 0.37 s for a frame with one pass, 0.74 s with two. The 4 misses: one frame has no candidate at
-# 0.5, and in three the veto drops a real ladder, because "staircase ." alone scores a ladder
-# almost like "ladder ." does (0.921 against 0.907, 0.754 against 0.743, 0.877 against 0.856).
-# The kept ladders have staircase scores of 0.53 to 0.87 too; the one real staircase that became
-# a candidate has 0.885 against 0.629. So "higher" is too weak a test; a gap would separate
-# these frames, but with one staircase candidate that is not enough to set one. CONFIRM
+# Measured on 24 judged frames (tools/dino_table.py, 28 Nov, 1280 x 720, GPU), with the veto
+# margin below: 10 of 11 ladder frames found, 0 of 3 staircase frames with a ladder box, 0 false
+# boxes in the 10 other frames; 0.37 s for a frame with one pass, 0.74 s with two. The miss
+# (conferenceRoomNew_000000) has no candidate at 0.5. Without the margin ("staircase higher
+# than ladder") it was 7 of 11: three real ladders were dropped. Not measured: the simulated
+# sites, and per box whether the kept box lies on the ladder.
 DINO_PROMPT = "ladder ."                 # pass A: the candidates
 DINO_OTHER_PROMPT = "staircase ."        # pass B: what a candidate may be instead
 DINO_THRESHOLD = 0.5                     # score a candidate needs. CONFIRM (main.py: 0.25, prompt "a ladder.")
@@ -57,6 +55,16 @@ DINO_MATCH_IOU = 0.5                     # a staircase box that overlaps a candi
 # (a candidate has at least that score, and only a higher staircase score drops it); it is
 # lower so that the log shows weak staircase scores too.
 DINO_OTHER_FLOOR = 0.25
+# A candidate is dropped only if its staircase score is this much above its ladder score.
+# "staircase ." alone scores a ladder almost like "ladder ." does (within 0.02 either way on
+# three of our frames), so plain "higher" drops real ladders. CONFIRM: chosen from one
+# staircase (0.885 against 0.629, a gap of 0.26) on 3 frames; any value from 0.03 to 0.25
+# gives the same table.
+DINO_VETO_MARGIN = 0.1
+
+
+def is_staircase(ladder: float, staircase: float, margin: float = DINO_VETO_MARGIN) -> bool:
+    return float(staircase) - float(ladder) > margin
 
 
 def iou(a, b) -> float:
@@ -80,14 +88,14 @@ def merge_boxes(boxes, scores, nms_iou: float = DINO_NMS_IOU) -> list[int]:
 
 
 def keep_ladders(boxes, scores, other_boxes=(), other_scores=(), nms_iou: float = DINO_NMS_IOU,
-                 match_iou: float = DINO_MATCH_IOU) -> tuple[list[Detection], list[dict]]:
+                 match_iou: float = DINO_MATCH_IOU, veto_margin: float = DINO_VETO_MARGIN) -> tuple[list[Detection], list[dict]]:
     """Candidate boxes of the "ladder" pass and the boxes of the "staircase" pass -> the
     ladders, and what became of every candidate.
 
     1. The candidates are merged (merge_boxes).
     2. For each one left, its staircase score is the best score of the staircase boxes that
        overlap it by at least match_iou (0 if there is none). It is dropped if that score is
-       higher than its ladder score: the model is surer of "staircase" for the same thing.
+       more than veto_margin above its ladder score: the model is clearly surer of "staircase".
     Fails when: a staircase is boxed differently in the two passes (the whole flight once, a few
     steps the other time), so that the overlap stays below match_iou and nothing vetoes; when a
     ladder stands right in front of a staircase and their boxes overlap that much (the ladder
@@ -97,7 +105,7 @@ def keep_ladders(boxes, scores, other_boxes=(), other_scores=(), nms_iou: float 
     found, rows = [], []
     for i in range(len(boxes)):
         other = max((float(s) for b, s in zip(other_boxes, other_scores) if iou(boxes[i], b) >= match_iou), default=0.0)
-        fate = "merged into a better box" if i not in kept else ("staircase" if other > float(scores[i]) else "ladder")
+        fate = "merged into a better box" if i not in kept else ("staircase" if is_staircase(scores[i], other, veto_margin) else "ladder")
         rows.append({"box": tuple(round(float(v), 1) for v in boxes[i]), "ladder": round(float(scores[i]), 3),
                      "staircase": round(other, 3), "fate": fate})
         if fate == "ladder":
@@ -133,8 +141,8 @@ class DinoLadderDetector:
         if log is not None:
             with open(log, "w", encoding="utf-8") as f:
                 f.write("call,x0,y0,x1,y1,ladder,staircase,fate\n")
-        self.name = (f"{MODEL_ID} \"{DINO_PROMPT}\" threshold {threshold} NMS {nms_iou}, "
-                     f"dropped if \"{DINO_OTHER_PROMPT}\" scores higher on the same box ({self.device})")
+        self.name = (f"{MODEL_ID} \"{DINO_PROMPT}\" threshold {threshold} NMS {nms_iou}, dropped if "
+                     f"\"{DINO_OTHER_PROMPT}\" scores more than {DINO_VETO_MARGIN} higher on the same box ({self.device})")
 
     def boxes(self, rgb: np.ndarray, prompt: str, threshold: float) -> tuple[list, list[float]]:
         """One pass: the boxes (pixels) whose score for the prompt reaches the threshold, and the scores."""

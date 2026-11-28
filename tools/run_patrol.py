@@ -66,7 +66,7 @@ def track_table(patrol: Patrol) -> list[dict]:
 
 
 def make_detector(a, out: Path):
-    """--detector yolo (default): YOLOv8 on Open Images, class "Ladder". dino: Grounding DINO. -> (detector, its description)"""
+    """--detector dino (default): Grounding DINO. yolo: YOLOv8 on Open Images, class "Ladder". -> (detector, its description)"""
     if a.detector == "dino":
         from ssp.detector import DinoLadderDetector
         d = DinoLadderDetector(log=out / "dino_boxes.csv")       # every candidate with its two scores
@@ -283,12 +283,19 @@ def notify_all(out: Path, site_obs, telegram: bool) -> dict:
 
 def run_bag(a, out: Path) -> dict:
     from ssp.privacy import PersonDetector
-    source = FolderSource(a.folder, CameraMount(a.camera_ahead_of_lidar, a.camera_left_of_lidar), every=a.every)
+    # yolo: every --every-th frame (2). dino is slower: every --every-th frame (3) while the robot
+    # moves and every frame while it stands still (ssp.patrol.FrameSampler). CONFIRM
+    from ssp.patrol import FrameSampler
+    every = a.every or (3 if a.detector == "dino" else 2)
+    sampler = FrameSampler(every) if a.detector == "dino" else None
+    source = FolderSource(a.folder, CameraMount(a.camera_ahead_of_lidar, a.camera_left_of_lidar), every=1 if sampler else every)
     detector, detector_name = make_detector(a, out)
     patrol = Patrol(detector, out,
                     anonymiser=None if a.no_blur else PersonDetector())   # its own weights, whatever finds the ladders
     with_pose = 0
     for obs in source.frames():
+        if sampler is not None and not sampler.use(obs):
+            continue
         with_pose += obs.pose is not None
         patrol.observe(obs)
     today = dt.date.fromisoformat(a.date) if a.date else dt.date.today()
@@ -307,6 +314,8 @@ def run_bag(a, out: Path) -> dict:
             "item_inspector": inspector, "vision_photos": {c.ladder_id: c.crop for c in vision},
             "openai_requests": openai_budget.spent(), "pose": "KISS-ICP trajectory (LiDAR), camera offset from the tape measure. CONFIRM",
             "detector": detector_name, "vlm_image_calls": sent, "frames_observed": patrol.frames_seen,
+            "frames": (f"every {every}. frame while moving, every frame while standing still: {sampler.used} of {sampler.seen} used, "
+                       f"{sampler.standing} standing still") if sampler else f"every {every}. frame",
             "frames_with_pose": with_pose, "boxes": patrol.boxes_seen, "tracks_unconfirmed": len(patrol.tracker.tracks),
             "people_blurred_in_evidence": not a.no_blur, "evidence_photos_with_people": patrol.photos_with_people,
             "records": len(records), "errors": result["errors"], "today": today.isoformat(), **notify_all(out, None, a.telegram)}
@@ -331,13 +340,14 @@ def main() -> int:
                          "With 1 a repeated run gives the same result to the last bit; with more, the registration adds "
                          "its sums in an order that depends on the machine's load, and two runs differ in the 14th digit")
     ap.add_argument("--folder", help="bag: folder from tools/extract_frames.py")
-    ap.add_argument("--every", type=int, default=2, help="bag: use every Nth extracted frame")
+    ap.add_argument("--every", type=int, default=0,
+                    help="bag: use every Nth extracted frame (default: 2 with yolo; 3 with dino, which also takes every frame while the robot stands still)")
     ap.add_argument("--date", help="bag: inspection date YYYY-MM-DD (default: today)")
     ap.add_argument("--camera-ahead-of-lidar", type=float, default=0.08, help="bag: metres, tape measure. CONFIRM")
     ap.add_argument("--camera-left-of-lidar", type=float, default=-0.012, help="bag: metres. CONFIRM")
-    ap.add_argument("--detector", choices=("yolo", "dino"), default="yolo",
-                    help='what finds the ladders: yolo (default; --weights, --imgsz) or dino = Grounding DINO asked for '
-                         '"ladder .", and for "staircase ." to drop what is a staircase (ssp/detector.py; needs requirements-vision.txt)')
+    ap.add_argument("--detector", choices=("dino", "yolo"), default="dino",
+                    help='what finds the ladders: dino (default) = Grounding DINO asked for "ladder .", and for "staircase ." to drop '
+                         'what is a staircase (ssp/detector.py; needs requirements-vision.txt), or yolo (--weights, --imgsz)')
     ap.add_argument("--weights", default="yolov8m-oiv7.pt", help="--detector yolo: weights")
     ap.add_argument("--imgsz", type=int, default=640, help="--detector yolo: image size")
     ap.add_argument("--no-pdf", action="store_true")

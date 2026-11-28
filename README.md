@@ -58,8 +58,9 @@ for the real robot): what runs, what was measured and what is weak is in `NAV_RE
 #   --config config/nav.sim.yaml: the simulated robot's size.  --disturb delay|slow|fast|dead_band|slip|people|all
 #   --view: watch it live in Rerun; every run saves <out>/view.rrd either way (--no-rrd to skip)
 .venv/bin/python tools/run_patrol.py --source bag --folder out/bag/<name> --out out/patrol/bag   # extracted bag (+ tools/run_odometry.py for poses)
-#   --detector dino: Grounding DINO instead of YOLO (the default): "ladder ." (threshold 0.5, NMS IoU 0.5), then
-#   "staircase ." on the frames with a candidate; a candidate goes if a staircase box on it scores higher. <out>/dino_boxes.csv
+#   --detector dino (the default): Grounding DINO, "ladder ." (threshold 0.5, NMS IoU 0.5), then "staircase ." on the
+#   frames with a candidate; a candidate goes if a staircase box on it scores more than 0.1 higher. <out>/dino_boxes.csv
+#   On a bag dino looks at every 3rd frame, and at every frame while the robot stands still. --detector yolo: YOLOv8.
 #   --vision on: the visual model (OpenAI) looks once at every ladder's sharpest close-up; --dry-vision: only says which photo
 #   at most 10 OpenAI requests per run, whoever sends them (ssp/openai_budget.py)
 .venv/bin/python tools/run_patrol.py --source live --out out/patrol/live               # not possible yet: prints what is missing

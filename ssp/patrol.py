@@ -100,6 +100,52 @@ class _Findings:
     notes: list[str] = field(default_factory=list)
 
 
+STILL_SPEED_M_S = 0.05           # slower than this over STILL_OVER_S counts as standing. CONFIRM
+STILL_TURN_RAD_S = 0.05          # and turning slower than this (about 3 deg/s). CONFIRM
+STILL_OVER_S = 0.5               # the pose is compared with the one this long ago: frames come faster than poses
+
+
+class FrameSampler:
+    """Which frames of a recording the detector looks at: every `every`-th while the robot moves,
+    every one while it stands still.
+
+    Why: a slow detector cannot see every frame, and between two frames of a walking robot
+    little changes. A robot that stands is looking at something, usually a ladder: those are
+    the sharp frames, worth all of them.
+    Standing still is read from the poses: moved less than STILL_SPEED_M_S * dt and turned less
+    than STILL_TURN_RAD_S * dt since the pose at least STILL_OVER_S ago. Without a pose, or
+    before that much time has passed, the robot counts as moving.
+    Fails when: the odometry drifts while the robot stands (then nothing counts as standing and
+    only every `every`-th frame is used, which is the safe side), or creeps slower than the limit."""
+
+    def __init__(self, every: int = 3):
+        self.every = max(1, every)
+        self.seen = self.used = self.standing = 0
+        self._poses: list[tuple[float, float, float, float]] = []      # stamp, x, y, yaw
+
+    def still(self, obs: Observation) -> bool:
+        if obs.pose is None:
+            self._poses.clear()
+            return False
+        self._poses.append((obs.stamp, *obs.pose))
+        while len(self._poses) > 1 and obs.stamp - self._poses[1][0] >= STILL_OVER_S:
+            self._poses.pop(0)                                         # keep the newest pose that is old enough
+        t, x, y, yaw = self._poses[0]
+        dt = obs.stamp - t
+        if dt < STILL_OVER_S:
+            return False
+        turn = abs((obs.pose[2] - yaw + math.pi) % (2 * math.pi) - math.pi)
+        return math.hypot(obs.pose[0] - x, obs.pose[1] - y) < STILL_SPEED_M_S * dt and turn < STILL_TURN_RAD_S * dt
+
+    def use(self, obs: Observation) -> bool:
+        still = self.still(obs)
+        take = still or self.seen % self.every == 0
+        self.seen += 1
+        self.used += int(take)
+        self.standing += int(still)
+        return take
+
+
 def camera_point_to_ground(p: np.ndarray, floor: Floor) -> tuple[float, float, float]:
     """A point in the camera's optical frame -> (metres ahead, metres to the left, height above the floor)."""
     side, ahead = G._horizontal_axes(np.asarray(floor.normal, float))

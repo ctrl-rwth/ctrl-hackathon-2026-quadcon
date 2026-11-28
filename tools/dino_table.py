@@ -30,10 +30,18 @@ LADDER = {"conferenceRoomNew_000000", "conferenceRoomNew_000180", "conferenceRoo
 STAIRCASE = {"stairs_000270", "stairs_000360", "stairs_000450"}          # the building's staircase: not a ladder
 
 
+def fate(candidate: dict) -> str:
+    """Ladder or staircase by the rule as it is now, from the two stored scores: the stored
+    boxes of a run stay usable when the rule for the veto changes."""
+    if candidate["fate"] == "merged into a better box":
+        return candidate["fate"]
+    return "staircase" if D.is_staircase(candidate["ladder"], candidate["staircase"]) else "ladder"
+
+
 def table(frames: dict[str, dict]) -> dict:
     row = {"found": [], "missed": [], "staircase_frames": [], "other_false_boxes": 0, "other_false_frames": [], "ladder_boxes_in_ladder_frames": 0}
     for name, f in sorted(frames.items()):
-        n = sum(1 for c in f["candidates"] if c["fate"] == "ladder")
+        n = sum(1 for c in f["candidates"] if fate(c) == "ladder")
         if name in LADDER:
             row["found" if n else "missed"].append(name)
             row["ladder_boxes_in_ladder_frames"] += n
@@ -50,7 +58,7 @@ def table(frames: dict[str, dict]) -> dict:
     row["seconds_one_pass"] = round(sum(one) / len(one), 3) if one else None
     row["seconds_two_passes"] = round(sum(two) / len(two), 3) if two else None
     row["frames_with_two_passes"] = len(two)
-    row["dropped_as_staircase"] = sum(1 for f in frames.values() for c in f["candidates"] if c["fate"] == "staircase")
+    row["dropped_as_staircase"] = sum(1 for f in frames.values() for c in f["candidates"] if fate(c) == "staircase")
     return row
 
 
@@ -88,7 +96,7 @@ def main() -> int:
     r = table(frames["frames"])
     others = len(frames["frames"]) - len(LADDER) - len(STAIRCASE)
     text = "\n".join([
-        frames["detector"], "",
+        frames["detector"] + f" | table computed with DINO_VETO_MARGIN {D.DINO_VETO_MARGIN}", "",
         f"| ladder frames found /{len(LADDER)} | staircase frames with a ladder box /{len(STAIRCASE)} | false boxes in the {others} other frames | ladder boxes in the ladder frames | candidates dropped as staircase | s per frame | one pass | two passes ({r['frames_with_two_passes']} frames) |",
         "|---|---|---|---|---|---|---|---|",
         f"| {len(r['found'])} | {len(r['staircase_frames'])} | {r['other_false_boxes']} | {r['ladder_boxes_in_ladder_frames']} | {r['dropped_as_staircase']} | {r['seconds_per_frame']} | {r['seconds_one_pass']} | {r['seconds_two_passes']} |",
