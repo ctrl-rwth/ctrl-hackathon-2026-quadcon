@@ -31,3 +31,12 @@ learned_ladders.json
 .vscode/
 .DS_Store
 MUJOCO_LOG.TXT
+
+# ROS 2 workspace output
+ros2_ws/install/
+ros2_ws/log/
+
+# Recordings: too big for git
+*.db3
+*.mcap
+rosbag2_*/

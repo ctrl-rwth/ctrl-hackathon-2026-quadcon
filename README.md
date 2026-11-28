@@ -1,4 +1,17 @@
-# Site Safety Patrol — Team QuadCon
+# Team-QuadCon
+
+CTRL Hackathon 2026, challenge **Site Safety Patrol** (nesseler): a Unitree B2 checks every ladder
+on the site and delivers the inspection protocol as live data.
+
+| Part | Folder | README |
+|---|---|---|
+| Ladder protocol: label reading, ladder catalog, rules → filled nesseler form (PDF), CSV, Telegram | `protocol/` | [protocol/README.md](protocol/README.md) |
+| Patrol: detector, angle, pallet, tracking, simulation; decides through `protocol/` | `ssp/`, `sim/`, `tools/` | below |
+| Motion safety: speed limits, obstacle stop, tilt/battery/e-stop, only bridge to the robot | `ros2_ws/src/motion_guard/` | [motion_guard/README.md](ros2_ws/src/motion_guard/README.md) |
+| How the parts talk to each other (topics) | `docs/` | [docs/INTERFACES.md](docs/INTERFACES.md) |
+| How we use Git | | [CONTRIBUTING.md](CONTRIBUTING.md) |
+
+## Patrol and protocol: one pipeline
 
 Ladder inspection for the CTRL Construction Robotics Hackathon 2026 (challenge: Site Safety Patrol, Unitree B2).
 
