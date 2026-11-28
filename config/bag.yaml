@@ -1,0 +1,31 @@
+# Topic and frame names of the organisers' bag (rosbag2_2026_11_28-00_48_42), read with
+# tools/inspect_bag.py. Every tool that reads a bag takes these names from here.
+topics:
+  colour: /camera_depth/head/color/image_raw
+  colour_info: /camera_depth/head/color/camera_info
+  depth: /camera_depth/head/depth/image_rect_raw
+  depth_info: /camera_depth/head/depth/camera_info
+  depth_to_colour: /camera_depth/head/extrinsics/depth_to_color
+  depth_metadata: /camera_depth/head/depth/metadata
+  cloud: /scan_cloud
+  imu: /imu/data
+  tf: /tf
+  tf_static: /tf_static
+frames:
+  colour: head_color_optical_frame
+  depth: head_depth_optical_frame
+  lidar: lidar_link
+  imu: imu_link
+# Depth images are 16UC1. The RealSense driver publishes millimetres; the depth metadata topic
+# in this bag does not carry the scale (see context/bag-inspection.md), so this is the driver's
+# documented default. CONFIRM
+depth_scale_m: 0.001
+# Message types that are not part of ROS 2 Humble's standard set. Listed here so the reader can
+# register them; a type that is not listed is skipped, not guessed.
+custom_types:
+  realsense2_camera_msgs/msg/Extrinsics: |
+    float64[9] rotation
+    float64[3] translation
+  realsense2_camera_msgs/msg/Metadata: |
+    std_msgs/Header header
+    string json_data

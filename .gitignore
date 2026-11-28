@@ -3,12 +3,27 @@
 .env.*
 *.env
 secrets/
+config/robot.yaml
 
-# Build output
+# Java build output
 .gradle/
 **/build/
-out/
 *.class
+
+# Python
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/
+
+# Run output and large data (not in git)
+out/
+data/
+runs/
+bags/
+*.pt
+sim/assets/b2/
+learned_ladders.json
 
 # IDE / OS
 .idea/
