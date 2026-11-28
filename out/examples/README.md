@@ -1,0 +1,25 @@
+# Two filled forms: L3 and L4
+
+Made on 29 Nov 2026 with `tools/label_to_pdf.py` (commands in PROGRESS.md, item 4).
+
+**Where the label fields come from: from `data/label_truth.json`, typed into `src/L3_label.json` and
+`src/L4_label.json` in the format of the team's label reader. They were NOT read from the image by the
+reader**: the job had no usable `OPENAI_API_KEY`. The confidence 0.95 in those files is a placeholder for
+"a person read it", not a model's number. Everything after that is the real path: our adapter
+(`ssp/java_protocol.py`) -> the team's Java rules -> the team's German form.
+
+**The checklist rows 1 to 7 are all "offen"**: they are judged by the visual checker, which is a paid call
+and was not run.
+
+| File | Verdict (Java rules) | Reason printed on the form |
+|---|---|---|
+| `L3/pdf/01_L3.pdf` | NOT_OK | Z3.2: Prüfraster leer, keine gültige Prüfung eingetragen |
+| `L4/pdf/01_L4.pdf` | NOT_OK | Z3.2: Prüfung überfällig seit 08/2024 |
+
+`L3/pdf_check.md` and `L4/pdf_check.md`: field by field, what was read, what the Java protocol received,
+whether it is in the text of the PDF. Type, material and tread are tick boxes: their words are printed on
+every form, so the text check cannot tell a tick from no tick. For L4 the ticks "Tritt" and "Aluminium" and
+"Leiter sofort aussondern" were checked by eye on a rendering of the PDF; for L3 "Stehleiter" was not looked at.
+
+Photos: overview of L3 is the manufacturer's sticker on its rail (p13), of L4 the whole ladder (p08); the
+label photos are the upright crops of p17 and p07 from `ssp/label_crop.py`. No person is in any of them.

@@ -180,12 +180,13 @@ class Patrol:
         self.merged_notes: dict[int, str] = {}      # record number -> which tracks became one (not a doubt: for the run's report)
 
     # ------------------------------------------------------------------ observing
-    def save_photo(self, obs: Observation, suffix: str = "") -> str:
+    def save_photo(self, obs: Observation, suffix: str = "", keep: list | None = None) -> str:
+        """keep: boxes that are not pixelated (the ladders in this frame), see ssp.privacy.blur_regions."""
         import cv2
         name = f"{obs.name}{suffix}.jpg"
         image = obs.colour
         if self.anonymiser is not None:
-            image, seen = self.anonymiser.anonymise(image)
+            image, seen = self.anonymiser.anonymise(image, keep=keep) if keep else self.anonymiser.anonymise(image)
             self.photos_with_people += int(seen)
         cv2.imwrite(str(self.photo_dir / name), cv2.cvtColor(image, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 88])
         return name
@@ -225,9 +226,9 @@ class Patrol:
         self.last_floor = floor
         blurred = abs(obs.yaw_rate) > self.max_blur_rate
         out, photo = [], None
-        for det in self.detector.detect(obs.colour):
-            if det.conf < self.min_conf:
-                continue
+        dets = [d for d in self.detector.detect(obs.colour) if d.conf >= self.min_conf]
+        ladder_boxes = [tuple(d.box) for d in dets]      # never pixelated: a person box over a rail blurred the label
+        for det in dets:
             self.boxes_seen += 1
             m = self.measure_box(obs, det.box, floor) if floor is not None and not blurred else None
             position = rng = facing = None
@@ -242,7 +243,7 @@ class Patrol:
             s.whole, s.sharpness, s.cut_sides = self.box_quality(obs.colour, det.box)
             if self.tracker.add(s) is not None:
                 out.append(s)
-                photo = photo or self.save_photo(obs)
+                photo = photo or self.save_photo(obs, keep=ladder_boxes)
         return out
 
     def tracks(self) -> list[Track]:

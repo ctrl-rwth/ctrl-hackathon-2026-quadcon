@@ -12,9 +12,14 @@ PERSON_CLASSES = ("person", "man", "woman", "boy", "girl", "human face", "human 
 
 
 def blur_regions(rgb: np.ndarray, boxes: list[tuple[float, float, float, float]], grow: float = 0.08,
-                 block_px: int = 24) -> np.ndarray:
+                 block_px: int = 24, keep: list[tuple[float, float, float, float]] | None = None) -> np.ndarray:
     """Copy of the image with every box replaced by coarse blocks (pixelation survives JPEG
-    compression and cannot be sharpened back, unlike a light blur)."""
+    compression and cannot be sharpened back, unlike a light blur).
+
+    keep: boxes that are never pixelated (ladder boxes, label crops). A person box that overlaps
+    a ladder used to blur a patch of the rail, and with it the label. The price: a person seen
+    between the rungs, inside the ladder's box, stays visible. Evidence photos therefore still
+    need a look before they leave the team."""
     out = rgb.copy()
     h, w = rgb.shape[:2]
     for x0, y0, x1, y1 in boxes:
@@ -32,6 +37,10 @@ def blur_regions(rgb: np.ndarray, boxes: list[tuple[float, float, float, float]]
         np.add.at(coarse, (ys[:, None], xs[None, :]), region)
         np.add.at(count, (ys[:, None], xs[None, :]), 1.0)
         out[b:d, a:c] = (coarse / count)[ys[:, None], xs[None, :]].astype(rgb.dtype)
+    for x0, y0, x1, y1 in keep or []:
+        a, b, c, d = int(max(0, x0)), int(max(0, y0)), int(min(w, x1)), int(min(h, y1))
+        if c > a and d > b:
+            out[b:d, a:c] = rgb[b:d, a:c]
     return out
 
 
@@ -55,7 +64,7 @@ class PersonDetector:
         result = self.model.predict(rgb[:, :, ::-1], conf=self.conf, imgsz=self.imgsz, classes=self.classes, verbose=False)[0]
         return [tuple(float(v) for v in b.xyxy[0].tolist()) for b in result.boxes]
 
-    def anonymise(self, rgb: np.ndarray) -> tuple[np.ndarray, bool]:
-        """(image with people blurred, was anyone in it)."""
+    def anonymise(self, rgb: np.ndarray, keep: list[tuple[float, float, float, float]] | None = None) -> tuple[np.ndarray, bool]:
+        """(image with people blurred, was anyone in it). keep: boxes left sharp (see blur_regions)."""
         boxes = self.boxes(rgb)
-        return (blur_regions(rgb, boxes), True) if boxes else (rgb, False)
+        return (blur_regions(rgb, boxes, keep=keep), True) if boxes else (rgb, False)

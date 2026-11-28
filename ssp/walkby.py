@@ -1,22 +1,33 @@
 """Walk past ladders -> one file per ladder -> the team's detector, checker, PDF and Telegram.
 
     frames -> Patrol (detection, tracking, measurement)        ssp/patrol.py
-           -> per ladder track two images: the best full view and the best label close-up
+           -> per ladder track three images: the best full view, the best close-up frame, and
+              the largest upright crop of the orange inspection label (ssp.label_crop)
            -> 3 s after a ladder was last seen, once:
                 the team's detector on the full view            ssp.visual_model.detect_ladders (Grounding DINO, "a ladder.")
-                the team's checker, ONE paid call               the Java label reader on the close-up if there is one,
-                                                                otherwise ssp.visual_model.analyze_ladder on the full view
+                our tag check on the full view                  ssp.tag_check: red/black block on a rail ("DO NOT USE"), free
+                the team's two checkers, one paid call each     the Java label reader on the label crop (or, without a
+                                                                crop, on the close-up frame), AND
+                                                                ssp.visual_model.analyze_ladder on the full view
                 the team's rules, PDF and Telegram              the Java protocol through ssp.outputs.write_all
+
+Until 29 Nov only ONE of the two checkers was called per ladder: the label reader when a
+close-up existed, else the visual checker. A ladder with a close-up therefore never got a
+checklist finding, and the "close-up" was the sharpest frame from under 1 m, which on both
+conference-room runs was a bare rail: the reader found no label, the ladder stayed
+UNIDENTIFIED, and the form went out empty. Now both are called, and the reader gets the label.
 
 Nothing of the team's code is copied or changed here; it is called. The verdict is the Java
 protocol's. No ROS import: the frames come from any ssp.interfaces.SensorSource.
 
 Costs and what leaves the laptop:
     default       dry run: no paid call, no Telegram. The PDF is written (the Java protocol is local).
-    paid=True     at most one checker call per ladder and CHECKER_CALLS_PER_RUN per run
+    paid=True     at most two checker calls per ladder (label, full view) and CHECKER_CALLS_PER_RUN per run
     send=True     the Java protocol sends each ladder to Telegram
-Every image that is saved, sent to OpenAI or to Telegram has people pixelated first
-(ssp.privacy.PersonDetector); paid or send without an anonymiser is refused.
+Every full frame that is saved, sent to OpenAI or to Telegram has people pixelated first
+(ssp.privacy.PersonDetector); paid or send without an anonymiser is refused. Two things are
+never pixelated: the inside of the ladder's box, and the label crop (a few centimetres of rail).
+A person box that overlapped the ladder used to blur a patch of the rail.
 
 One checker call is one call of the team's program, not one HTTP request: the label reader
 asks OpenAI once to find the label and once per run to read it (2 requests with 1 run), and
@@ -41,7 +52,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import java_protocol, outputs
+from . import java_protocol, label_crop, outputs, tag_check
 from .interfaces import Observation
 from .patrol import Patrol
 from .tracker import Track
@@ -56,7 +67,9 @@ CLOSE_AFTER_S = 3.0              # a ladder not seen for this long is finished. 
 # away. A track with fewer sightings stays open until it has more, or until the run ends.
 # The number is the patrol's "may not be a ladder" limit (ssp.patrol.WEAK_SIGHTINGS). CONFIRM
 CLOSE_MIN_SIGHTINGS = 6
-CHECKER_CALLS_PER_RUN = 8        # paid calls per run, at most one per ladder. CONFIRM
+CHECKER_CALLS_PER_RUN = 16       # paid calls per run, at most two per ladder (label and full view). CONFIRM
+MIN_LABEL_READ_PX = 150          # a label crop shorter than this in the frame is kept as evidence but not sent
+                                 # to the reader: the smallest label of the 20 phone photos was 202 px. CONFIRM
 LABEL_RUNS = 1                   # VLM runs per label read (the team's default is 3: three times the cost). CONFIRM
 
 
@@ -70,6 +83,7 @@ class Kept:
     box: tuple | None = None     # the ladder in it, if a detection came with it
     conf: float | None = None
     sharpness: float | None = None
+    label_px: tuple | None = None  # (long, short) side of the label in the frame, for a label crop
 
 
 @dataclass
@@ -79,7 +93,8 @@ class LadderFile:
     first: object = None                 # its first sighting: finds the track again after tracks were merged
     last_seen: float = -math.inf
     full: Kept | None = None             # best full view: confidence x sharpness, box whole in the image, FULL_VIEW_RANGE_M
-    label: Kept | None = None            # best label close-up: the sharpest frame from under LABEL_MAX_RANGE_M
+    label: Kept | None = None            # best close-up frame: the sharpest frame from under LABEL_MAX_RANGE_M
+    crop: Kept | None = None             # the largest upright crop of the orange label (ssp.label_crop), any range
     nearest_m: float | None = None       # how near the robot came at all
     closed: bool = False
     result: dict = field(default_factory=dict)
@@ -121,6 +136,7 @@ class WalkBy:
     def observe(self, obs: Observation) -> None:
         sightings = self.patrol.observe(obs)
         owner = {id(s): t for t in self.patrol.tracker.tracks for s in t.sightings}
+        in_frame: list[tuple[LadderFile, object]] = []      # (file, sighting) of this frame, for the label crops
         for s in sightings:
             track = owner.get(id(s))
             if track is None:
@@ -129,12 +145,14 @@ class WalkBy:
             f.last_seen = max(f.last_seen, obs.stamp)
             if f.closed:
                 continue
+            in_frame.append((f, s))
             if s.range_m is not None:
                 f.nearest_m = s.range_m if f.nearest_m is None else min(f.nearest_m, s.range_m)
             if (s.whole and s.sharpness and s.range_m is not None and FULL_VIEW_RANGE_M[0] <= s.range_m <= FULL_VIEW_RANGE_M[1]):
                 score = s.conf * s.sharpness
                 if f.full is None or score > f.full.score:
                     f.full = Kept(s.frame, obs.colour.copy(), score, s.range_m, tuple(s.box), s.conf, s.sharpness)
+        near: list[tuple[float, LadderFile]] = []           # open ladders the robot stands in front of, nearest first
         if obs.pose is not None:
             sharp = None
             for f in self.files.values():
@@ -150,11 +168,34 @@ class WalkBy:
                     if f.label is None or sharp > f.label.score:
                         f.label = Kept(obs.name, obs.colour.copy(), sharp, d, sharpness=sharp)
                     f.last_seen = max(f.last_seen, obs.stamp)          # standing in front of it is "seeing" it
+                    near.append((d, f))
+        if in_frame or near:
+            self._keep_label_crops(obs, in_frame, sorted(near, key=lambda n: n[0]))
         for f in list(self.files.values()):
             if not f.closed and obs.stamp - f.last_seen > CLOSE_AFTER_S:
                 track = self._track_of(f)
                 if track is not None and len(track.sightings) >= CLOSE_MIN_SIGHTINGS:
                     self.close(f, f"not seen for {obs.stamp - f.last_seen:.1f} s")
+
+    def _keep_label_crops(self, obs: Observation, in_frame, near) -> None:
+        """The orange labels in this frame (ssp.label_crop), each given to the ladder whose box it
+        lies in, or, when no box holds it, to the nearest ladder the robot stands in front of.
+        Per ladder the crop with the longest label in pixels is kept: more pixels per millimetre
+        of print is what the reader needs, and range alone does not say that (viewing angle)."""
+        import cv2
+        for c in label_crop.find_labels(cv2.cvtColor(obs.colour, cv2.COLOR_RGB2BGR)):
+            cx, cy = (float(v) for v in c.corners.mean(axis=0))
+            f = rng = None
+            for g, s in in_frame:
+                gx, gy = 0.1 * (s.box[2] - s.box[0]), 0.1 * (s.box[3] - s.box[1])
+                if s.box[0] - gx <= cx <= s.box[2] + gx and s.box[1] - gy <= cy <= s.box[3] + gy:
+                    f, rng = g, s.range_m
+                    break
+            if f is None and near:
+                rng, f = near[0]
+            if f is not None and (f.crop is None or c.long_px > f.crop.score):
+                f.crop = Kept(obs.name, cv2.cvtColor(c.image, cv2.COLOR_BGR2RGB), c.long_px, rng,
+                              label_px=(round(c.long_px), round(c.short_px)))
 
     def finish(self) -> list[dict]:
         for f in list(self.files.values()):
@@ -193,6 +234,7 @@ class WalkBy:
         parts = [g for g in self.files.values() if g is f or any(s is g.first for s in track.sightings)]
         full = max((g.full for g in parts if g.full is not None), key=lambda k: k.score, default=None)
         label = max((g.label for g in parts if g.label is not None), key=lambda k: k.score, default=None)
+        crop = max((g.crop for g in parts if g.crop is not None), key=lambda k: k.score, default=None)
         nearest = min((g.nearest_m for g in parts if g.nearest_m is not None), default=None)
         for g in parts:
             g.closed = True
@@ -205,11 +247,11 @@ class WalkBy:
         notes = list(record.reasons)
 
         # 1. The two images, people pixelated, saved. Nothing else of this ladder is kept.
-        full_name = label_name = None
+        full_name = label_name = labelcrop_name = None
         box = None
         if full is not None:
             full_name, box = f"{full.frame}_full.jpg", full.box
-            self._save(full.rgb, photos / full_name)
+            self._save(full.rgb, photos / full_name, keep=[full.box])
             entry["full_view"] = {"photo": full_name, "range_m": round(full.range_m, 2), "detector_confidence": round(full.conf, 2),
                                   "sharpness": round(full.sharpness, 1)}
         else:
@@ -227,20 +269,37 @@ class WalkBy:
             entry["label_close_up"] = {"photo": label_name, "range_m": round(label.range_m, 2), "sharpness": round(label.sharpness, 1)}
         else:
             entry["label_close_up"] = None
+        if crop is not None:
+            import cv2
+            labelcrop_name = f"{crop.frame}_labelcrop.jpg"      # a few centimetres of rail: never pixelated
+            cv2.imwrite(str(photos / labelcrop_name), cv2.cvtColor(crop.rgb, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 95])
+            entry["label_crop"] = {"photo": labelcrop_name, "range_m": None if crop.range_m is None else round(crop.range_m, 2),
+                                   "label_px_in_frame": list(crop.label_px), "sent_to_reader": crop.label_px[0] >= MIN_LABEL_READ_PX}
+            if crop.label_px[0] < MIN_LABEL_READ_PX:
+                notes.append(f"inspection label seen only {crop.label_px[0]} px long (under {MIN_LABEL_READ_PX} px): not read")
+        else:
+            entry["label_crop"] = None
+        if label is None and crop is None:
             notes.append(f"no label close-up: the robot never came nearer than {LABEL_MAX_RANGE_M} m"
-                         + (f" (nearest {nearest:.2f} m)" if nearest is not None else "") + ": the label was not read")
+                         + (f" (nearest {nearest:.2f} m)" if nearest is not None else "") + ", and no orange label was found in any frame: the label was not read")
+        elif crop is None:
+            notes.append("no orange inspection label found in any frame of this ladder")
 
         # 2. The team's detector on the full view; its box gives the crop the checker looks at.
         crop_name = None
         if full_name is not None:
             crop_name, entry["team_detector"] = self._team_crop(photos / full_name, box)
-        # 3. The team's checker: one paid call, or what it would be.
-        entry["checker"] = self._check(record, photos, label_name, crop_name, entry, notes)
+            # 2b. Our tag check: a red/black block on a rail. A hit is a note, and a note is never OK.
+            entry["do_not_use_block"] = self._tag_check(photos / full_name, box, notes)
+        # 3. The team's two checkers: one paid call each, or what the calls would be.
+        read_crop = labelcrop_name if crop is not None and crop.label_px[0] >= MIN_LABEL_READ_PX else None
+        label_extra: dict = {}
+        entry["checker"] = self._check(record, photos, read_crop or label_name, bool(read_crop), crop_name, entry, notes, label_extra)
         # 4. The team's rules, PDF and Telegram.
-        record.photos = [n for n in (full_name, label_name) if n]
+        record.photos = [n for n in (full_name, labelcrop_name or label_name) if n]
         try:
             result = outputs.write_all([record], folder, self.today, site=self.site, photo_dir="photos", pdf=self.pdf,
-                                       telegram=self.send, notes=[notes])
+                                       telegram=self.send, notes=[notes], label_extras=[label_extra or None])
             pdfs = sorted(str(p) for p in Path(result["pdf_dir"]).glob("*.pdf")) if self.pdf else []
             entry.update(verdict=record.verdict, ladder_id=record.ladder_id, pdf=pdfs[0] if pdfs else None, protocol_errors=result["errors"])
             entry["telegram"] = ("not sent (no --send)" if not self.send else
@@ -253,10 +312,20 @@ class WalkBy:
         (folder / "walkby.json").write_text(json.dumps(entry, indent=1, ensure_ascii=False), encoding="utf-8")
         self.say("ladder: " + json.dumps(entry, ensure_ascii=False), flush=True)
 
-    def _save(self, rgb: np.ndarray, path: Path) -> None:
+    def _tag_check(self, photo: Path, box, notes: list[str]) -> dict:
+        import cv2
+        blocks = tag_check.find_blocks(cv2.imread(str(photo)), box)
+        note = tag_check.note_for(blocks)
+        if note:
+            notes.append(note)
+        return {"found": bool(blocks), "how": "ssp.tag_check: red region inside the ladder's box, black next to it; words not read",
+                "blocks": [{"box": list(t.box), "area_px": t.area_px, "black_next_to_it": t.black_next_to_it} for t in blocks[:5]]}
+
+    def _save(self, rgb: np.ndarray, path: Path, keep: list | None = None) -> None:
+        """keep: boxes left sharp (the ladder), see ssp.privacy.blur_regions."""
         import cv2
         if self.patrol.anonymiser is not None:
-            rgb, seen = self.patrol.anonymiser.anonymise(rgb)
+            rgb, seen = self.patrol.anonymiser.anonymise(rgb, keep=keep) if keep else self.patrol.anonymiser.anonymise(rgb)
             self.patrol.photos_with_people += int(seen)
         cv2.imwrite(str(path), cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 92])
 
@@ -287,62 +356,83 @@ class WalkBy:
         crop.save(photo.with_name(name), quality=92)
         return name, info
 
-    def _check(self, record, photos: Path, label_name: str | None, crop_name: str | None, entry: dict, notes: list[str]) -> dict:
-        """One call of the team's checker for this ladder, if paid and within the cap."""
-        which = "label reader (Java, OpenAI)" if label_name else "visual checker (ssp.visual_model.analyze_ladder, OpenAI)" if crop_name else None
-        image = label_name or crop_name
-        out = {"which": which, "image": image, "called": False}
-        if which is None:
-            notes.append("no image for the checker")
+    def _check(self, record, photos: Path, label_name: str | None, is_crop: bool, crop_name: str | None, entry: dict,
+               notes: list[str], label_extra: dict) -> dict:
+        """Both of the team's checkers for this ladder, if paid and within the cap: the label
+        reader on the label image, the visual checker on the full view. Each is one paid call.
+        label_extra is filled with the reader's "label" block, for the fields the record cannot carry."""
+        out = {"called": False, "calls": 0, "label_reader": None, "visual_checker": None}
+        plan = [("label_reader", "label reader (Java, OpenAI)", label_name), ("visual_checker", "visual checker (ssp.visual_model.analyze_ladder, OpenAI)", crop_name)]
+        out["which"] = " + ".join(which for _, which, image in plan if image) or None
+        if out["which"] is None:
+            notes.append("no image for the checkers")
             return {**out, "why": "no image"}
+        for key, which, image in plan:
+            part = {"which": which, "image": image, "called": False}
+            out[key] = part
+            if image is None:
+                part["why"] = "no image"
+                notes.append("no label image: the label was not read" if key == "label_reader" else "no full view: the checklist was not judged")
+                continue
+            if not self.paid:
+                part["why"] = "dry run (no --paid): this is the call that would be made"
+                continue
+            if self.checker_calls >= CHECKER_CALLS_PER_RUN:
+                part["why"] = f"cap of {CHECKER_CALLS_PER_RUN} calls per run reached"
+                notes.append(f"{which} was not asked: {CHECKER_CALLS_PER_RUN} paid calls per run are allowed")
+                continue
+            self.checker_calls += 1
+            part["called"] = True
+            try:
+                if key == "label_reader":
+                    label = (self._label_reader or self._java_label)(photos / image, photos.parent / "label_read", locate=not is_crop)
+                    label_extra.update({k: v for k, v in label.items() if v is not None})
+                    reading = java_protocol.label_json_to_reading(label, image)
+                    record.sticker = reading.sticker
+                    record.sticker.evidence = [image]
+                    if reading.inventory_number:
+                        record.inventory_number = record.ladder_id = reading.inventory_number
+                    for name in ("manufacturer", "article_number", "material", "rung_count", "length_m"):
+                        if getattr(reading, name) is not None:
+                            setattr(record, name, getattr(reading, name))
+                    if reading.ladder_type and record.ladder_type == "unknown":
+                        record.ladder_type = reading.ladder_type
+                    part["label"] = {"id": reading.inventory_number, "year": reading.sticker.next_year, "month": reading.sticker.next_month,
+                                     "readable": reading.sticker.readable, "found": reading.sticker.found,
+                                     "fields": sorted(k for k, v in label.items() if v is not None and k != "photo"),
+                                     "range_m": (entry.get("label_crop") if is_crop else entry.get("label_close_up") or {}).get("range_m")}
+                else:
+                    from PIL import Image
+
+                    from tools.enrich_ladder import fill_record
+
+                    from . import visual_model
+                    from .items import normalise
+                    with Image.open(photos / image) as im:
+                        result, usage = (self._visual_checker or visual_model.analyze_ladder)(im.convert("RGB"))
+                    fill_record(record, result, image)
+                    normalise(record)
+                    part["usage"] = usage
+                    part["items_answered"] = len(result.get("items", []))
+            except Exception as e:                            # their program failed: a note, never a silent gap
+                part["error"] = f"{type(e).__name__}: {e}"[:400]
+                notes.append(f"{which} failed: {part['error'][:200]}")
+        out["calls"] = sum(1 for key, _, _ in plan if out[key] and out[key]["called"])
+        out["called"] = out["calls"] > 0
         if not self.paid:
-            notes.append("dry run: the checker was not asked")
-            return {**out, "why": "dry run (no --paid): this is the call that would be made"}
-        if self.checker_calls >= CHECKER_CALLS_PER_RUN:
-            notes.append(f"the checker was not asked: {CHECKER_CALLS_PER_RUN} paid calls per run are allowed")
-            return {**out, "why": f"cap of {CHECKER_CALLS_PER_RUN} calls per run reached"}
-        self.checker_calls += 1
-        out["called"] = True
-        try:
-            if label_name:
-                label = (self._label_reader or self._java_label)(photos / label_name, photos.parent / "label_read")
-                reading = java_protocol.label_json_to_reading(label, label_name)
-                record.sticker = reading.sticker
-                record.sticker.evidence = [label_name]
-                if reading.inventory_number:
-                    record.inventory_number = record.ladder_id = reading.inventory_number
-                for name in ("manufacturer", "article_number", "material", "rung_count", "length_m"):
-                    if getattr(reading, name) is not None:
-                        setattr(record, name, getattr(reading, name))
-                if reading.ladder_type and record.ladder_type == "unknown":
-                    record.ladder_type = reading.ladder_type
-                out["label"] = {"id": reading.inventory_number, "year": reading.sticker.next_year, "month": reading.sticker.next_month,
-                                "readable": reading.sticker.readable, "found": reading.sticker.found,
-                                "range_m": entry["label_close_up"]["range_m"]}
-            else:
-                from PIL import Image
-
-                from tools.enrich_ladder import fill_record
-
-                from . import visual_model
-                from .items import normalise
-                with Image.open(photos / crop_name) as im:
-                    result, usage = (self._visual_checker or visual_model.analyze_ladder)(im.convert("RGB"))
-                fill_record(record, result, crop_name)
-                normalise(record)
-                out["usage"] = usage
-                out["items_answered"] = len(result.get("items", []))
-        except Exception as e:                                # their program failed: a note, never a silent gap
-            out["error"] = f"{type(e).__name__}: {e}"[:400]
-            notes.append(f"the checker failed: {out['error'][:200]}")
+            out["why"] = "dry run (no --paid): these are the calls that would be made"
+            notes.append("dry run: the checkers were not asked")
         return out
 
-    def _java_label(self, photo: Path, out_dir: Path) -> dict:
-        """The team's label reader: `java -jar ladder-protocol.jar label` on one photo. Paid."""
+    def _java_label(self, photo: Path, out_dir: Path, locate: bool = True) -> dict:
+        """The team's label reader: `java -jar ladder-protocol.jar label` on one photo. Paid.
+        locate=False for our upright label crop: its own locate request would be paid for nothing."""
         import os
         out_dir.mkdir(parents=True, exist_ok=True)
         cmd = ["java", "-jar", str(java_protocol.find_jar()), "label", "--photos", str(photo), "--output", str(out_dir),
                "--runs", str(self.label_runs), "--max-photos", "1", "--learned", str(out_dir / "learned_ladders.json")]
+        if not locate:
+            cmd.append("--no-locate")
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300, env=os.environ.copy())
         (out_dir / "label_java.log").write_text(proc.stdout + ("\n--- stderr ---\n" + proc.stderr if proc.stderr else ""), encoding="utf-8")
         files = sorted(p for p in out_dir.glob("*.json") if p.name != "learned_ladders.json")

@@ -37,8 +37,9 @@ class Pixelator:
     def __init__(self):
         self.calls = 0
 
-    def anonymise(self, rgb):
+    def anonymise(self, rgb, keep=None):
         self.calls += 1
+        self.kept = keep
         out = rgb.copy()
         out[:8, :8] = (255, 0, 255)
         return out, True
@@ -118,7 +119,11 @@ def test_two_images_are_kept_and_the_ladder_is_closed_once_three_seconds_after_i
     assert entry["full_view"]["photo"] == "f2_full.jpg" and entry["full_view"]["range_m"] == 1.8
     assert entry["label_close_up"]["photo"] == "near_sharp_label.jpg" and entry["label_close_up"]["range_m"] == 0.6
     # Dry run: the call that would be made is named, nothing was called, nothing was sent, the PDF is there.
-    assert entry["checker"]["called"] is False and "label reader" in entry["checker"]["which"] and w.checker_calls == 0
+    assert entry["checker"]["called"] is False and w.checker_calls == 0
+    assert "label reader" in entry["checker"]["which"] and "visual checker" in entry["checker"]["which"]      # both would be asked
+    assert entry["checker"]["label_reader"]["image"] == "near_sharp_label.jpg" and entry["checker"]["visual_checker"]["image"] == "f2_crop.jpg"
+    assert entry["label_crop"] is None and entry["do_not_use_block"]["found"] is False
+    assert patrol.anonymiser.kept is None or patrol.anonymiser.kept == [(200, 40, 440, 330)]                  # the ladder box is never pixelated
     assert entry["telegram"].startswith("not sent") and entry["pdf"] and entry["pdf"].endswith(".pdf") and entry["verdict"] == "PLEASE_CHECK"
     assert entry["team_detector"]["boxes"] == 1 and (tmp_path / "ladder_01" / "photos" / "f2_crop.jpg").is_file()
     # Every saved image went through the pixelation first.
@@ -130,10 +135,10 @@ def test_two_images_are_kept_and_the_ladder_is_closed_once_three_seconds_after_i
     assert len(w.finish()) == 1 and json.loads((tmp_path / "walkby.json").read_text())["checker_calls"] == 0
 
 
-def test_paid_is_one_checker_call_per_ladder_and_stops_at_the_cap(tmp_path, monkeypatch):
+def test_paid_asks_both_checkers_per_ladder_and_stops_at_the_cap(tmp_path, monkeypatch):
     calls = []
 
-    def label_reader(photo, out_dir):
+    def label_reader(photo, out_dir, locate=True):
         calls.append(("label", photo.name))
         return {"present": True, "readable": True, "next_inspection_month": 3, "next_inspection_year": 2027, "ladder_id": "L3", "confidence": 0.9}
 
@@ -141,7 +146,7 @@ def test_paid_is_one_checker_call_per_ladder_and_stops_at_the_cap(tmp_path, monk
         calls.append(("visual", crop.size))
         return {"classification": {}, "items": [{"id": "RAILS_DAMAGE", "finding": "OK", "confidence": 0.9}]}, {"total_tokens": 1}
 
-    monkeypatch.setattr(walkby, "CHECKER_CALLS_PER_RUN", 2)
+    monkeypatch.setattr(walkby, "CHECKER_CALLS_PER_RUN", 3)
     patrol, w, _ = walk(tmp_path, paid=True, label_reader=label_reader, visual_checker=visual_checker)
     for n, x in ((1, 2.0), (2, 12.0), (3, 22.0)):                             # three ladders, 10 m apart
         for k in range(3):
@@ -149,11 +154,14 @@ def test_paid_is_one_checker_call_per_ladder_and_stops_at_the_cap(tmp_path, monk
             w.observe(obs(f"l{n}_{k}", 10.0 * n + k, pose=(x - 1.8, 0.0, 0.0)))
     w.observe(obs("close_to_1", 13.0, pose=(1.3, 0.0, 0.0)))                  # only ladder 1 gets a close-up (it is still open)
     ladders = w.finish()
-    assert [e["checker"]["called"] for e in ladders] == [True, True, False] and w.checker_calls == 2
-    assert calls[0] == ("label", "close_to_1_label.jpg") and calls[1][0] == "visual" and len(calls) == 2
-    assert ladders[0]["checker"]["label"] == {"id": "L3", "year": 2027, "month": 3, "readable": True, "found": True, "range_m": 0.7}
-    assert ladders[0]["ladder_id"] == "L3"
-    assert "cap of 2 calls" in ladders[2]["checker"]["why"]
+    # Ladder 1: label reader AND visual checker (it used to be the label reader only). Ladder 2: no label
+    # image, the visual checker. Ladder 3: the cap of 3 is reached.
+    assert [e["checker"]["calls"] for e in ladders] == [2, 1, 0] and w.checker_calls == 3
+    assert calls[0] == ("label", "close_to_1_label.jpg") and [c[0] for c in calls] == ["label", "visual", "visual"]
+    read = ladders[0]["checker"]["label_reader"]["label"]
+    assert (read["id"], read["year"], read["month"], read["readable"], read["found"], read["range_m"]) == ("L3", 2027, 3, True, True, 0.7)
+    assert ladders[0]["ladder_id"] == "L3" and ladders[0]["checker"]["visual_checker"]["items_answered"] == 1
+    assert "cap of 3 calls" in ladders[2]["checker"]["visual_checker"]["why"]
 
 
 def test_no_image_leaves_without_pixelation_and_a_failing_checker_is_a_note_not_a_crash(tmp_path):
@@ -169,7 +177,8 @@ def test_no_image_leaves_without_pixelation_and_a_failing_checker_is_a_note_not_
         patrol.see(f"g{k}", 1, (2.0, 0.0), 1.8)
         w.observe(obs(f"g{k}", 10.0 + k))
     (entry,) = w.finish()
-    assert entry["checker"]["called"] and "HTTP 500" in entry["checker"]["error"] and entry["verdict"] == "PLEASE_CHECK" and entry["pdf"]
+    assert entry["checker"]["called"] and "HTTP 500" in entry["checker"]["visual_checker"]["error"]
+    assert entry["verdict"] == "PLEASE_CHECK" and entry["pdf"]
 
 
 def test_a_track_seen_once_is_listed_and_not_reported_as_a_ladder(tmp_path):
@@ -193,3 +202,63 @@ def test_a_glimpse_does_not_finish_a_ladder(tmp_path):
     w.observe(obs("gone", 30.0))
     assert w.files[1].closed and len(w.ladders) == 1 and w.ladders[0]["sightings"] == 7
     assert w.ladders[0]["full_view"]["photo"].startswith("p")       # taken from the real pass
+
+
+def label_picture(tag: bool = False) -> np.ndarray:
+    """A frame with an orange label (black header) on a grey rail inside the ladder box, RGB."""
+    bgr = np.full((360, 640, 3), 150, np.uint8)
+    bgr[60:260, 300:350] = (20, 110, 240)          # orange, BGR
+    bgr[60:85, 300:350] = (10, 10, 10)             # header
+    bgr[100:250:20, 306:344] = (10, 10, 10)        # print
+    if tag:
+        bgr[300:340, 300:350] = (20, 20, 220)      # red block ...
+        bgr[262:300, 300:350] = (10, 10, 10)       # ... with a black block of about its size next to it
+    return cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+
+
+def test_the_label_crop_goes_to_the_reader_upright_unpixelated_and_its_fields_reach_the_form(tmp_path):
+    seen = {}
+
+    def label_reader(photo, out_dir, locate=True):
+        seen.update(photo=photo.name, locate=locate, shape=cv2.imread(str(photo)).shape)
+        return {"present": True, "readable": True, "confidence": 0.95, "ladder_id": "L4", "ladder_type": "STEP_STOOL",
+                "material": "ALUMINIUM", "tread_type": "STEPS", "inspection_grid_empty": False,
+                "next_inspection_year": 2024, "next_inspection_month": 8, "master_data_confidence": 0.95}
+
+    def visual_checker(crop):
+        return {"classification": {}, "items": [{"id": "RAILS_DAMAGE", "finding": "OK", "confidence": 0.9}]}, {"total_tokens": 1}
+
+    patrol, w, _ = walk(tmp_path, paid=True, label_reader=label_reader, visual_checker=visual_checker)
+    for k in range(3):
+        patrol.see(f"v{k}", 1, (2.0, 0.0), 1.8)
+        w.observe(Observation(f"v{k}", 10.0 + k, label_picture(), None, (500.0, 500.0, 320.0, 180.0), (0.2, 0.0, 0.0)))
+    (entry,) = w.finish()
+    assert entry["label_crop"]["photo"] == "v0_labelcrop.jpg" and entry["label_crop"]["label_px_in_frame"][0] >= 190
+    assert seen["photo"] == "v0_labelcrop.jpg" and seen["locate"] is False            # our crop, no paid locate request
+    assert seen["shape"][0] > 2 * seen["shape"][1] and seen["shape"][0] >= 1280        # upright and enlarged
+    assert entry["checker"]["calls"] == 2 and entry["ladder_id"] == "L4"
+    sent = json.loads(next((tmp_path / "ladder_01" / "ladders").glob("*.json")).read_text())
+    assert sent["label"]["ladder_type"] == "STEP_STOOL" and sent["label"]["material"] == "ALUMINIUM"   # were dropped before
+    assert sent["label"]["tread_type"] == "STEPS" and sent["label"]["master_data_confidence"] == 0.95
+    assert any(i["id"] == "RAILS_DAMAGE" for i in sent["items"])                       # label AND checklist in one form
+    assert entry["verdict"] == "NOT_OK"                                                # Java rule: due 08/2024, today 28 Nov 2026
+
+
+def test_a_red_and_black_block_on_the_rail_is_a_note_and_never_ok(tmp_path):
+    patrol, w, _ = walk(tmp_path, label_reader=never, visual_checker=never)
+    for k in range(3):
+        patrol.see(f"t{k}", 1, (2.0, 0.0), 1.8)
+        w.observe(Observation(f"t{k}", 10.0 + k, label_picture(tag=True), None, (500.0, 500.0, 320.0, 180.0), (0.2, 0.0, 0.0)))
+    (entry,) = w.finish()
+    assert entry["do_not_use_block"]["found"] and entry["do_not_use_block"]["blocks"][0]["black_next_to_it"]
+    sent = json.loads(next((tmp_path / "ladder_01" / "ladders").glob("*.json")).read_text())
+    assert any("DO NOT USE" in n for n in sent["perception_notes"]) and entry["verdict"] != "OK"
+
+
+def test_pixelation_leaves_the_ladder_box_sharp():
+    from ssp.privacy import blur_regions
+    rgb = picture(3)
+    person, ladder = (100.0, 50.0, 300.0, 300.0), (200.0, 40.0, 440.0, 330.0)
+    out = blur_regions(rgb, [person], keep=[ladder])
+    assert (out[60:290, 205:300] == rgb[60:290, 205:300]).all()        # where person and ladder overlap: untouched
+    assert (out[100:250, 110:190] != rgb[100:250, 110:190]).any()      # the person outside the ladder: pixelated

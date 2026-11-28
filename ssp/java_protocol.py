@@ -50,6 +50,10 @@ PALLET_MIN_HEIGHT_M = 0.05
 FUSED_CONFIDENCE = 0.9
 
 VERDICTS = ("OK", "PLEASE_CHECK", "NOT_OK")
+# Fields of the Java reader's "label" block that LadderRecord does not carry (ssp/record.py is the
+# team contract and was not changed): handed from the reader to the protocol unchanged.
+LABEL_PASS_THROUGH = ("ladder_type", "material", "tread_type", "ladder_id_barcode", "ladder_id_confidence",
+                      "master_data_confidence")
 
 
 class JavaProtocolError(RuntimeError):
@@ -80,11 +84,15 @@ def _photo(name: Optional[str], photo_dir: Optional[Path], placeholder: Optional
 
 
 def to_ladder_json(rec: LadderRecord, inspected_at: dt.datetime, photo_dir: Optional[Path] = None,
-                   placeholder: Optional[Path] = None, notes: Optional[list[str]] = None) -> dict:
+                   placeholder: Optional[Path] = None, notes: Optional[list[str]] = None,
+                   label_extra: Optional[dict] = None) -> dict:
     """One LadderRecord -> one ladder JSON of the Java protocol (schema_version 1).
 
     Only what the record knows is written; a missing field means "not known" and can never
-    lead to OK. notes: doubts of the perception, each one makes the ladder at least PLEASE_CHECK."""
+    lead to OK. notes: doubts of the perception, each one makes the ladder at least PLEASE_CHECK.
+    label_extra: the "label" block as the Java label reader wrote it. The record has no place for
+    six of its fields (LABEL_PASS_THROUGH); without them the form's type, material and tread
+    lines stayed empty and the reader's own confidences were lost. They are copied as read."""
     def photo(name):
         return _photo(name, photo_dir, placeholder)
 
@@ -110,6 +118,9 @@ def to_ladder_json(rec: LadderRecord, inspected_at: dt.datetime, photo_dir: Opti
         }
         if s.month_candidates:
             label["next_inspection_month_candidates"] = list(s.month_candidates)
+        for key in LABEL_PASS_THROUGH:
+            if label_extra and label_extra.get(key) is not None:
+                label[key] = label_extra[key]
         doc["label"] = {k: v for k, v in label.items() if v is not None}
 
     detection: dict = {}
@@ -162,7 +173,8 @@ def to_ladder_json(rec: LadderRecord, inspected_at: dt.datetime, photo_dir: Opti
 def run_protocol(records: list[LadderRecord], out_dir: Path, today: dt.date, location: str = "",
                  photo_dir: Optional[Path] = None, pdf: bool = True, telegram: bool = False,
                  placeholder: Optional[Path] = None, notes: Optional[list[list[str]]] = None,
-                 inspected_at: Optional[dt.datetime] = None, timeout_s: int = 900) -> dict:
+                 inspected_at: Optional[dt.datetime] = None, timeout_s: int = 900,
+                 label_extras: Optional[list[Optional[dict]]] = None) -> dict:
     """Decide all records with the Java protocol and write its outputs into out_dir.
 
     Changes the records in place (verdict, reasons, remarks, open_for_person, result,
@@ -180,7 +192,8 @@ def run_protocol(records: list[LadderRecord], out_dir: Path, today: dt.date, loc
     for i, rec in enumerate(records):
         name = f"{i + 1:03d}_{_safe(rec.ladder_id)}.json"
         names.append(name)
-        doc = to_ladder_json(rec, when, photo_dir, placeholder, notes[i] if notes else None)
+        doc = to_ladder_json(rec, when, photo_dir, placeholder, notes[i] if notes else None,
+                             label_extras[i] if label_extras else None)
         (ladders_dir / name).write_text(json.dumps(doc, indent=2, ensure_ascii=False), encoding="utf-8")
 
     cmd = ["java", "-jar", str(jar), "--input", str(ladders_dir), "--output", str(out), "--today", today.isoformat()]

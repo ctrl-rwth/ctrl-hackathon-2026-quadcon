@@ -25,10 +25,11 @@ def _safe(name: str) -> str:
 
 def write_all(records: list[LadderRecord], out_dir: str | Path, today: dt.date, site: str = "Test course",
               photo_dir: str = "photos", pdf: bool = True, telegram: bool = False,
-              notes: list[list[str]] | None = None) -> dict:
+              notes: list[list[str]] | None = None, label_extras: list[dict | None] | None = None) -> dict:
     """Normalise the records, let the Java protocol decide and write, then write the records.
 
     notes: per record, the perception's doubts (each one makes the ladder at least PLEASE_CHECK).
+    label_extras: per record, the Java reader's "label" block (see java_protocol.LABEL_PASS_THROUGH).
     Raises java_protocol.JavaProtocolError if the Java program cannot run (nothing is decided then)."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -36,7 +37,7 @@ def write_all(records: list[LadderRecord], out_dir: str | Path, today: dt.date, 
         if r.items:
             items.normalise(r)
     result = java_protocol.run_protocol(records, out, today, location=site, photo_dir=out / photo_dir,
-                                        pdf=pdf, telegram=telegram, notes=notes)
+                                        pdf=pdf, telegram=telegram, notes=notes, label_extras=label_extras)
     save_records(records, str(out / "records.json"))
     seen: dict[str, int] = {}
     for r in records:

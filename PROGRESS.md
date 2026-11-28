@@ -2,7 +2,7 @@
 
 Started Sun 29 Nov 2026, 00:20 CET. Everything runs on the laptop; the robot is off.
 
-**Power warning (00:20):** the laptop was found on battery: AC offline, battery 34 %,
+**Power (00:37): AC is back, the battery is charging.** Earlier: **Power warning (00:20):** the laptop was found on battery: AC offline, battery 34 %,
 about 50 minutes left at 33 W. Nothing in this job can plug it in. Every finished item is
 committed and pushed to `origin oguz/nav`, so a switch-off loses at most the item in work.
 To continue after a switch-off: start from the first item below that is not `done`.
@@ -17,7 +17,7 @@ is therefore **skipped**, and each item says what exactly.
 | 1 | Label test set with ground truth (`data/label_truth.json`) | done |
 | 2 | Find, crop and straighten the label (`ssp/label_crop.py`) | done |
 | 3 | Label reading accuracy, crops against uncropped photos | **partly: paid part skipped, no usable key** |
-| 4 | PDF filled from the images; L4 overdue, "DO NOT USE" block | not started |
+| 4 | PDF filled from the images; L4 overdue, "DO NOT USE" block | **partly**: adapter fixed and tested; reading from the image and the DO NOT USE case not shown |
 | 5 | Dirty is not defective: the question sent to the visual checker | not started |
 | 6 | Walk-by on the real bags again | not started |
 | 7 | Full patrol in simulation, one command | not started |
@@ -100,7 +100,7 @@ only. So on the robot images the cropper has had nothing to find yet; it is unte
   **the course's box "L3" at the top right is not asked for** by its prompt. Getting the box needs a changed
   prompt in our adapter; that was not written, because without a key it could not be tested.
 
-### Item 8 — robot handover (done 00:41, taken out of order)
+### Item 8 — robot handover (done 00:35, taken out of order)
 
 **Order changed on purpose.** At 00:33 the battery was at 24 % and falling about 1 % per 80 s. Item 8 is
 pure writing and is needed at the robot on Sunday morning; items 4 to 7 are longer and partly heavy. So 8
@@ -119,3 +119,55 @@ came before 4. The times first written for items 1 to 3 were guesses of mine; th
   lead: (1) sensor bring-up on domain 0 with CycloneDDS; (2) relay of `/scan_cloud` and `/imu/data` with
   `domain_bridge` and `ros/sensor_bridge.yaml`. Neither was tried. The organisers' bring-up command is not
   known to us and is a placeholder in the text.
+
+### Item 4 — the PDF filled from the images (00:52; adapter fixed and tested, two things NOT shown)
+
+**Why the PDFs that reached Telegram were empty** (traced on `out/walkby/conf_send/ladder_01`, files
+`walkby.json`, `ladders/001_UNIDENTIFIED-1.json`, `results.json`):
+
+| Stage | What was there |
+|---|---|
+| Label image chosen | `000096_label.jpg`: the sharpest frame from under 1 m (range 0.13 m). It shows a bare rail, no label. Nothing checked that a label is in it. |
+| Reader returned | Nothing: `checker.called = false`, "dry run (no --paid)". The run sent to Telegram without calling either checker. |
+| Java protocol received | No `label` block, no `items`: only `photo_overview`, `detection` (two booleans) and six perception notes. |
+| In the PDF | Id `UNIDENTIFIED-1`, every checklist row "offen", verdict PLEASE_CHECK. Correct for that input: there was no input. |
+
+Three faults in **our adapter** (`ssp/walkby.py`), none in the team's code:
+1. It called **one** checker per ladder: the label reader if a close-up existed, else the visual checker.
+   A ladder with a close-up never got a checklist finding; a ladder without never got a label.
+2. The "label close-up" was any sharp near frame, not a frame with a label in it.
+3. Six fields of the reader's `label` block had no way into the Java input: `ladder_type`, `material`,
+   `tread_type`, `ladder_id_barcode`, `ladder_id_confidence`, `master_data_confidence`. The form's tick boxes
+   for type and material could only come from our own detection.
+
+**Fixed** (tests in `tests/test_walkby.py`, `tests/test_tag_check.py`; whole suite: 403 passed before the last
+fix of my own new test, then the 54 tests of the touched modules passed; the whole suite was not run again):
+- Per ladder the largest upright crop of the orange label is kept (`ssp/label_crop.py`, every frame, any
+  range) and sent to the reader with `--no-locate`; under 150 px label length it is kept as evidence and not
+  sent (CONFIRM). Without a crop the old close-up frame is sent as before.
+- Both checkers are called: label reader on the crop **and** visual checker on the full view. Cap raised
+  from 8 to 16 paid calls per run (two per ladder, CONFIRM).
+- The six fields are handed through (`java_protocol.LABEL_PASS_THROUGH`). `ssp/record.py` was **not** changed.
+- `tools/label_to_pdf.py`: one label JSON + photos -> form, then the PDF's text is extracted and compared
+  with the JSON, field by field.
+
+**Shown: L4 overdue.** `out/examples/L4/pdf/01_L4.pdf`: verdict NOT_OK, reason from the Java rules "Z3.2 ...
+Prüfung überfällig seit 08/2024", form line "Nächste Prüfung: Siehe Prüfplakette 08/2024", tick at "Leiter
+sofort aussondern". `out/examples/L3/pdf/01_L3.pdf`: NOT_OK, "Prüfraster leer, keine gültige Prüfung
+eingetragen". Both committed with their `pdf_check.md`; every label field of the JSON is in the PDF text.
+**But the label fields of these two PDFs come from `data/label_truth.json`, not from the reader** (no key),
+and their checklist rows are all "offen" (the visual checker is paid). See `out/examples/README.md`.
+A side finding: the Java rules turn a label defect without a photo into PLEASE_CHECK; with the photo, NOT_OK.
+
+**NOT shown: the ladder with the "DO NOT USE" block.**
+- No image of it exists in the 20 photos or in the nine walk-by images I looked at.
+- `ssp/tag_check.py` is the separate check: inside the ladder's box, red regions (hue within 6 of 0,
+  saturated), block-shaped, at least 0.15 % of the box; "red and black" if one of the four strips touching
+  the block is at least half black. Free, no model. It cannot read the words. Tested on drawn pictures only;
+  every number in it is a guess (CONFIRM).
+- A hit becomes a perception note; the Java rules make that at least PLEASE_CHECK, and the note is printed
+  on the form ("Hinweis: Erkennung: possible 'DO NOT USE' tag ..."). Checked: the note does not soften a NOT_OK.
+- **It does not come out as NOT_OK ("take out of use").** The team's rules have no input that means "a person
+  has blocked this ladder", and the nesseler checklist has no row for it; mapping the tag to an unrelated
+  row (7.1 Betriebsanleitung) would be a new rule of mine. To decide with Paul and Mara: one new input in
+  the Java protocol (for example `"blocked_by_tag": true` -> NOT_OK), which our adapter can then fill.
