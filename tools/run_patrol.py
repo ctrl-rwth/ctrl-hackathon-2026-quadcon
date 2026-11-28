@@ -69,7 +69,7 @@ def make_detector(a):
     """--detector yolo (default): YOLOv8 on Open Images, class "Ladder". dino: Grounding DINO. -> (detector, its description)"""
     if a.detector == "dino":
         from ssp.detector import DinoLadderDetector
-        d = DinoLadderDetector()
+        d = DinoLadderDetector(mixed_is_ladder=a.dino_mixed == "keep")
         return d, d.name
     from ssp.detector import YoloLadderDetector
     return YoloLadderDetector(a.weights, imgsz=a.imgsz), f"{a.weights} imgsz {a.imgsz}"
@@ -338,6 +338,8 @@ def main() -> int:
     ap.add_argument("--detector", choices=("yolo", "dino"), default="yolo",
                     help='what finds the ladders: yolo (default; --weights, --imgsz) or dino = Grounding DINO asked for '
                          '"ladder . staircase ." (ssp/detector.py; needs requirements-vision.txt)')
+    ap.add_argument("--dino-mixed", choices=("drop", "keep"), default="drop",
+                    help='--detector dino: a box labelled "ladder staircase" is dropped as a staircase (default) or kept as a ladder')
     ap.add_argument("--weights", default="yolov8m-oiv7.pt", help="--detector yolo: weights")
     ap.add_argument("--imgsz", type=int, default=640, help="--detector yolo: image size")
     ap.add_argument("--no-pdf", action="store_true")

@@ -237,3 +237,5 @@ def test_dino_boxes_are_merged_first_and_staircases_dropped_after():
     assert [(d.box, d.conf) for d in kept] == [((0.0, 0.0, 100.0, 200.0), 0.9)]
     assert [d.conf for d in keep_ladders(boxes[:2] + boxes[5:], [0.9, 0.6, 0.5], ["ladder"] * 3, nms_iou=0.7)] == [0.9, 0.5]
     assert keep_ladders([], [], []) == []
+    mixed = keep_ladders(boxes, scores, labels, mixed_is_ladder=True)                # the box with both words counts as a ladder
+    assert [d.conf for d in mixed] == [0.9, 0.55]
