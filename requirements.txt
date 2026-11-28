@@ -5,3 +5,5 @@ anthropic>=0.80          # ssp/vlm_claude.py, tools/read_labels.py
 # ultralytics>=8.3       # tools/detect_ladders.py only; large (pulls torch). AGPL-3.0.
 pypdf>=5
 reportlab>=4
+pyyaml>=6               # config/*.yaml (bag topic names, robot connection)
+# kiss-icp>=1.2          # ssp/odometry.py, tools/run_odometry.py only. MIT.

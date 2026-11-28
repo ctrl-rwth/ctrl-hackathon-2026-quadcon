@@ -9,7 +9,7 @@ import math
 from typing import Callable, Iterator
 
 from . import layout as L
-from . import nav, scene
+from . import nav
 from .robot import SimRobot, wrap_angle
 
 DT = 0.1                      # s per tick
@@ -17,13 +17,13 @@ SPEED = 0.5                   # m/s
 TURN_RATE = 0.9               # rad/s
 PLAN_INFLATE = 0.5            # m: robot radius 0.42 + margin
 STANDOFFS = (1.0, 1.2, 0.9, 1.5, 0.8)   # camera-to-tag distances to try, in this order
-CAMERA_OFFSET = scene.HEAD_X + scene.CAMERA_AHEAD_OF_LIDAR   # camera ahead of the body centre
 
 
-def base_pose_for(ladder: L.Ladder, distance_m: float) -> tuple[float, float, float]:
-    """Body pose that puts the camera `distance_m` in front of the ladder's tag, looking at it."""
+def base_pose_for(ladder: L.Ladder, distance_m: float, camera_offset: float) -> tuple[float, float, float]:
+    """Body pose that puts the camera `distance_m` in front of the ladder's tag, looking at it.
+    `camera_offset` is how far the camera sits ahead of the body centre (SimRobot.camera_offset)."""
     cx, cy, yaw = ladder.inspection_pose(distance_m)
-    return cx - CAMERA_OFFSET * math.cos(yaw), cy - CAMERA_OFFSET * math.sin(yaw), yaw
+    return cx - camera_offset * math.cos(yaw), cy - camera_offset * math.sin(yaw), yaw
 
 
 def _turn(robot: SimRobot, yaw: float) -> Iterator[None]:
@@ -54,7 +54,7 @@ def patrol(robot: SimRobot, on_tick: Callable[[str], None]) -> list[dict]:
         lad = min(todo, key=lambda l: math.hypot(l.xy[0] - here[0], l.xy[1] - here[1]))
         todo.remove(lad)
         for dist in STANDOFFS:
-            bx, by, yaw = base_pose_for(lad, dist)
+            bx, by, yaw = base_pose_for(lad, dist, robot.camera_offset)
             path = grid.plan(here, (bx, by))
             if path:
                 break

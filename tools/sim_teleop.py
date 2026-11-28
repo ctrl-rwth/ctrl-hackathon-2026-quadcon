@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Drive the robot through the MuJoCo mock site with the keyboard.
 
-    python tools/sim_teleop.py [--record out/sim/teleop] [--lidar 1615|5515]
+    python tools/sim_teleop.py [--record out/sim/teleop]
 
 Keys (click the 3D view first):
     UP / DOWN       faster forward / backward (steps of 0.1 m/s, max 1.0)
     LEFT / RIGHT    turn left / right (steps of 0.2 rad/s)
     , / .           sidestep left / right
     ENTER           stop
-    ;               save one camera frame + LiDAR scan (needs --record)
+    ;               save one camera frame now (needs --record)
 
-With --record every camera frame at 2 Hz is stored in the layout described in sim/recorder.py.
+With --record the LiDAR (10 Hz), the IMU and a camera frame every 0.5 s are stored in the layout
+of an extracted bag (sim/recorder.py). Sensor preset: SSP_SIM_SENSORS=bag|sheet.
 The robot slides along walls and ladders instead of walking through them.
 """
 from __future__ import annotations
@@ -38,12 +39,11 @@ KEY_COMMA, KEY_PERIOD, KEY_SEMICOLON = 44, 46, 59
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--record", metavar="DIR", help="store camera frames and LiDAR scans here")
-    ap.add_argument("--lidar", choices=("1615", "5515"), default="1615")
     ap.add_argument("--seconds", type=float, default=0.0, help="close by itself after this long (for tests)")
     a = ap.parse_args()
 
-    robot = SimRobot(lidar_variant=a.lidar)
-    rec = Recorder(robot, Path(a.record), a.lidar) if a.record else None
+    robot = SimRobot()
+    rec = Recorder(robot, Path(a.record)) if a.record else None
     cmd = {"v": 0.0, "w": 0.0, "lat": 0.0, "snap": False}
     clamp = lambda x, lim: max(-lim, min(lim, round(x, 2)))
 
@@ -78,12 +78,11 @@ def main() -> int:
             with viewer.lock():
                 robot.drive(cmd["v"], cmd["w"], DT, cmd["lat"])
             tick += 1
-            if rec and (cmd["snap"] or tick % round(0.5 / DT) == 0):
-                ids = rec.save(robot.capture(), robot.lidar_scan() if cmd["snap"] else None,
-                               "snapshot" if cmd["snap"] else "")
-                if cmd["snap"] or ids:
-                    print(f"t={robot.time:6.1f} s  pose=({robot.pose.x:.2f}, {robot.pose.y:.2f}, "
-                          f"{robot.pose.yaw:+.2f})  ArUco ids in view: {ids}")
+            if rec and (cmd["snap"] or tick % round(0.1 / DT) == 0):      # one LiDAR revolution = 0.1 s
+                photo = cmd["snap"] or tick % round(0.5 / DT) == 0
+                rec.tick("snapshot" if cmd["snap"] else "", camera=photo, lidar=tick % round(0.1 / DT) == 0)
+                if photo:
+                    print(f"t={robot.time:6.1f} s  pose=({robot.pose.x:.2f}, {robot.pose.y:.2f}, {robot.pose.yaw:+.2f})")
             cmd["snap"] = False
             viewer.sync()
             time.sleep(max(0.0, DT - (time.perf_counter() - t0)))
