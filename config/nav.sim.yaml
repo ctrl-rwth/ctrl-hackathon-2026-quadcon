@@ -23,3 +23,13 @@ planner:
 
 follower:
   stop_half_width_m: 0.47          # the disc + 0.05: the strip must be as wide as what the simulator stops
+  # The disc's rim is 0.42 - 0.34 = 0.08 m ahead of the LiDAR; the B2's nose is 0.21 m ahead of
+  # it. With the B2's number the strip was 0.13 m longer than this robot, and a taught waypoint
+  # that brings the disc to 0.50 m from a wall (the LiDAR to 0.16 m) could never be reached: in
+  # the first complete run of site default 84 of 661 waypoints were given up that way.
+  nose_m: 0.08
+  # The shortest strip. Not nose_m + 0.05 as on the B2: the simulator counts a contact 0.10 m
+  # before a ladder's feet (sim/generate.py, Ladder.footprint), and the lowest point of a leaning
+  # ladder that the strip counts (0.12 m above the floor) is another 0.08 m behind the feet at
+  # 56 deg. 0.08 + 0.10 + 0.08 = 0.26.
+  stop_min_m: 0.26
