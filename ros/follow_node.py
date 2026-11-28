@@ -34,7 +34,8 @@ the same clock. On the robot they are (the drivers stamp with system time). Repl
 `ros2 bag play <bag> --clock` and `--ros-args -p use_sim_time:=true` here; without that every
 pose looks hours old and the command stays zero ("stale pose"), which is the safe side.
 
-Does NOT talk to unitree_sdk2: see ros/unitree_adapter.py for the one stub and what it needs.
+Does not talk to the robot itself: armed towards /cmd_vel, ros/unitree_bridge.py turns the
+commands into the B2's Move and StopMove requests (config/nav.b2.yaml).
 """
 from __future__ import annotations
 
