@@ -1,0 +1,4 @@
+# Extras for the MuJoCo mock site (sim/, tools/sim_*.py). Laptop only: not needed on the robot.
+-r requirements.txt
+mujoco>=3.2            # MjSpec.attach; developed with 4.0.1
+opencv-python-headless>=4.7   # ArUco generation and detection

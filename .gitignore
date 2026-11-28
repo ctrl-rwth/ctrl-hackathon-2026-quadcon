@@ -3,3 +3,7 @@ __pycache__/
 out/
 *.pyc
 .venv/
+sim/assets/b2/
+data/
+*.pt
+runs/

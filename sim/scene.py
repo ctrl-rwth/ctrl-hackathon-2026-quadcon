@@ -1,0 +1,209 @@
+"""`Site` -> MuJoCo model with the robot in it.
+
+The site is written as MJCF text (so it can be saved and opened in any MuJoCo viewer); the
+robot is attached with `MjSpec`. If Unitree's B2 model has been fetched into
+`sim/assets/b2/` (see `tools/fetch_b2_model.sh`) it is used; otherwise a box stand-in
+with the same sensor head is used, so everything runs without the download.
+"""
+from __future__ import annotations
+
+import math
+from pathlib import Path
+
+import mujoco
+import numpy as np
+
+from . import ladders, textures
+from . import layout as L
+
+ROOT = Path(__file__).resolve().parent
+B2_XML = ROOT / "assets" / "b2" / "b2.xml"
+DEFAULT_BUILD_DIR = ROOT.parent / "out" / "sim"
+ROBOT_PREFIX = "b2/"
+
+# Sensor head, taken from context/03-robot/robot-measurements.md.
+CAMERA_HEIGHT = 0.78        # m above the floor. CONFIRM: read with the robot on a stand
+LIDAR_HEIGHT = 0.715        # m above the floor
+CAMERA_AHEAD_OF_LIDAR = 0.08
+HEAD_X = 0.342              # m ahead of the body centre: where the B2 model has its front sensor. CONFIRM
+CAMERA_RES = (1280, 800)    # D457 RGB, global shutter
+CAMERA_FOVY_DEG = 65.0      # D457 RGB vertical FOV; with square pixels this gives 91 deg horizontal
+
+# Unitree's stand pose (b2_stand_example.py): hip, thigh, calf for FR, FL, RR, RL.
+STAND_POSE = np.array([0.0, 0.67, -1.3] * 4)
+
+_KIND_MATERIAL = {"wall": "wall", "column": "wall", "partition": "plasterboard", "bigbag": "bigbag",
+                  "pallet": "wood", "timber": "wood", "barrier": "barrier"}
+
+_PROXY_ROBOT = """
+<mujoco model="b2_proxy">
+  <worldbody>
+    <body name="base_link" pos="0 0 0.6">
+      <freejoint name="floating_base_joint"/>
+      <geom type="box" size="0.42 0.16 0.09" rgba="0.72 0.72 0.72 1" mass="40" group="1"/>
+      <geom type="box" size="0.05 0.03 0.25" pos="0.33 0.19 -0.27" rgba="0.6 0.6 0.6 1" group="1"/>
+      <geom type="box" size="0.05 0.03 0.25" pos="0.33 -0.19 -0.27" rgba="0.6 0.6 0.6 1" group="1"/>
+      <geom type="box" size="0.05 0.03 0.25" pos="-0.33 0.19 -0.27" rgba="0.6 0.6 0.6 1" group="1"/>
+      <geom type="box" size="0.05 0.03 0.25" pos="-0.33 -0.19 -0.27" rgba="0.6 0.6 0.6 1" group="1"/>
+      <geom type="sphere" size="0.032" pos="0.33 0.19 -0.52" rgba="0.15 0.15 0.15 1" group="1"/>
+      <geom type="sphere" size="0.032" pos="0.33 -0.19 -0.52" rgba="0.15 0.15 0.15 1" group="1"/>
+      <geom type="sphere" size="0.032" pos="-0.33 0.19 -0.52" rgba="0.15 0.15 0.15 1" group="1"/>
+      <geom type="sphere" size="0.032" pos="-0.33 -0.19 -0.52" rgba="0.15 0.15 0.15 1" group="1"/>
+    </body>
+  </worldbody>
+</mujoco>
+"""
+
+
+def _f(values) -> str:
+    return " ".join(f"{v:.9g}" for v in values)
+
+
+def _quat(rot: np.ndarray) -> str:
+    q = np.zeros(4)
+    mujoco.mju_mat2Quat(q, np.asarray(rot, float).reshape(9))
+    return _f(q)
+
+
+def _box_xml(b: L.Box) -> str:
+    sx, sy, sz = b.size
+    if b.kind != "pallet":
+        return (f'<geom name="{b.name}" type="box" size="{_f((sx / 2, sy / 2, sz / 2))}" '
+                f'pos="{_f((*b.center, b.z0 + sz / 2))}" euler="0 0 {b.yaw_deg:.5g}" '
+                f'material="{_KIND_MATERIAL[b.kind]}"/>')
+    # Pallets: deck, three runners and three bottom boards per layer, so the gaps are real.
+    n = max(1, round(sz / L.PALLET_H))
+    rows = [f'<body name="{b.name}" pos="{_f((*b.center, b.z0))}" euler="0 0 {b.yaw_deg:.5g}">']
+    for k in range(n):
+        z = k * L.PALLET_H
+        rows.append(f'<geom name="{b.name}/deck{k}" type="box" size="{_f((sx / 2, sy / 2, 0.011))}" '
+                    f'pos="0 0 {z + L.PALLET_H - 0.011:.5g}" material="wood"/>')
+        for j, y in enumerate((-sy / 2 + 0.05, 0.0, sy / 2 - 0.05)):
+            rows.append(f'<geom name="{b.name}/runner{k}_{j}" type="box" size="{_f((sx / 2, 0.05, 0.05))}" '
+                        f'pos="0 {y:.5g} {z + 0.072:.5g}" material="wood"/>')
+            rows.append(f'<geom name="{b.name}/bottom{k}_{j}" type="box" size="{_f((sx / 2, 0.05, 0.011))}" '
+                        f'pos="0 {y:.5g} {z + 0.011:.5g}" material="wood"/>')
+    rows.append("</body>")
+    return "\n".join(rows)
+
+
+def _ladder_xml(lad: L.Ladder) -> str:
+    i = lad.ladder_id
+    rows = [f'<body name="ladder_{i}" pos="{_f((*lad.xy, lad.base_height_m))}" euler="0 0 {lad.aisle_yaw_deg:.5g}">']
+    for p in ladders.ladder_parts(lad):
+        collide = "" if p.collide else ' contype="0" conaffinity="0"'
+        rows.append(f'<geom name="{i}/{p.name}" type="box" size="{_f(p.half_size)}" pos="{_f(p.pos)}" '
+                    f'quat="{_quat(p.rot)}" material="{p.material}"{collide}/>')
+    for name, height, (w, h) in (("tag", L.TAG_HEIGHT, (L.TAG_SIZE, L.TAG_SIZE)),
+                                 ("label", ladders.label_height(lad), L.LABEL_SIZE)):
+        pos, rot = ladders.sticker_pose(lad, height)
+        rows.append(f'<geom name="{i}/{name}" type="box" size="{_f((w / 2, h / 2, 0.001))}" pos="{_f(pos)}" '
+                    f'quat="{_quat(rot)}" material="{name}_{i}" contype="0" conaffinity="0"/>')
+    rows.append("</body>")
+    return "\n".join(rows)
+
+
+def site_xml(site: L.Site, texture_files: dict[str, Path]) -> str:
+    """The site without a robot, as MJCF."""
+    x0, y0, x1, y1 = site.bounds
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    tex = "\n".join(f'<texture name="{k}" type="2d" file="{v}"/>' for k, v in texture_files.items())
+    sticker_mats = "\n".join(
+        f'<material name="{kind}_{l.ladder_id}" texture="{kind}_{l.ladder_id}" specular="0.05" shininess="0.1"/>'
+        for l in site.ladders for kind in ("tag", "label"))
+    pallets = [L.Box(f"pallet_{l.ladder_id}", "pallet", l.xy, (*L.PALLET_SIZE, L.PALLET_H), l.aisle_yaw_deg + 90)
+               for l in site.ladders if l.on_pallet]
+    lamps = "\n".join(
+        f'<light name="lamp_{k}" pos="{_f((x, y, L.WALL_H + 0.6))}" dir="0 0 -1" diffuse="0.5 0.5 0.48" '
+        f'specular="0.1 0.1 0.1" castshadow="{"true" if k < 3 else "false"}" cutoff="80" attenuation="1 0 0.012"/>'
+        for k, (x, y) in enumerate(((5, 5), (11.2, 5), (14.4, 2.5), (14.4, 7.5), (2.5, 2.5), (7.5, 7.5))))
+    return f"""
+<mujoco model="site_safety_patrol_mock_site">
+  <compiler angle="degree"/>
+  <option timestep="0.005"/>
+  <statistic center="{cx:.3g} {cy:.3g} 1" extent="12"/>
+  <visual>
+    <global offwidth="1920" offheight="1200" azimuth="-110" elevation="-50"/>
+    <quality shadowsize="4096" offsamples="4"/>
+    <headlight ambient="0.42 0.42 0.42" diffuse="0.25 0.25 0.25" specular="0 0 0"/>
+    <map znear="0.004" zfar="8"/>
+    <rgba haze="0.75 0.8 0.85 1"/>
+  </visual>
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1="0.78 0.83 0.88" rgb2="0.55 0.6 0.65" width="256" height="1536"/>
+    {tex}
+    <material name="floor" texture="floor" texuniform="true" texrepeat="0.25 0.25" reflectance="0.03"/>
+    <material name="wall" rgba="0.66 0.67 0.67 1"/>
+    <material name="plasterboard" rgba="0.86 0.85 0.8 1"/>
+    <material name="bigbag" rgba="0.92 0.93 0.91 1"/>
+    <material name="wood" rgba="0.80 0.66 0.45 1"/>
+    <material name="barrier" rgba="0.85 0.2 0.12 1"/>
+    <material name="alu" rgba="0.78 0.79 0.80 1" specular="0.6" shininess="0.6"/>
+    <material name="red" rgba="0.8 0.12 0.1 1"/>
+    <material name="strap" rgba="0.85 0.1 0.08 1"/>
+    {sticker_mats}
+  </asset>
+  <worldbody>
+    <geom name="floor" type="plane" pos="{cx:.4g} {cy:.4g} 0" size="{(x1 - x0) / 2 + 2:.4g} {(y1 - y0) / 2 + 2:.4g} 0.1" material="floor"/>
+    {lamps}
+    <camera name="overview" pos="{cx:.4g} {cy - 1.5:.4g} 19" xyaxes="1 0 0 0 1 0" fovy="50"/>
+    {chr(10).join(_box_xml(b) for b in (*site.boxes, *pallets))}
+    {chr(10).join(_ladder_xml(l) for l in site.ladders)}
+  </worldbody>
+</mujoco>
+"""
+
+
+def _robot_spec() -> tuple[mujoco.MjSpec, bool]:
+    """The robot with its sensor head. Returns (spec, True if it is the real B2 model)."""
+    is_b2 = B2_XML.exists()
+    spec = mujoco.MjSpec.from_file(str(B2_XML)) if is_b2 else mujoco.MjSpec.from_string(_PROXY_ROBOT)
+    base = spec.body("base_link")
+    # Height of the head above the body centre is set in SimRobot once the standing height is known.
+    head = base.add_body(name="sensor_head", pos=[HEAD_X, 0, 0.2])
+    box, cyl = mujoco.mjtGeom.mjGEOM_BOX, mujoco.mjtGeom.mjGEOM_CYLINDER
+    visual = dict(contype=0, conaffinity=0, group=1, density=0)
+    head.add_geom(name="lidar_body", type=cyl, size=[0.05, 0.05, 0], pos=[0, 0, 0],
+                  rgba=[0.1, 0.1, 0.1, 1], **visual)
+    head.add_geom(name="lidar_base", type=cyl, size=[0.052, 0.035, 0], pos=[0, 0, -0.085],
+                  rgba=[0.75, 0.75, 0.75, 1], **visual)
+    dz = CAMERA_HEIGHT - LIDAR_HEIGHT
+    head.add_geom(name="camera_body", type=box, size=[0.013, 0.062, 0.015], pos=[CAMERA_AHEAD_OF_LIDAR - 0.016, 0, dz],
+                  rgba=[0.05, 0.05, 0.05, 1], **visual)
+    head.add_geom(name="camera_mount", type=box, size=[0.04, 0.045, 0.012], pos=[0.02, 0, dz - 0.028],
+                  rgba=[0.05, 0.05, 0.05, 1], **visual)
+    base.add_geom(name="payload_box", type=box, size=[0.21, 0.15, 0.07], pos=[0.0, 0, 0.2],
+                  rgba=[0.9, 0.9, 0.88, 1], **visual)
+    head.add_site(name="lidar", pos=[0, 0, 0], size=[0.005, 0.005, 0.005])
+    head.add_camera(name="d457", pos=[CAMERA_AHEAD_OF_LIDAR, 0, dz], fovy=CAMERA_FOVY_DEG,
+                    quat=camera_quat(pitch_deg=0.0))
+    return spec, is_b2
+
+
+def camera_quat(pitch_deg: float) -> np.ndarray:
+    """Quaternion of a forward-looking camera in the head frame, pitched up by `pitch_deg`.
+
+    MuJoCo cameras look along their -z with +y up, so camera x = body -y and camera y = body +z.
+    """
+    p = math.radians(pitch_deg)
+    x = np.array([0.0, -1.0, 0.0])
+    y = np.array([-math.sin(p), 0.0, math.cos(p)])
+    q = np.zeros(4)
+    mujoco.mju_mat2Quat(q, np.column_stack([x, y, np.cross(x, y)]).reshape(9))
+    return q
+
+
+def build(site: L.Site | None = None, build_dir: Path = DEFAULT_BUILD_DIR) -> tuple[mujoco.MjModel, dict]:
+    """Compile the site with the robot. Returns (model, info); also writes `site.xml` to `build_dir`."""
+    site = site or L.default_site()
+    build_dir = Path(build_dir).resolve()
+    files = textures.write_all(site, build_dir / "textures")
+    xml = site_xml(site, files)
+    (build_dir / "site.xml").write_text(xml, encoding="utf-8")       # the site alone, for any viewer
+    spec = mujoco.MjSpec.from_string(xml)
+    robot, is_b2 = _robot_spec()
+    x, y, _ = site.start_pose
+    frame = spec.worldbody.add_frame(pos=[x, y, 0])
+    spec.attach(robot, prefix=ROBOT_PREFIX, frame=frame)
+    model = spec.compile()
+    return model, {"site": site, "is_b2_model": is_b2, "build_dir": build_dir}

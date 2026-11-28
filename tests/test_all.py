@@ -190,3 +190,50 @@ def test_examples_roundtrip_and_render(tmp_path):
     page = render(recs)
     assert "L-002" in page and "Not OK" in page and "leaning too steep" in page
     assert LadderRecord.from_dict(json.loads(recs[0].to_json())).angle.value_deg == 70.4
+
+
+# --- vlm_claude -------------------------------------------------------------
+
+def test_make_ask_builds_request_and_returns_text(tmp_path):
+    """The closure must send the images before the prompt and return only text blocks."""
+    from types import SimpleNamespace
+    from ssp.vlm_claude import make_ask
+
+    img = tmp_path / "a.jpg"
+    img.write_bytes(b"\xff\xd8\xff\xe0fakejpeg")
+    seen = {}
+
+    class FakeMessages:
+        def create(self, **kw):
+            seen.update(kw)
+            return SimpleNamespace(stop_reason="end_turn", content=[
+                SimpleNamespace(type="thinking", thinking=""),
+                SimpleNamespace(type="text", text='{"label_visible": true}'),
+            ])
+
+    fake_client = SimpleNamespace(beta=SimpleNamespace(messages=FakeMessages()))
+    ask = make_ask(model="claude-opus-5-5", client=fake_client)
+    out = ask("PROMPT", [str(img)])
+
+    assert out == '{"label_visible": true}'
+    content = seen["messages"][0]["content"]
+    assert content[0]["type"] == "image" and content[0]["source"]["media_type"] == "image/jpeg"
+    assert content[-1] == {"type": "text", "text": "PROMPT"}
+    assert seen["model"] == "claude-opus-5-5"
+
+
+def test_make_ask_refusal_gives_empty_string(tmp_path):
+    from types import SimpleNamespace
+    from ssp.vlm_claude import make_ask
+    from ssp.label_reader import parse_answer
+
+    img = tmp_path / "a.jpg"
+    img.write_bytes(b"x")
+
+    class FakeMessages:
+        def create(self, **kw):
+            return SimpleNamespace(stop_reason="refusal", content=[])
+
+    ask = make_ask(client=SimpleNamespace(beta=SimpleNamespace(messages=FakeMessages())))
+    sticker, extra = parse_answer(ask("P", [str(img)]))
+    assert sticker.readable is False and extra == {"parse_error": True}

@@ -15,9 +15,15 @@ photos + depth + point cloud  ->  LadderRecord (one per ladder)  ->  decide()  -
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                                   # 39 tests, < 1 s
+python -m pytest -q                                   # 41 tests, < 2 s, no network
 python tools/make_protocol.py examples/records.json out/protocol.html --date 2026-11-28
 python tools/inspect_bag.py /path/to/bag_folder       # first thing to do with any new bag
+
+export ANTHROPIC_API_KEY=...                          # label reader with a real VLM
+python tools/read_labels.py context/01-official/organisers-repo/site-safety-patrol/nesseler-data/photos out/label_readings.json
+
+pip install ultralytics                               # detector (large: torch); weights download on first run
+python tools/detect_ladders.py context/01-official/organisers-repo/site-safety-patrol/nesseler-data/photos out/detections
 ```
 
 ## What is where
@@ -28,12 +34,66 @@ python tools/inspect_bag.py /path/to/bag_folder       # first thing to do with a
 | `ssp/decide.py` | Record -> `OK` / `PLEASE_CHECK` / `NOT_OK` with reasons. All thresholds live in `Rules`. | Paul, Mara |
 | `ssp/protocol.py` | Records -> self-contained HTML protocol following nesseler's checklist. | Paul, Mara |
 | `ssp/label_reader.py` | Label photo -> `Sticker` via a vision-language model. Provider-agnostic: pass in `ask(prompt, image_paths) -> str`. | Judy |
+| `ssp/vlm_claude.py` | The `ask` function on the Anthropic SDK (Claude as the VLM). Needs `ANTHROPIC_API_KEY`. | Judy |
 | `ssp/geometry.py` | Depth/LiDAR points -> leaning angle with uncertainty, base height above floor. | Oguz |
 | `tools/inspect_bag.py` | Topics, rates, camera intrinsics, point cloud fields, TF of a bag. | Sita |
 | `tools/make_protocol.py` | `records.json` -> verdicts -> HTML. | Paul, Mara |
+| `tools/read_labels.py` | Runs the label reader with Claude over a photo folder, keeps raw answers. | Judy |
+| `tools/detect_ladders.py` | Ladder boxes from an Ultralytics YOLOv8 model pretrained on Open Images V7 (has a `Ladder` class). | Judy |
 
 Still to write (needs the bags): `tools/extract_frames.py` (bag -> images + depth), the ladder
 detector, the tracker that merges detections into one record per ladder.
+
+## Simulation: MuJoCo mock site
+
+The organisers' simulation only makes the B2 stand. `sim/` is our own mock site for testing the
+pipeline before a bag exists: a 10 x 10 m hall with columns, big bags, a partition and pallets,
+plus a corridor and two rooms, and eight ladders that cover every state in the brief.
+
+```bash
+pip install -r requirements-sim.txt
+tools/fetch_b2_model.sh                    # optional: Unitree's B2 model, 31 MB, BSD-3 (else a box stand-in)
+python tools/sim_tour.py out/sim/run       # scripted patrol -> rgb/, depth/, cloud/, frames.csv, ground_truth.json
+python tools/sim_teleop.py --record out/sim/teleop    # drive it yourself with the arrow keys
+```
+
+| Ladder | Type | State | Where |
+|---|---|---|---|
+| L1 | leaning, 70 deg | ok, inspected this month | hall |
+| L2 | leaning, 68 deg | inspection overdue (08/2026) | hall |
+| L3 | leaning, 82 deg | too steep | hall |
+| L4 | leaning, 56 deg | too flat | hall |
+| L5 | step | inspection grid empty | hall |
+| L6 | step | label dirty | hall |
+| L7 | step | spreader loose | room A |
+| L8 | leaning, 70 deg | standing on a pallet (14.4 cm) | room B |
+
+Every ladder carries two stickers on its aisle-side rail: an ArUco tag (`DICT_4X4_50`, id = ladder
+number, 48 mm marker on a 60 mm sticker) with its centre 40 cm above the feet, and a drawn inspection
+label directly above it. The tag gives the ladder's identity, so results can be scored against
+`ground_truth.json` without hand labelling.
+
+| File | Does |
+|---|---|
+| `sim/layout.py` | The site as data: walls, obstacles, ladders and their true states. Edit `default_site()` to change the course. |
+| `sim/ladders.py` | Ladder geometry and sticker positions. |
+| `sim/textures.py` | ArUco tags, inspection labels, floor. |
+| `sim/scene.py` | Site -> MuJoCo model with the robot and its sensor head. |
+| `sim/robot.py` | Pose control, D457 colour + depth, 32-ring LiDAR. |
+| `sim/nav.py`, `sim/tour.py` | A* on the known layout and the scripted patrol. |
+| `sim/recorder.py` | Writes frames in the layout we expect from bag extraction. |
+
+What it is and is not:
+
+- **No walking.** The body is moved kinematically; the legs only animate. No sway, slip or
+  motion blur, so angle and depth results from the simulation are optimistic.
+- Sensor heights (camera 0.78 m, LiDAR 0.715 m, camera 8 cm ahead) are the values measured on
+  the robot. Camera: 1280 x 800, 65 deg vertical FOV, no distortion; depth is aligned to
+  colour, invalid below 0.52 m, with range noise. LiDAR: 32 evenly spaced rings (`--lidar 1615`
+  or `5515`), not the real beam table. All of this is marked `CONFIRM` in the code.
+- The course dimensions, the ladder sizes and the inspection label are our own. The label is a
+  drawing, not a copy of a real one: reading it says nothing about reading nesseler's labels.
+- The tour knows the layout. It generates data; it is not evidence that navigation works.
 
 ## The decision rule
 
