@@ -1,0 +1,14 @@
+**
+!protocol/
+!leitstand/
+leitstand/*
+!leitstand/backend/
+!leitstand/api/
+!leitstand/frontend/
+**/.gradle/
+**/build/
+**/node_modules/
+**/dist/
+**/data/
+**/.env*
+**/.vercel/

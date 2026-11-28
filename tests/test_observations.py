@@ -7,7 +7,7 @@ import pytest
 
 from ssp import notify, observations as O
 from ssp.privacy import blur_regions
-from ssp.record import LadderRecord, Sticker
+from ssp.record import Sticker
 
 FRAMES = ["000010", "000020", "000030"]
 TODAY = dt.date(2026, 11, 28)
@@ -144,36 +144,30 @@ class FakeSender:
         self.sent.append((text, photo))
 
 
-def ladder(ladder_id, verdict, reasons=()):
-    return LadderRecord(ladder_id, verdict=verdict, reasons=list(reasons), photos=["000012.jpg"], position_map=(3.0, 4.0))
-
-
 def test_notifier_is_off_without_the_flag_or_without_a_sender():
     fake = FakeSender()
     off = notify.Notifier(fake, enabled=False)
-    assert not off.active and not off.ladder(ladder("A", "NOT_OK")) and not off.finish() and fake.sent == []
+    assert not off.active and not off.urgent("flames_or_smoke", "x", None) and not off.finish() and fake.sent == []
     assert not notify.Notifier(None, enabled=True).active
 
 
-def test_notifier_sends_not_ok_now_and_the_rest_once_at_the_end(tmp_path):
+def test_notifier_sends_urgent_now_and_the_rest_once_at_the_end(tmp_path):
+    """Site observations only: the ladders are sent by the Java protocol."""
     fake = FakeSender()
     n = notify.Notifier(fake, enabled=True, photo_dir=tmp_path)
-    assert n.ladder(ladder("A", "NOT_OK", ["inspection overdue"])) is True
-    assert n.ladder(ladder("A", "NOT_OK", ["inspection overdue"])) is False       # the same ladder again: nothing
-    assert n.ladder(ladder("B", "PLEASE_CHECK")) is False and n.ladder(ladder("C", "OK")) is False
+    assert not hasattr(n, "ladder")
     assert n.urgent("flames_or_smoke", "smoke from a bin", "000030.jpg") is True
     assert n.urgent("flames_or_smoke", "smoke from a bin", "000031.jpg") is False  # one message per object
     n.routine("ESCAPE_ROUTES_FREE", "Please check: escape route at the east door")
-    assert len(fake.sent) == 2 and "NOT OK: ladder A" in fake.sent[0][0] and fake.sent[0][1] == tmp_path / "000012.jpg"
-    assert n.finish() is True and n.finish() is False
+    assert len(fake.sent) == 1 and "URGENT" in fake.sent[0][0] and fake.sent[0][1] == tmp_path / "000030.jpg"
+    assert n.finish("Site observations") is True and n.finish() is False
     summary = fake.sent[-1][0]
-    assert "PLEASE_CHECK: ladder B" in summary and "OK: ladder C" in summary and "escape route" in summary
-    assert "ladder A" not in summary and n.count == 3
+    assert summary.startswith("Site observations") and "escape route" in summary and n.count == 2
 
 
 def test_a_failed_message_does_not_raise():
     n = notify.Notifier(FakeSender(fail=True), enabled=True)
-    assert n.ladder(ladder("A", "NOT_OK")) is False and n.failures == ["network down"]
+    assert n.urgent("flames_or_smoke", "x", None) is False and n.failures == ["network down"]
 
 
 def test_environment_switch_and_no_token_in_repr(monkeypatch):
@@ -186,3 +180,6 @@ def test_environment_switch_and_no_token_in_repr(monkeypatch):
     assert n.active and "secret" not in repr(n.sender)
     monkeypatch.delenv("TELEGRAM_BOT_TOKEN")
     assert not notify.from_environment(".").active                       # flag alone does not either
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:secret")
+    monkeypatch.delenv("SSP_NOTIFY")
+    assert notify.from_environment(".", enabled=True).active             # run_patrol --telegram

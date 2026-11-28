@@ -1,11 +1,12 @@
 """Ground truth in the protocol's own schema: what a perfect inspection of a simulated ladder
 would write into a LadderRecord. Used by the evaluation and by the stand-in readers; the
-pipeline itself never sees it."""
+pipeline itself never sees it. The truth's verdict comes from the same Java protocol as the
+patrol's (ssp/java_protocol.py): there is only one rule set."""
 from __future__ import annotations
 
 from ssp import checklist as C
 from ssp import items as item_rules
-from ssp.decide import Rules, apply
+from ssp import java_protocol
 from ssp.record import DEFECT, OK, SETUP_LEANING, SETUP_STANDING, Angle, Check, LadderRecord, Sticker
 
 from . import layout as L
@@ -34,7 +35,8 @@ def truth_sticker(lad: L.Ladder) -> Sticker:
                    dirty=False, confidence=1.0)
 
 
-def truth_record(lad: L.Ladder, site: L.Site, rules: Rules = Rules()) -> LadderRecord:
+def truth_record(lad: L.Ladder, site: L.Site) -> LadderRecord:
+    """The record a perfect inspection would write (no verdict yet: see truth_rows)."""
     kind = lad.checklist_type
     rec = LadderRecord(
         ladder_id=lad.inventory_number or lad.ladder_id, inventory_number=lad.inventory_number or None,
@@ -55,16 +57,21 @@ def truth_record(lad: L.Ladder, site: L.Site, rules: Rules = Rules()) -> LadderR
         else:
             rec.items[item.id] = Check(OK, confidence=1.0, evidence=["truth"])
     item_rules.normalise(rec)
-    return apply(rec, site.date, rules)
+    return rec
 
 
 def truth_rows(site: L.Site) -> list[dict]:
     """site.ground_truth() plus, per ladder, the truth record and where the ladder is."""
     import json
+    import tempfile
+    from pathlib import Path
     rows = site.ground_truth()
-    for row, lad in zip(rows, site.ladders):
-        rec = truth_record(lad, site)
+    records = [truth_record(lad, site) for lad in site.ladders]
+    with tempfile.TemporaryDirectory(prefix="truth-") as work:
+        verdicts = java_protocol.verdicts(records, Path(work), site.date)
+    for row, rec, verdict in zip(rows, records, verdicts):
+        rec.verdict = verdict
         row["record"] = json.loads(rec.to_json())
         row["position_map"] = list(rec.position_map)
-        row["truth_verdict"] = rec.verdict
+        row["truth_verdict"] = verdict
     return rows

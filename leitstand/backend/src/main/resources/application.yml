@@ -1,0 +1,41 @@
+server:
+  port: ${LEITSTAND_PORT:8090}
+  address: ${LEITSTAND_BIND_ADDRESS:0.0.0.0}
+  servlet:
+    session:
+      timeout: 12h
+      cookie:
+        name: LEITSTAND_SESSION
+        http-only: true
+        same-site: strict
+spring:
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+  servlet:
+    multipart:
+      max-file-size: 15MB
+      max-request-size: 20MB
+  mvc:
+    async:
+      request-timeout: -1
+leitstand:
+  public-demo: ${LEITSTAND_PUBLIC_DEMO:false}
+  public-origin: ${LEITSTAND_PUBLIC_ORIGIN:}
+  seed-demo: ${LEITSTAND_SEED_DEMO:false}
+  data-dir: ${LEITSTAND_DATA_DIR:./data}
+  demo-mode: ${LEITSTAND_DEMO_MODE:false}
+  robot-gateway: ${LEITSTAND_ROBOT_GATEWAY:mock}          # mock | rosbridge
+  rosbridge-url: ${ROBOT_ROSBRIDGE_URL:}
+  video-base: ${ROBOT_VIDEO_BASE:}
+  base-url: ${LEITSTAND_BASE_URL:http://localhost:8090}
+  location: ${LEITSTAND_LOCATION:Testfläche}
+  viewer-pin: ${LEITSTAND_VIEWER_PIN:}
+  manager-pin: ${LEITSTAND_MANAGER_PIN:}
+  ingest-token: ${LEITSTAND_INGEST_TOKEN:}
+  min-confidence: 0.8
+  min-battery-percent: 25
+  min-localization-quality: 0.6
+  telegram: ${LEITSTAND_TELEGRAM:false}
+logging:
+  pattern:
+    console: '%d{HH:mm:ss.SSS} %-5level %logger{20} - %msg%n'

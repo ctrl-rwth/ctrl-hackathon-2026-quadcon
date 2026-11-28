@@ -1,0 +1,43 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '3.3.5'
+    id 'io.spring.dependency-management' version '1.1.6'
+}
+
+group = 'quadcon'
+version = '0.1.0'
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'quadcon:ladder-protocol'               // protocol/ (composite build)
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    implementation 'org.xerial:sqlite-jdbc:3.46.1.3'
+    implementation 'com.fasterxml.jackson.dataformat:jackson-dataformat-yaml'
+    implementation 'com.networknt:json-schema-validator:1.5.2'   // validates against leitstand/api/openapi.yaml
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+}
+
+// Bytecode for Java 17 (Jetson), builds on any newer JDK.
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+    options.encoding = 'UTF-8'
+}
+
+// The OpenAPI contract is the single source of the validation schema.
+processResources {
+    from('../api/openapi.yaml') { into 'contract' }
+    from('../frontend/dist') { into 'static' }
+}
+
+bootJar {
+    archiveFileName = 'leitstand.jar'
+}
+
+test {
+    useJUnitPlatform()
+    testLogging { events 'failed'; exceptionFormat 'full' }
+}

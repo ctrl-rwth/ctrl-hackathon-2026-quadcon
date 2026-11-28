@@ -1,0 +1,246 @@
+﻿ladder_id;inspected_at;ladder_type;material;manufacturer;article_number;next_inspection;item_no;section;item;phase;status;confidence;remark;photo;verdict;map_ladder_id
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;1.1;Holme;Verformung;1;OK;1,00;;photos/L11.jpg;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;1.2;Holme;Beschädigung (z.B. Risse);1;OK;1,00;;photos/L11.jpg;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;1.3;Holme;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L11.jpg;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;1.4;Holme;Abnutzung;2;OK;1,00;;photos/L11.jpg;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;1.5;Holme;Schutzbehandlung (bei Holz);2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;2.1;Sprossen/Stufen/Plattform;Verformung;1;OK;1,00;;photos/L11.jpg;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;2.2;Sprossen/Stufen/Plattform;Beschädigung;1;OK;1,00;;photos/L11.jpg;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;2.3;Sprossen/Stufen/Plattform;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L11.jpg;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;2.4;Sprossen/Stufen/Plattform;Verbindung zum Holm (z.B. Bördelung, Schraub-/Niet-Verbindung, Schweißnaht);1;OK;1,00;;photos/L11.jpg;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;2.5;Sprossen/Stufen/Plattform;Abnutzung (z.B. Trittfläche, Plattformauflage);2;OK;1,00;;photos/L11.jpg;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;3.1;Spreizsicherung;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L11.jpg;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;3.2;Spreizsicherung;Funktionsfähigkeit;1;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;3.3;Spreizsicherung;Beschädigung;1;OK;1,00;;photos/L11.jpg;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;4.1;Beschlagteile;Beschädigung/Korrosion;1;OK;1,00;;photos/L11.jpg;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;4.2;Beschlagteile;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L11.jpg;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;4.3;Beschlagteile;Funktionsfähigkeit;1;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;4.4;Beschlagteile;Abnutzung;2;OK;1,00;;photos/L11.jpg;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;4.5;Beschlagteile;Schmierung (mechanische Teile);2;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;5.1;Leiter-/Trittfüße/Rollen;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L11.jpg;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;5.2;Leiter-/Trittfüße/Rollen;Abnutzung/Beschädigung;2;OK;1,00;;photos/L11.jpg;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;5.3;Leiter-/Trittfüße/Rollen;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;6.1;Zubehör (z.B. Holmverlängerung, Fußverbreiterung, Wandabstützung);Vollständigkeit/Befestigung;2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;7.1;Kennzeichnung;Betriebsanleitung (z.B. Piktogramm);2;OK;1,00;;photos/L11.jpg;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;Z1;Zusatzpunkte (DGUV Information 208-016);Keine Flickung oder Bandage am Holm;1;OK;1,00;;photos/L11.jpg;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;Z2;Zusatzpunkte (DGUV Information 208-016);Keine Verschmutzung (Öl, Farbe, Schmutz);2;OK;1,00;;photos/L11.jpg;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;Z3.1;Prüfplakette;Prüfplakette vorhanden und lesbar;2;OK;1,00;;photos/L11.jpg;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;Z3.2;Prüfplakette;Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten);1;OK;1,00;gültig bis 07/2027;photos/L11.jpg;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;S1;Standort;Anstellwinkel;1;NOT_CHECKED;;kein Winkel gemessen;;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;S2;Standort;Aufstellfläche (nicht auf Palette);1;DEFECT;0,90;Leiter steht auf einer Palette;photos/L11.jpg;NOT_OK;L11
+INV-9910;2026-11-28T12:00+01:00;Mehrzweckleiter;Aluminium;Nordholm;NO-350;07/2027;K8;Kontrollergebnis;Leiter sofort aussondern (nicht verwenden);;;;MANGEL S2 Standort: Aufstellfläche (nicht auf Palette) – Leiter steht auf einer Palette (0,90) | OFFEN 3.2 Spreizsicherung: Funktionsfähigkeit – kein Befund von der Erkennung geliefert | OFFEN 4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert | OFFEN 4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert | OFFEN S1 Standort: Anstellwinkel – kein Winkel gemessen;photos/L11.jpg;NOT_OK;L11
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;1.1;Holme;Verformung;1;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;1.2;Holme;Beschädigung (z.B. Risse);1;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;1.3;Holme;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;1.4;Holme;Abnutzung;2;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;1.5;Holme;Schutzbehandlung (bei Holz);2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;2.1;Sprossen/Stufen/Plattform;Verformung;1;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;2.2;Sprossen/Stufen/Plattform;Beschädigung;1;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;2.3;Sprossen/Stufen/Plattform;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;2.4;Sprossen/Stufen/Plattform;Verbindung zum Holm (z.B. Bördelung, Schraub-/Niet-Verbindung, Schweißnaht);1;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;2.5;Sprossen/Stufen/Plattform;Abnutzung (z.B. Trittfläche, Plattformauflage);2;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;3.1;Spreizsicherung;Vollständigkeit/Befestigung;1;DEFECT;1,00;spreader missing;photos/L8.jpg;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;3.2;Spreizsicherung;Funktionsfähigkeit;1;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;3.3;Spreizsicherung;Beschädigung;1;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;4.1;Beschlagteile;Beschädigung/Korrosion;1;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;4.2;Beschlagteile;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;4.3;Beschlagteile;Funktionsfähigkeit;1;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;4.4;Beschlagteile;Abnutzung;2;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;4.5;Beschlagteile;Schmierung (mechanische Teile);2;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;5.1;Leiter-/Trittfüße/Rollen;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;5.2;Leiter-/Trittfüße/Rollen;Abnutzung/Beschädigung;2;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;5.3;Leiter-/Trittfüße/Rollen;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;6.1;Zubehör (z.B. Holmverlängerung, Fußverbreiterung, Wandabstützung);Vollständigkeit/Befestigung;2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;7.1;Kennzeichnung;Betriebsanleitung (z.B. Piktogramm);2;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;Z1;Zusatzpunkte (DGUV Information 208-016);Keine Flickung oder Bandage am Holm;1;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;Z2;Zusatzpunkte (DGUV Information 208-016);Keine Verschmutzung (Öl, Farbe, Schmutz);2;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;Z3.1;Prüfplakette;Prüfplakette vorhanden und lesbar;2;OK;1,00;;photos/L8.jpg;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;Z3.2;Prüfplakette;Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten);1;OK;1,00;gültig bis 03/2027;photos/L8.jpg;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;S1;Standort;Anstellwinkel;1;NOT_APPLICABLE;;kein Anstellwinkel bei diesem Leitertyp;;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;S2;Standort;Aufstellfläche (nicht auf Palette);1;OK;0,90;keine Palette erkannt;photos/L8.jpg;NOT_OK;L8
+INV-6845;2026-11-28T12:00+01:00;Stehleiter;Stahl;Hochwerk;HO-528;03/2027;K8;Kontrollergebnis;Leiter sofort aussondern (nicht verwenden);;;;MANGEL 3.1 Spreizsicherung: Vollständigkeit/Befestigung – spreader missing (1,00) | OFFEN 3.2 Spreizsicherung: Funktionsfähigkeit – kein Befund von der Erkennung geliefert | OFFEN 4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert | OFFEN 4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert;photos/L8.jpg;NOT_OK;L8
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;1.1;Holme;Verformung;1;OK;1,00;;photos/L10.jpg;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;1.2;Holme;Beschädigung (z.B. Risse);1;OK;1,00;;photos/L10.jpg;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;1.3;Holme;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L10.jpg;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;1.4;Holme;Abnutzung;2;OK;1,00;;photos/L10.jpg;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;1.5;Holme;Schutzbehandlung (bei Holz);2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;2.1;Sprossen/Stufen/Plattform;Verformung;1;OK;1,00;;photos/L10.jpg;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;2.2;Sprossen/Stufen/Plattform;Beschädigung;1;DEFECT;1,00;rung missing;photos/L10.jpg;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;2.3;Sprossen/Stufen/Plattform;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L10.jpg;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;2.4;Sprossen/Stufen/Plattform;Verbindung zum Holm (z.B. Bördelung, Schraub-/Niet-Verbindung, Schweißnaht);1;OK;1,00;;photos/L10.jpg;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;2.5;Sprossen/Stufen/Plattform;Abnutzung (z.B. Trittfläche, Plattformauflage);2;OK;1,00;;photos/L10.jpg;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;3.1;Spreizsicherung;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L10.jpg;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;3.2;Spreizsicherung;Funktionsfähigkeit;1;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;3.3;Spreizsicherung;Beschädigung;1;OK;1,00;;photos/L10.jpg;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;4.1;Beschlagteile;Beschädigung/Korrosion;1;OK;1,00;;photos/L10.jpg;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;4.2;Beschlagteile;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L10.jpg;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;4.3;Beschlagteile;Funktionsfähigkeit;1;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;4.4;Beschlagteile;Abnutzung;2;OK;1,00;;photos/L10.jpg;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;4.5;Beschlagteile;Schmierung (mechanische Teile);2;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;5.1;Leiter-/Trittfüße/Rollen;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L10.jpg;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;5.2;Leiter-/Trittfüße/Rollen;Abnutzung/Beschädigung;2;OK;1,00;;photos/L10.jpg;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;5.3;Leiter-/Trittfüße/Rollen;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;6.1;Zubehör (z.B. Holmverlängerung, Fußverbreiterung, Wandabstützung);Vollständigkeit/Befestigung;2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;7.1;Kennzeichnung;Betriebsanleitung (z.B. Piktogramm);2;OK;1,00;;photos/L10.jpg;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;Z1;Zusatzpunkte (DGUV Information 208-016);Keine Flickung oder Bandage am Holm;1;OK;1,00;;photos/L10.jpg;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;Z2;Zusatzpunkte (DGUV Information 208-016);Keine Verschmutzung (Öl, Farbe, Schmutz);2;OK;1,00;;photos/L10.jpg;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;Z3.1;Prüfplakette;Prüfplakette vorhanden und lesbar;2;OK;1,00;;photos/L10.jpg;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;Z3.2;Prüfplakette;Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten);1;OK;1,00;gültig bis 07/2027;photos/L10.jpg;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;S1;Standort;Anstellwinkel;1;NOT_APPLICABLE;;kein Anstellwinkel bei diesem Leitertyp;;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;S2;Standort;Aufstellfläche (nicht auf Palette);1;OK;0,90;keine Palette erkannt;photos/L10.jpg;NOT_OK;L10
+INV-4622;2026-11-28T12:00+01:00;Stehleiter;Kunststoff;Hochwerk;HO-519;07/2027;K8;Kontrollergebnis;Leiter sofort aussondern (nicht verwenden);;;;MANGEL 2.2 Sprossen/Stufen/Plattform: Beschädigung – rung missing (1,00) | OFFEN 3.2 Spreizsicherung: Funktionsfähigkeit – kein Befund von der Erkennung geliefert | OFFEN 4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert | OFFEN 4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert;photos/L10.jpg;NOT_OK;L10
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;1.1;Holme;Verformung;1;OK;1,00;;photos/L1.jpg;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;1.2;Holme;Beschädigung (z.B. Risse);1;OK;1,00;;photos/L1.jpg;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;1.3;Holme;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L1.jpg;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;1.4;Holme;Abnutzung;2;OK;1,00;;photos/L1.jpg;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;1.5;Holme;Schutzbehandlung (bei Holz);2;OK;1,00;;photos/L1.jpg;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;2.1;Sprossen/Stufen/Plattform;Verformung;1;OK;1,00;;photos/L1.jpg;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;2.2;Sprossen/Stufen/Plattform;Beschädigung;1;OK;1,00;;photos/L1.jpg;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;2.3;Sprossen/Stufen/Plattform;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L1.jpg;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;2.4;Sprossen/Stufen/Plattform;Verbindung zum Holm (z.B. Bördelung, Schraub-/Niet-Verbindung, Schweißnaht);1;OK;1,00;;photos/L1.jpg;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;2.5;Sprossen/Stufen/Plattform;Abnutzung (z.B. Trittfläche, Plattformauflage);2;OK;1,00;;photos/L1.jpg;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;3.1;Spreizsicherung;Vollständigkeit/Befestigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;3.2;Spreizsicherung;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;3.3;Spreizsicherung;Beschädigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;4.1;Beschlagteile;Beschädigung/Korrosion;1;OK;1,00;;photos/L1.jpg;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;4.2;Beschlagteile;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L1.jpg;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;4.3;Beschlagteile;Funktionsfähigkeit;1;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;4.4;Beschlagteile;Abnutzung;2;OK;1,00;;photos/L1.jpg;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;4.5;Beschlagteile;Schmierung (mechanische Teile);2;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;5.1;Leiter-/Trittfüße/Rollen;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L1.jpg;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;5.2;Leiter-/Trittfüße/Rollen;Abnutzung/Beschädigung;2;OK;1,00;;photos/L1.jpg;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;5.3;Leiter-/Trittfüße/Rollen;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;6.1;Zubehör (z.B. Holmverlängerung, Fußverbreiterung, Wandabstützung);Vollständigkeit/Befestigung;2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;7.1;Kennzeichnung;Betriebsanleitung (z.B. Piktogramm);2;OK;1,00;;photos/L1.jpg;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;Z1;Zusatzpunkte (DGUV Information 208-016);Keine Flickung oder Bandage am Holm;1;OK;1,00;;photos/L1.jpg;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;Z2;Zusatzpunkte (DGUV Information 208-016);Keine Verschmutzung (Öl, Farbe, Schmutz);2;OK;1,00;;photos/L1.jpg;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;Z3.1;Prüfplakette;Prüfplakette vorhanden und lesbar;2;NOT_CHECKED;;keine Plakettendaten geliefert;;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;Z3.2;Prüfplakette;Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten);1;NOT_CHECKED;;Plakette nicht sicher gelesen, Gültigkeit nicht prüfbar;;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;S1;Standort;Anstellwinkel;1;OK;;70,6° ± 0,0° (2σ);photos/L1.jpg;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;S2;Standort;Aufstellfläche (nicht auf Palette);1;OK;0,90;keine Palette erkannt;photos/L1.jpg;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;ALLG;Allgemein;Eingabe/Identifikation;;NOT_CHECKED;;keine eindeutige Leiter-ID lesbar, Zuordnung vor Ort prüfen (Datei 004_L1.json);;PLEASE_CHECK;L1
+UNIDENTIFIED-1;2026-11-28T12:00+01:00;Steckleiter;Holz;;;;K8;Kontrollergebnis;Bitte prüfen;;;;OFFEN 4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert | OFFEN 4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert | OFFEN Z3.1 Prüfplakette: Prüfplakette vorhanden und lesbar – keine Plakettendaten geliefert | OFFEN Z3.2 Prüfplakette: Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten) – Plakette nicht sicher gelesen, Gültigkeit nicht prüfbar | HINWEIS keine eindeutige Leiter-ID lesbar, Zuordnung vor Ort prüfen (Datei 004_L1.json);photos/L1.jpg;PLEASE_CHECK;L1
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;1.1;Holme;Verformung;1;OK;1,00;;photos/L12.jpg;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;1.2;Holme;Beschädigung (z.B. Risse);1;OK;1,00;;photos/L12.jpg;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;1.3;Holme;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L12.jpg;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;1.4;Holme;Abnutzung;2;OK;1,00;;photos/L12.jpg;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;1.5;Holme;Schutzbehandlung (bei Holz);2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;2.1;Sprossen/Stufen/Plattform;Verformung;1;OK;1,00;;photos/L12.jpg;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;2.2;Sprossen/Stufen/Plattform;Beschädigung;1;OK;1,00;;photos/L12.jpg;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;2.3;Sprossen/Stufen/Plattform;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L12.jpg;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;2.4;Sprossen/Stufen/Plattform;Verbindung zum Holm (z.B. Bördelung, Schraub-/Niet-Verbindung, Schweißnaht);1;OK;1,00;;photos/L12.jpg;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;2.5;Sprossen/Stufen/Plattform;Abnutzung (z.B. Trittfläche, Plattformauflage);2;OK;1,00;;photos/L12.jpg;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;3.1;Spreizsicherung;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L12.jpg;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;3.2;Spreizsicherung;Funktionsfähigkeit;1;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;3.3;Spreizsicherung;Beschädigung;1;OK;1,00;;photos/L12.jpg;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;4.1;Beschlagteile;Beschädigung/Korrosion;1;OK;1,00;;photos/L12.jpg;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;4.2;Beschlagteile;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L12.jpg;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;4.3;Beschlagteile;Funktionsfähigkeit;1;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;4.4;Beschlagteile;Abnutzung;2;OK;1,00;;photos/L12.jpg;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;4.5;Beschlagteile;Schmierung (mechanische Teile);2;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;5.1;Leiter-/Trittfüße/Rollen;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L12.jpg;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;5.2;Leiter-/Trittfüße/Rollen;Abnutzung/Beschädigung;2;OK;1,00;;photos/L12.jpg;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;5.3;Leiter-/Trittfüße/Rollen;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;6.1;Zubehör (z.B. Holmverlängerung, Fußverbreiterung, Wandabstützung);Vollständigkeit/Befestigung;2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;7.1;Kennzeichnung;Betriebsanleitung (z.B. Piktogramm);2;OK;1,00;;photos/L12.jpg;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;Z1;Zusatzpunkte (DGUV Information 208-016);Keine Flickung oder Bandage am Holm;1;OK;1,00;;photos/L12.jpg;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;Z2;Zusatzpunkte (DGUV Information 208-016);Keine Verschmutzung (Öl, Farbe, Schmutz);2;OK;1,00;;photos/L12.jpg;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;Z3.1;Prüfplakette;Prüfplakette vorhanden und lesbar;2;OK;1,00;;photos/L12.jpg;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;Z3.2;Prüfplakette;Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten);1;DEFECT;1,00;Prüfung überfällig seit 10/2025;photos/L12.jpg;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;S1;Standort;Anstellwinkel;1;NOT_APPLICABLE;;kein Anstellwinkel bei diesem Leitertyp;;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;S2;Standort;Aufstellfläche (nicht auf Palette);1;OK;0,90;keine Palette erkannt;photos/L12.jpg;NOT_OK;L12
+INV-2180;2026-11-28T12:00+01:00;Podestleiter;Stahl;Nordholm;NO-415;10/2025;K8;Kontrollergebnis;Leiter sofort aussondern (nicht verwenden);;;;MANGEL Z3.2 Prüfplakette: Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten) – Prüfung überfällig seit 10/2025 (1,00) | OFFEN 3.2 Spreizsicherung: Funktionsfähigkeit – kein Befund von der Erkennung geliefert | OFFEN 4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert | OFFEN 4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert;photos/L12.jpg;NOT_OK;L12
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;1.1;Holme;Verformung;1;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;1.2;Holme;Beschädigung (z.B. Risse);1;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;1.3;Holme;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;1.4;Holme;Abnutzung;2;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;1.5;Holme;Schutzbehandlung (bei Holz);2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;2.1;Sprossen/Stufen/Plattform;Verformung;1;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;2.2;Sprossen/Stufen/Plattform;Beschädigung;1;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;2.3;Sprossen/Stufen/Plattform;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;2.4;Sprossen/Stufen/Plattform;Verbindung zum Holm (z.B. Bördelung, Schraub-/Niet-Verbindung, Schweißnaht);1;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;2.5;Sprossen/Stufen/Plattform;Abnutzung (z.B. Trittfläche, Plattformauflage);2;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;3.1;Spreizsicherung;Vollständigkeit/Befestigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;3.2;Spreizsicherung;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;3.3;Spreizsicherung;Beschädigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;4.1;Beschlagteile;Beschädigung/Korrosion;1;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;4.2;Beschlagteile;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;4.3;Beschlagteile;Funktionsfähigkeit;1;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;4.4;Beschlagteile;Abnutzung;2;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;4.5;Beschlagteile;Schmierung (mechanische Teile);2;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;5.1;Leiter-/Trittfüße/Rollen;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;5.2;Leiter-/Trittfüße/Rollen;Abnutzung/Beschädigung;2;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;5.3;Leiter-/Trittfüße/Rollen;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;6.1;Zubehör (z.B. Holmverlängerung, Fußverbreiterung, Wandabstützung);Vollständigkeit/Befestigung;2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;7.1;Kennzeichnung;Betriebsanleitung (z.B. Piktogramm);2;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;Z1;Zusatzpunkte (DGUV Information 208-016);Keine Flickung oder Bandage am Holm;1;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;Z2;Zusatzpunkte (DGUV Information 208-016);Keine Verschmutzung (Öl, Farbe, Schmutz);2;OK;1,00;;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;Z3.1;Prüfplakette;Prüfplakette vorhanden und lesbar;2;NOT_CHECKED;;Plakette nicht sicher gelesen (Konfidenz fehlt);photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;Z3.2;Prüfplakette;Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten);1;NOT_CHECKED;;Plakette nicht sicher gelesen, Gültigkeit nicht prüfbar;;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;S1;Standort;Anstellwinkel;1;OK;;69,6° ± 0,0° (2σ);photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;S2;Standort;Aufstellfläche (nicht auf Palette);1;OK;0,90;keine Palette erkannt;photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;ALLG;Allgemein;Eingabe/Identifikation;;NOT_CHECKED;;Leiter-ID INV-2834 nur unsicher gelesen, nicht verwendet;;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;ALLG;Allgemein;Eingabe/Identifikation;;NOT_CHECKED;;keine eindeutige Leiter-ID lesbar, Zuordnung vor Ort prüfen (Datei 006_L6.json);;PLEASE_CHECK;L6
+UNIDENTIFIED-2;2026-11-28T12:00+01:00;Schiebeleiter;Kunststoff;Kraxelwerk;KR-239;;K8;Kontrollergebnis;Bitte prüfen;;;;OFFEN 4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert | OFFEN 4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert | OFFEN Z3.1 Prüfplakette: Prüfplakette vorhanden und lesbar – Plakette nicht sicher gelesen (Konfidenz fehlt) | OFFEN Z3.2 Prüfplakette: Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten) – Plakette nicht sicher gelesen, Gültigkeit nicht prüfbar | HINWEIS Leiter-ID INV-2834 nur unsicher gelesen, nicht verwendet | HINWEIS keine eindeutige Leiter-ID lesbar, Zuordnung vor Ort prüfen (Datei 006_L6.json);photos/L6.jpg;PLEASE_CHECK;L6
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;1.1;Holme;Verformung;1;OK;1,00;;photos/L4.jpg;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;1.2;Holme;Beschädigung (z.B. Risse);1;OK;1,00;;photos/L4.jpg;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;1.3;Holme;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L4.jpg;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;1.4;Holme;Abnutzung;2;OK;1,00;;photos/L4.jpg;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;1.5;Holme;Schutzbehandlung (bei Holz);2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;2.1;Sprossen/Stufen/Plattform;Verformung;1;OK;1,00;;photos/L4.jpg;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;2.2;Sprossen/Stufen/Plattform;Beschädigung;1;OK;1,00;;photos/L4.jpg;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;2.3;Sprossen/Stufen/Plattform;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L4.jpg;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;2.4;Sprossen/Stufen/Plattform;Verbindung zum Holm (z.B. Bördelung, Schraub-/Niet-Verbindung, Schweißnaht);1;OK;1,00;;photos/L4.jpg;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;2.5;Sprossen/Stufen/Plattform;Abnutzung (z.B. Trittfläche, Plattformauflage);2;OK;1,00;;photos/L4.jpg;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;3.1;Spreizsicherung;Vollständigkeit/Befestigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;3.2;Spreizsicherung;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;3.3;Spreizsicherung;Beschädigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;4.1;Beschlagteile;Beschädigung/Korrosion;1;OK;1,00;;photos/L4.jpg;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;4.2;Beschlagteile;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L4.jpg;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;4.3;Beschlagteile;Funktionsfähigkeit;1;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;4.4;Beschlagteile;Abnutzung;2;OK;1,00;;photos/L4.jpg;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;4.5;Beschlagteile;Schmierung (mechanische Teile);2;NOT_CHECKED;;kein Befund von der Erkennung geliefert;;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;5.1;Leiter-/Trittfüße/Rollen;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L4.jpg;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;5.2;Leiter-/Trittfüße/Rollen;Abnutzung/Beschädigung;2;OK;1,00;;photos/L4.jpg;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;5.3;Leiter-/Trittfüße/Rollen;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;6.1;Zubehör (z.B. Holmverlängerung, Fußverbreiterung, Wandabstützung);Vollständigkeit/Befestigung;2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;7.1;Kennzeichnung;Betriebsanleitung (z.B. Piktogramm);2;OK;1,00;;photos/L4.jpg;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;Z1;Zusatzpunkte (DGUV Information 208-016);Keine Flickung oder Bandage am Holm;1;OK;1,00;;photos/L4.jpg;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;Z2;Zusatzpunkte (DGUV Information 208-016);Keine Verschmutzung (Öl, Farbe, Schmutz);2;OK;1,00;;photos/L4.jpg;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;Z3.1;Prüfplakette;Prüfplakette vorhanden und lesbar;2;NOT_CHECKED;;Plakette nicht sicher gelesen (Konfidenz fehlt);;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;Z3.2;Prüfplakette;Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten);1;NOT_CHECKED;;Plakette nicht sicher gelesen, Gültigkeit nicht prüfbar;;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;S1;Standort;Anstellwinkel;1;OK;;67,8° ± 0,0° (2σ);photos/L4.jpg;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;S2;Standort;Aufstellfläche (nicht auf Palette);1;OK;0,90;keine Palette erkannt;photos/L4.jpg;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;ALLG;Allgemein;Eingabe/Identifikation;;NOT_CHECKED;;Leiter-ID INV-2647 nur unsicher gelesen, nicht verwendet;;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;ALLG;Allgemein;Eingabe/Identifikation;;NOT_CHECKED;;keine eindeutige Leiter-ID lesbar, Zuordnung vor Ort prüfen (Datei 007_L4.json);;PLEASE_CHECK;L4
+UNIDENTIFIED-3;2026-11-28T12:00+01:00;Steckleiter;Stahl;Alpenstieg;AL-133;;K8;Kontrollergebnis;Bitte prüfen;;;;OFFEN 4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert | OFFEN 4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert | OFFEN Z3.1 Prüfplakette: Prüfplakette vorhanden und lesbar – Plakette nicht sicher gelesen (Konfidenz fehlt) | OFFEN Z3.2 Prüfplakette: Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten) – Plakette nicht sicher gelesen, Gültigkeit nicht prüfbar | HINWEIS Leiter-ID INV-2647 nur unsicher gelesen, nicht verwendet | HINWEIS keine eindeutige Leiter-ID lesbar, Zuordnung vor Ort prüfen (Datei 007_L4.json);photos/L4.jpg;PLEASE_CHECK;L4
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;1.1;Holme;Verformung;1;DEFECT;1,00;rail bent;photos/L2.jpg;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;1.2;Holme;Beschädigung (z.B. Risse);1;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;1.3;Holme;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;1.4;Holme;Abnutzung;2;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;1.5;Holme;Schutzbehandlung (bei Holz);2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;2.1;Sprossen/Stufen/Plattform;Verformung;1;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;2.2;Sprossen/Stufen/Plattform;Beschädigung;1;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;2.3;Sprossen/Stufen/Plattform;Scharfe Kanten, Splitter, Grat;2;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;2.4;Sprossen/Stufen/Plattform;Verbindung zum Holm (z.B. Bördelung, Schraub-/Niet-Verbindung, Schweißnaht);1;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;2.5;Sprossen/Stufen/Plattform;Abnutzung (z.B. Trittfläche, Plattformauflage);2;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;3.1;Spreizsicherung;Vollständigkeit/Befestigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;3.2;Spreizsicherung;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;3.3;Spreizsicherung;Beschädigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;4.1;Beschlagteile;Beschädigung/Korrosion;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;4.2;Beschlagteile;Vollständigkeit/Befestigung;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;4.3;Beschlagteile;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;4.4;Beschlagteile;Abnutzung;2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;4.5;Beschlagteile;Schmierung (mechanische Teile);2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;5.1;Leiter-/Trittfüße/Rollen;Vollständigkeit/Befestigung;1;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;5.2;Leiter-/Trittfüße/Rollen;Abnutzung/Beschädigung;2;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;5.3;Leiter-/Trittfüße/Rollen;Funktionsfähigkeit;1;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;6.1;Zubehör (z.B. Holmverlängerung, Fußverbreiterung, Wandabstützung);Vollständigkeit/Befestigung;2;NOT_APPLICABLE;;trifft auf diesen Leitertyp nicht zu;;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;7.1;Kennzeichnung;Betriebsanleitung (z.B. Piktogramm);2;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;Z1;Zusatzpunkte (DGUV Information 208-016);Keine Flickung oder Bandage am Holm;1;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;Z2;Zusatzpunkte (DGUV Information 208-016);Keine Verschmutzung (Öl, Farbe, Schmutz);2;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;Z3.1;Prüfplakette;Prüfplakette vorhanden und lesbar;2;OK;1,00;;photos/L2.jpg;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;Z3.2;Prüfplakette;Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten);1;OK;1,00;gültig bis 05/2027;photos/L2.jpg;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;S1;Standort;Anstellwinkel;1;OK;;68,6° ± 0,0° (2σ);photos/L2.jpg;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;S2;Standort;Aufstellfläche (nicht auf Palette);1;OK;0,90;keine Palette erkannt;photos/L2.jpg;NOT_OK;L2
+INV-4283;2026-11-28T12:00+01:00;Anlegeleiter;Kunststoff;Hochwerk;HO-569;05/2027;K8;Kontrollergebnis;Leiter sofort aussondern (nicht verwenden);;;;MANGEL 1.1 Holme: Verformung – rail bent (1,00);photos/L2.jpg;NOT_OK;L2

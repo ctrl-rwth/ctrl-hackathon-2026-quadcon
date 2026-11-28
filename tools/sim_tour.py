@@ -17,7 +17,7 @@ import os
 import sys
 from pathlib import Path
 
-os.environ.setdefault("MUJOCO_GL", "egl")          # off-screen rendering without a window
+os.environ.setdefault("MUJOCO_GL", "cgl" if sys.platform == "darwin" else "egl")          # off-screen rendering without a window
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import cv2  # noqa: E402

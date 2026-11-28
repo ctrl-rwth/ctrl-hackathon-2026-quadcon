@@ -61,6 +61,18 @@ def test_two_ladders_side_by_side_facing_the_same_way_are_not_merged():
     assert len(t.confirmed()) == 2
 
 
+def test_track_id_is_never_reused_after_a_merge():
+    t = Tracker()
+    for _ in range(3):
+        t.add(sighting(5.5, 3.0, facing=0.0))
+        t.add(sighting(4.5, 3.0, facing=math.pi))
+    other = t.add(sighting(10.0, 3.0))
+    t.merge_close()
+    assert [track.track_id for track in t.tracks] == [1, other.track_id]
+    new = t.add(sighting(15.0, 3.0))
+    assert new.track_id > other.track_id
+
+
 def test_a_vertical_structure_is_not_a_ladder():
     column = lambda: SimpleNamespace(valid=True, angle_deg=89.3, sigma_deg=1.5, width_m=0.4)
     steep = lambda: SimpleNamespace(valid=True, angle_deg=81.0, sigma_deg=1.5, width_m=0.4)
@@ -167,14 +179,33 @@ def test_label_fusion_keeps_states_and_drops_contradicting_fields():
 
 
 # ------------------------------------------------------------------ several looks at one ladder
-def test_an_item_passes_only_when_two_independent_looks_say_so():
+def test_one_look_is_enough_for_an_item_and_a_defect_is_never_cancelled():
+    from ssp import patrol
     from ssp.record import DEFECT, OK, UNCERTAIN, Check
+    assert patrol.MIN_OK_LOOKS == 1                                                            # the team's rule
+    a = {"RAILS_DAMAGE": Check(OK, "", 0.9, ["a.jpg"], "vlm"), "FEET_COMPLETE": Check(UNCERTAIN, "no clear view", 0.4, ["a.jpg"], "vlm"),
+         "RUNGS_DAMAGE": Check(OK, "", 0.95, [], "vlm")}
+    b = {"RAILS_DAMAGE": Check(DEFECT, "bent", 0.6, ["b.jpg"], "vlm"), "FEET_COMPLETE": Check(OK, "", 0.9, ["b.jpg"], "vlm")}
+    one = Patrol.fuse_items([a])
+    assert one["RAILS_DAMAGE"].status == OK and one["RAILS_DAMAGE"].confidence == 0.9 and one["RAILS_DAMAGE"].evidence == ["a.jpg"]
+    assert one["FEET_COMPLETE"].status == UNCERTAIN
+    assert one["RUNGS_DAMAGE"].status == UNCERTAIN and "no photo" in one["RUNGS_DAMAGE"].note   # an "ok" without a photo does not count
+    two = Patrol.fuse_items([a, b])
+    assert two["RAILS_DAMAGE"].status == DEFECT and two["RAILS_DAMAGE"].note == "bent"          # not cancelled by the look that missed it
+    assert two["FEET_COMPLETE"].status == OK
+
+
+def test_with_the_look_count_raised_an_item_passes_only_when_two_independent_looks_say_so(monkeypatch):
+    from ssp import patrol
+    from ssp.record import DEFECT, OK, UNCERTAIN, Check
+    monkeypatch.setattr(patrol, "MIN_OK_LOOKS", 2)
     a = {"RAILS_DAMAGE": Check(OK, "", 0.9, ["a.jpg"], "vlm"), "FITTINGS_DAMAGE_CORROSION": Check(OK, "", 0.8, ["a.jpg"], "vlm"),
          "RUNGS_DAMAGE": Check(OK, "", 0.95, ["a.jpg"], "vlm"), "FEET_COMPLETE": Check(UNCERTAIN, "no clear view", 0.4, ["a.jpg"], "vlm")}
     b = {"RAILS_DAMAGE": Check(OK, "", 0.75, ["b.jpg"], "vlm"), "FITTINGS_DAMAGE_CORROSION": Check(DEFECT, "rust", 0.85, ["b.jpg"], "vlm"),
          "FEET_COMPLETE": Check(OK, "", 0.9, ["b.jpg"], "vlm")}
     one = Patrol.fuse_items([a])
     assert {c.status for c in one.values()} == {UNCERTAIN} and "2 independent looks" in one["RAILS_DAMAGE"].note
+    assert Patrol.fuse_items([a, a])["RAILS_DAMAGE"].status == UNCERTAIN
     two = Patrol.fuse_items([a, b])
     assert two["RAILS_DAMAGE"].status == OK and two["RAILS_DAMAGE"].confidence == 0.75          # the weaker of the two
     assert two["RAILS_DAMAGE"].evidence == ["a.jpg", "b.jpg"]

@@ -3,11 +3,12 @@ import csv
 import json
 import math
 import os
+import sys
 
 import numpy as np
 import pytest
 
-os.environ.setdefault("MUJOCO_GL", "egl")
+os.environ.setdefault("MUJOCO_GL", "cgl" if sys.platform == "darwin" else "egl")
 mujoco = pytest.importorskip("mujoco")
 cv2 = pytest.importorskip("cv2")
 

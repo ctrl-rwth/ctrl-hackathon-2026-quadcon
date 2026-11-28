@@ -5,11 +5,13 @@ pages, BGI 694 template. Item ids and the type filter follow the team's Java pro
 (Team-QuadCon, `quadcon.protocol.model.CheckItem` and `rules.ApplicabilityRules`, by Paul Gerber)
 so that both code bases name the same thing the same way.
 
-This module holds the three rule tables that must exist in exactly one place:
+This module holds what the patrol needs to fill a record item by item:
 
   APPLIES        which items apply to which ladder (type, material, equipment)
   ROBOT_CANNOT   items a camera cannot judge: always "not assessed", never "ok"
-  SECTION8       how our verdict becomes one of the three boxes of section 8
+
+The verdict, section 8 of the form and the PDF come from the Java protocol (protocol/,
+via ssp/java_protocol.py): there is only one rule set.
 """
 from __future__ import annotations
 
@@ -95,9 +97,9 @@ ITEMS: tuple[Item, ...] = (
     Item("RUNGS_SHARP_EDGES", "2.3", "rungs", "Scharfe Kanten, Splitter, Grat", "Rungs/steps: sharp edges, splinters, burrs", False, ALWAYS),
     Item("RUNGS_RAIL_JOINT", "2.4", "rungs", "Verbindung zum Holm (z.B. Bördelung, Schraub-/Niet-Verbindung, Schweißnaht)", "Rungs/steps: joint to the rail", True, ALWAYS),
     Item("RUNGS_WEAR", "2.5", "rungs", "Abnutzung (z.B. Trittfläche, Plattformauflage)", "Rungs/steps: wear", False, ALWAYS),
-    Item("SPREADER_COMPLETE", "3.1", "spreader", "Vollständigkeit/Befestigung", "Spreader: complete and fastened", True, SPREADER_TYPES),
+    Item("SPREADER_COMPLETE", "3.1", "spreader", "Vollständigkeit/Befestigung", "Spreader belt or chain: missing, detached, or visibly hanging loose with the ladder open", True, SPREADER_TYPES),
     Item("SPREADER_FUNCTION", "3.2", "spreader", "Funktionsfähigkeit", "Spreader: works", True, SPREADER_TYPES, robot_can_assess=False),
-    Item("SPREADER_DAMAGE", "3.3", "spreader", "Beschädigung", "Spreader: damage", True, SPREADER_TYPES),
+    Item("SPREADER_DAMAGE", "3.3", "spreader", "Beschädigung", "Spreader belt or chain: torn or frayed", True, SPREADER_TYPES),
     Item("FITTINGS_DAMAGE_CORROSION", "4.1", "fittings", "Beschädigung/Korrosion", "Fittings: damage or corrosion", True, FITTINGS_TYPES),
     Item("FITTINGS_COMPLETE", "4.2", "fittings", "Vollständigkeit/Befestigung", "Fittings: complete and fastened", True, FITTINGS_TYPES),
     Item("FITTINGS_FUNCTION", "4.3", "fittings", "Funktionsfähigkeit", "Fittings: work", True, FITTINGS_TYPES, robot_can_assess=False),
@@ -112,15 +114,6 @@ ITEMS: tuple[Item, ...] = (
 ITEM_BY_ID = {i.id: i for i in ITEMS}
 ROBOT_CANNOT = frozenset(i.id for i in ITEMS if not i.robot_can_assess)
 NOT_ASSESSABLE_NOTE = "not assessable by robot"
-
-# Groups whose assessable items must all be seen and passed before the robot may say OK.
-# The spreader group joins them when the ladder has one. Accessories do not block OK, but a
-# defect there still counts. Fittings were not required at first (the older group-level rule);
-# then a simulated ladder with rust on its fittings was marked OK, and an item that need not be
-# looked at cannot protect against that. The fittings items a camera cannot judge (function,
-# lubrication) are in ROBOT_CANNOT and still do not block. CONFIRM with nesseler.
-REQUIRED_GROUPS = ("rails", "rungs", "fittings", "feet", "marking")
-
 
 def applicability(item: Item, ladder_type: Optional[str], material: Optional[str],
                   has_wheels: Optional[bool] = None, has_accessories: Optional[bool] = None) -> str:
@@ -145,47 +138,3 @@ def applicability(item: Item, ladder_type: Optional[str], material: Optional[str
     if flag is None:
         return UNKNOWN
     return APPLICABLE if flag else NOT_APPLICABLE
-
-
-# --- section 8 --------------------------------------------------------------------------------
-RESULT_OK = "ok"              # Leiter i. O. und verwendungsfähig
-RESULT_REPAIR = "repair"      # Reparatur notwendig
-RESULT_DISCARD = "discard"    # Leiter sofort aussondern
-RESULTS = {RESULT_OK: "Leiter i. O. und verwendungsfähig", RESULT_REPAIR: "Reparatur notwendig",
-           RESULT_DISCARD: "Leiter sofort aussondern"}
-
-# Causes of a NOT_OK verdict, most severe first, and the box each one ticks. CONFIRM with
-# nesseler: the form has no row for "set up wrongly" or "inspection overdue", so these are our
-# reading of it.
-#   hard structural defect  -> the ladder must not be used as it is        -> sofort aussondern
-#   inspection overdue      -> not to be used until a person inspects it   -> sofort aussondern
-#   empty inspection grid   -> (only if Rules.empty_grid_is_not_ok)         -> sofort aussondern
-#   soft structural defect  -> usable after a repair                       -> Reparatur notwendig
-#   set-up only (angle, pallet): nothing is wrong with the ladder itself   -> no box, remark
-CAUSE_HARD_DEFECT = "hard_defect"
-CAUSE_OVERDUE = "inspection_overdue"
-CAUSE_EMPTY_GRID = "empty_grid"
-CAUSE_SOFT_DEFECT = "soft_defect"
-CAUSE_SETUP = "setup"
-SECTION8 = (
-    (CAUSE_HARD_DEFECT, RESULT_DISCARD),
-    (CAUSE_OVERDUE, RESULT_DISCARD),
-    (CAUSE_EMPTY_GRID, RESULT_DISCARD),
-    (CAUSE_SOFT_DEFECT, RESULT_REPAIR),
-    (CAUSE_SETUP, None),
-)
-PLEASE_CHECK_TEXT = "Bitte prüfen"
-SETUP_TEXT = "Aufstellung korrigieren"
-
-
-def section8_result(verdict: Optional[str], causes: set[str]) -> Optional[str]:
-    """Which of the three result boxes to tick. None = tick nothing (PLEASE_CHECK, or NOT_OK that
-    is only about how the ladder is set up; the remarks then say what to do)."""
-    if verdict == "OK":
-        return RESULT_OK
-    if verdict != "NOT_OK":
-        return None
-    for cause, result in SECTION8:
-        if cause in causes:
-            return result
-    return None

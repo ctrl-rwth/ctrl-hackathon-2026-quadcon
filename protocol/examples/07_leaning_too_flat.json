@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "inspected_at": "2026-11-28T10:31:00+01:00",
+  "photo_overview": "../../context/nesseler-data/photos/ladder_04.jpg",
+  "label": {
+    "present": true,
+    "readable": true,
+    "confidence": 0.91,
+    "photo": "../../context/nesseler-data/photos/ladder_10.jpg",
+    "ladder_id": "LE100007",
+    "ladder_id_barcode": "LE100007",
+    "manufacturer": "Layher",
+    "ladder_type": "LEANING_LADDER",
+    "material": "ALUMINIUM",
+    "tread_type": "STEPS",
+    "rungs": 18,
+    "length_m": 4.75,
+    "article_number": "1042.018",
+    "inspection_grid_empty": false,
+    "next_inspection_year": 2027,
+    "next_inspection_month": 6
+  },
+  "detection": {
+    "ladder_type": "LEANING_LADDER", "ladder_type_confidence": 0.93,
+    "material": "ALUMINIUM", "material_confidence": 0.88,
+    "tread_type": "STEPS", "tread_type_confidence": 0.90,
+    "has_wheels": false,
+    "has_accessories": false
+  },
+  "placement": {
+    "angle_deg": 54.5, "angle_sigma_deg": 1.2,
+    "on_pallet": false, "ground_confidence": 0.92,
+    "photo": "../../context/nesseler-data/photos/ladder_04.jpg"
+  },
+  "items": [
+    {"id": "RAILS_DEFORMATION",    "finding": "OK", "confidence": 0.92, "photo": "../../context/nesseler-data/photos/ladder_04.jpg"},
+    {"id": "RAILS_DAMAGE",         "finding": "OK", "confidence": 0.90, "photo": "../../context/nesseler-data/photos/ladder_04.jpg"},
+    {"id": "RAILS_SHARP_EDGES",    "finding": "OK", "confidence": 0.84, "photo": "../../context/nesseler-data/photos/ladder_04.jpg"},
+    {"id": "RAILS_WEAR",           "finding": "OK", "confidence": 0.86, "photo": "../../context/nesseler-data/photos/ladder_04.jpg"},
+    {"id": "RUNGS_DEFORMATION",    "finding": "OK", "confidence": 0.91, "photo": "../../context/nesseler-data/photos/ladder_04.jpg"},
+    {"id": "RUNGS_DAMAGE",         "finding": "OK", "confidence": 0.89, "photo": "../../context/nesseler-data/photos/ladder_04.jpg"},
+    {"id": "RUNGS_SHARP_EDGES",    "finding": "OK", "confidence": 0.83, "photo": "../../context/nesseler-data/photos/ladder_04.jpg"},
+    {"id": "RUNGS_RAIL_JOINT",     "finding": "OK", "confidence": 0.85, "photo": "../../context/nesseler-data/photos/ladder_04.jpg"},
+    {"id": "RUNGS_WEAR",           "finding": "OK", "confidence": 0.86, "photo": "../../context/nesseler-data/photos/ladder_04.jpg"},
+    {"id": "FEET_COMPLETE",        "finding": "OK", "confidence": 0.93, "photo": "../../context/nesseler-data/photos/ladder_04.jpg"},
+    {"id": "FEET_WEAR_DAMAGE",     "finding": "OK", "confidence": 0.85, "photo": "../../context/nesseler-data/photos/ladder_04.jpg"},
+    {"id": "MARKING_INSTRUCTIONS", "finding": "OK", "confidence": 0.90, "photo": "../../context/nesseler-data/photos/ladder_10.jpg"},
+    {"id": "RAILS_NO_PATCH",       "finding": "OK", "confidence": 0.89, "photo": "../../context/nesseler-data/photos/ladder_04.jpg"},
+    {"id": "NO_CONTAMINATION",     "finding": "OK", "confidence": 0.82, "photo": "../../context/nesseler-data/photos/ladder_04.jpg"}
+  ]
+}

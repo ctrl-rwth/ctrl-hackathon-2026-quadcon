@@ -575,10 +575,11 @@ class Mission:
                     stats["labels_read"] += int(bool(reading.sticker.readable))
             if not self.go_to(*back, what=f"{name}: back from the label"):
                 self.drive(Goal(back[0], back[1], None), f"{name}: back from the label")
-        # Two independent looks at the ladder's condition: the views are dealt out to two hands, so
-        # that no photo is used twice (ssp.patrol.MIN_OK_LOOKS). With one view there is one look,
-        # and then no checklist item can pass.
-        for part in (views[0::2], views[1::2]):
+        # As many independent looks at the ladder's condition as an item needs to pass
+        # (ssp.patrol.MIN_OK_LOOKS, 1 now): the views are dealt out to that many hands, so that no
+        # photo is used twice. With fewer views than looks no checklist item can pass.
+        from .patrol import MIN_OK_LOOKS
+        for part in (views[k::MIN_OK_LOOKS] for k in range(MIN_OK_LOOKS)):
             if part:
                 items, appearance = self.inspector.inspect(part)
                 patrol.add_items(track, items, appearance)

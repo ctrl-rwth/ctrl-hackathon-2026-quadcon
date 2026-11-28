@@ -110,6 +110,7 @@ class Tracker:
     def __init__(self, merge_radius_m: float = MERGE_RADIUS_M):
         self.radius = merge_radius_m
         self.tracks: list[Track] = []
+        self._next_track_id = 1
 
     def add(self, s: Sighting) -> Track | None:
         if s.position is None or (s.range_m or 0.0) > MAX_RANGE_FOR_TRACK_M:
@@ -121,7 +122,8 @@ class Tracker:
             if d < best_d:
                 best, best_d = t, d
         if best is None:
-            best = Track(len(self.tracks) + 1)
+            best = Track(self._next_track_id)
+            self._next_track_id += 1
             self.tracks.append(best)
         best.sightings.append(s)
         return best

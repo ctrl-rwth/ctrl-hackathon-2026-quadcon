@@ -1,11 +1,46 @@
+# Secrets: never commit API keys or bot tokens
+.env
+.env.*
+*.env
+*.key
+secrets/
+config/robot.yaml
+
+# Java build output
+.gradle/
+**/build/
+*.class
+
+# Python
 __pycache__/
 .pytest_cache/
-out/
 *.pyc
 .venv/
-sim/assets/b2/
+
+# Run output and large data (not in git)
+out/
+images/
+results_dino/
 data/
-*.pt
 runs/
 bags/
 bags_robot/
+*.pt
+sim/assets/b2/
+learned_ladders.json
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+MUJOCO_LOG.TXT
+
+# ROS 2 workspace output
+ros2_ws/install/
+ros2_ws/log/
+
+# Recordings: too big for git
+*.db3
+*.mcap
+rosbag2_*/

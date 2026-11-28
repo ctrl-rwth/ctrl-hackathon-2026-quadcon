@@ -4,7 +4,7 @@
                       height) and add the sightings to the tracker
     add_label(...)    what the label reader found for a track
     add_items(...)    what the item inspector found for a track
-    records(...)      one record per confirmed track, ready for decide.apply / outputs.write_all
+    records(...)      one record per confirmed track, ready for outputs.write_all (Java protocol)
 
 The pipeline does not know where its observations come from (ssp/interfaces.py) and it does
 not drive the robot. Whoever drives decides when to call `observe` and where to go for a label
@@ -45,11 +45,12 @@ ANGLE_DISAGREE_DEG = 10.0
 # simulation the only angle outside its stated uncertainty came from a single view (5 deg off,
 # stated 3 deg). CONFIRM
 SINGLE_VIEW_SIGMA_FACTOR = 2.0
-# A checklist item counts as passed only if this many independent looks (different photos) say
-# so. One look that overlooks a defect must not be enough for "OK": in simulation a ladder with
-# rust on its fittings was marked OK after a single look that missed the rust. Two looks do not
-# make this impossible, only less likely, and less so the more alike the photos are. CONFIRM
-MIN_OK_LOOKS = 2
+# A checklist item counts as passed if this many independent looks (different photos) say so.
+# 1 = one look is enough: the team's decision (28 Nov), so that the Java protocol is the only
+# place that turns an "ok" into a doubt. It was 2: in simulation a ladder with rust on its
+# fittings was marked OK after a single look that missed the rust. Raise it again to get that
+# caution back; fuse_items and the mission (ssp/mission.py) both follow this number. CONFIRM
+MIN_OK_LOOKS = 1
 WEAK_SIGHTINGS = 6
 WEAK_CONFIDENCE = 0.65
 LEANING_FAMILY = ("leaning", "extension", "rope", "sectional")
@@ -234,15 +235,23 @@ class Patrol:
         for item_id in dict.fromkeys(k for look in looks for k in look):
             checks = [look[item_id] for look in looks if item_id in look]
             defects = [c for c in checks if c.status == DEFECT]
-            oks = sorted((c for c in checks if c.status == OK), key=lambda c: -(c.confidence or 0.0))
+            reported_ok = sorted((c for c in checks if c.status == OK), key=lambda c: -(c.confidence or 0.0))
+            oks = []
+            used_photos = set()
+            for check in reported_ok:
+                if check.evidence and used_photos.isdisjoint(check.evidence):
+                    oks.append(check)
+                    used_photos.update(check.evidence)
             if defects:
                 out[item_id] = max(defects, key=lambda c: 1.0 if c.confidence is None else c.confidence)
             elif len(oks) >= MIN_OK_LOOKS:
                 used = oks[:MIN_OK_LOOKS]
                 out[item_id] = Check(OK, "", used[-1].confidence, sorted({e for c in used for e in c.evidence}), used[0].source)
-            elif oks:
+            elif oks:                                # only reached with MIN_OK_LOOKS > 1
                 out[item_id] = Check(UNCERTAIN, f"no defect seen in {len(oks)} look; {MIN_OK_LOOKS} independent looks are needed",
                                      oks[0].confidence, list(oks[0].evidence), oks[0].source)
+            elif reported_ok:
+                out[item_id] = Check(UNCERTAIN, "positive finding has no photo", source=reported_ok[0].source)
             else:
                 out[item_id] = checks[0]
         return out
@@ -371,24 +380,23 @@ class Patrol:
             for item in C.ITEMS:
                 rec.items[item.id] = items.get(item.id) or Check()
             item_rules.normalise(rec)
-            rec.reasons = remarks                    # kept until decide.apply overwrites them; outputs add them to the remarks
+            rec.reasons = remarks                    # perception notes; decide_and_write hands them to the protocol
             out.append(rec)
         return out
 
 
 def decide_and_write(patrol: Patrol, today: dt.date, site: str, location: str = "", pdf: bool = True,
-                     observations=None) -> tuple[list[LadderRecord], dict]:
-    """Records of the patrol -> verdicts -> records.json, per-ladder JSON, PDFs, HTML in patrol.out.
-    observations: ssp.observations.SiteObservations for the separate section of the overview."""
+                     telegram: bool = False) -> tuple[list[LadderRecord], dict]:
+    """Records of the patrol -> Java protocol (verdicts, CSV, PDFs, optional Telegram) -> records.json
+    and per-ladder JSON in patrol.out. The perception's remarks go to the protocol as notes: each
+    one makes the ladder at least PLEASE_CHECK."""
     from . import outputs
     records = patrol.records(location or site)
-    notes = {id(r): list(r.reasons) for r in records}
-    result = outputs.write_all(records, patrol.out, today, site=site, photo_dir="photos", pdf=pdf, observations=observations)
-    for r in records:                                 # perception notes go to the remarks, after the verdict's own
-        extra = [n for n in notes[id(r)] if n not in r.remarks]
-        if extra:
-            r.remarks.extend(extra)
-    if any(notes.values()):
-        result = outputs.write_all(records, patrol.out, today, site=site, photo_dir="photos", pdf=pdf, decide=False,
-                                   observations=observations)
+    notes = [list(r.reasons) for r in records]
+    result = outputs.write_all(records, patrol.out, today, site=site, photo_dir="photos", pdf=pdf,
+                               telegram=telegram, notes=notes)
+    for r, extra in zip(records, notes):              # perception notes stay visible in the records
+        r.remarks.extend(n for n in extra if n not in r.remarks)
+    from .record import save_records
+    save_records(records, str(patrol.out / "records.json"))
     return records, result

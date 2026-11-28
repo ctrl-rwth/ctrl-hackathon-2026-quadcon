@@ -1,0 +1,3 @@
+rootProject.name = 'leitstand'
+// The Java protocol (rules, PDF, Telegram) is used as a library, unchanged and buildable on its own.
+includeBuild('../../protocol')

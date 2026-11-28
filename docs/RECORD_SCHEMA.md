@@ -2,7 +2,8 @@
 
 One `LadderRecord` (`ssp/record.py`) fills one copy of nesseler's form
 ("Kontrollblatt / Checkliste zur Überprüfung von Leitern und Tritten", 3 pages). The rule tables
-are in `ssp/checklist.py`; the form positions are in `ssp/pdf_form.py`.
+are in `ssp/checklist.py`. The verdict, section 8 and the filled PDF come from the Java protocol
+(`protocol/`); `ssp/java_protocol.py` translates a record into its input format and back.
 
 "Robot" in the last column means: can the robot fill this without a person. "Label" = only if
 the label was read; "no" = left empty and listed under `open_for_person`.
@@ -63,25 +64,30 @@ Each sub-item is `items["<ID>"]` with `status` (`ok`, `defect`, `uncertain`, `no
 `uncertain`, which gives `PLEASE_CHECK` for the groups that are required for `OK`
 (rails, rungs, fittings, feet, marking, and the spreader where there is one).
 
-An item is written as `ok` only when two independent looks (made from different photos) both
-say so (`ssp.patrol.MIN_OK_LOOKS`); the confidence is the lower of the two and the evidence
-lists the photos of both. "ok" in one look only is written as `uncertain`. A defect reported
-by any look stays a defect.
+An item is written as `ok` when one look with a photo says so (`ssp.patrol.MIN_OK_LOOKS = 1`,
+the team's decision; with a higher number that many looks from different photos are needed, the
+confidence is the lowest of them and "ok" in fewer looks is written as `uncertain`). A defect
+reported by any look stays a defect.
 
 ## Section 8 and our extras
 
+Filled from the Java protocol's `results.json` by `ssp/java_protocol.py`:
+
 | Checklist field | JSON key | Filled by | Robot |
 |---|---|---|---|
-| Leiter i. O. und verwendungsfähig | `result == "ok"` | `decide.apply` (verdict `OK`) | yes |
-| Reparatur notwendig | `result == "repair"` | `decide.apply` (`NOT_OK`, soft defect only) | yes |
-| Leiter sofort aussondern | `result == "discard"` | `decide.apply` (`NOT_OK`: hard defect, inspection overdue) | yes |
-| (none of the three) | `result == null` | `PLEASE_CHECK`, or `NOT_OK` only because of the set-up | yes |
-| Bemerkungen | `remarks` (+ `reasons`, `verdict`) | `decide.apply` | yes |
-| Nächste Prüfung (Monat/Jahr) | `sticker.next_month`, `sticker.next_year` | label reader | label |
-| Leiter überprüft Datum | `inspected_on` | `decide.apply` | yes |
+| Leiter i. O. und verwendungsfähig | `result == "ok"` | Java protocol (verdict `OK`) | yes |
+| Leiter sofort aussondern | `result == "discard"` | Java protocol (verdict `NOT_OK`) | yes |
+| (none of the boxes) | `result == null` | verdict `PLEASE_CHECK` | yes |
+| Bemerkungen | `remarks` (+ `reasons`, `verdict`) | Java protocol, plus the patrol's perception notes | yes |
+| Nächste Prüfung (Monat/Jahr) | `sticker.next_month`, `sticker.next_year` (`sticker.month_candidates` if ambiguous) | label reader | label |
+| Leiter überprüft Datum | `inspected_on` | Java protocol run | yes |
 | extra: leaning angle | `angle.value_deg`, `angle.sigma_deg`, `angle.n_points`, `angle.view` | geometry | yes |
 | extra: feet above the floor | `base_height_m` | geometry | yes |
-| what a person still has to do | `open_for_person` | `decide.apply` | - |
+| what a person still has to do | `open_for_person` | Java protocol (open items) | - |
 
-The mapping from verdict to the three boxes is the table `SECTION8` in `ssp/checklist.py`,
-marked `CONFIRM`: the form has no row for "set up wrongly" or "inspection overdue".
+Mapping to the Java input (`ssp/java_protocol.py`): `ladder_type`, `material`, `tread_type`
+-> `detection` (with `FUSED_CONFIDENCE`, CONFIRM); `sticker` + page-1 fields -> `label`;
+`angle`, `base_height_m` -> `placement` (`on_pallet` above 5 cm); `items` -> `items`
+(`ok`/`defect`/`uncertain` -> `OK`/`DEFECT`/`UNCLEAR`, `not_assessed` and `not_applicable` are not
+sent: the protocol works that out itself); the patrol's remarks -> `perception_notes` (each one
+makes the ladder at least `PLEASE_CHECK`).

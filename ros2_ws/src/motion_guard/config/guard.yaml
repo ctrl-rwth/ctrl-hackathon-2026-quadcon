@@ -1,0 +1,56 @@
+# Settings for the motion guard. Change values here, not in the code.
+# Careful with types: write 1.0 (not 1) for decimal values, and 20 (not 20.0) for whole numbers.
+motion_guard:
+  ros__parameters:
+    # --- Topics ---
+    cmd_in_topic: /cmd_vel_nav      # navigation publishes here
+    cmd_out_topic: /cmd_vel_safe    # sport_bridge listens here
+    cloud_topic: /scan_cloud        # lidar point cloud
+    state_source: lowstate          # "lowstate" (robot, simulator) or "imu" (rosbag of the payload)
+    lowstate_topic: /lowstate
+    imu_topic: /imu/data
+    base_frame: base_link           # body frame; "" = the cloud is already in the body frame
+    rate_hz: 20.0
+    event_log: ~/.ros/motion_guard_events.csv
+
+    # --- Speed limits ---
+    max_vx: 0.6                     # m/s forward/backward
+    max_vy: 0.3                     # m/s sideways
+    max_wz: 0.8                     # rad/s turning
+    max_accel: 0.8                  # m/s^2 (soft start; stopping is always immediate)
+
+    # --- Obstacle zones (from the body edge) ---
+    stop_distance: 0.45
+    slow_distance: 1.20
+    approach_speed: 0.10            # m/s allowed right before the stop line
+    turn_stop_distance: 0.20
+    turn_slow_distance: 0.50
+
+    # --- Robot body and what counts as an obstacle (body frame, metres) ---
+    body_half_length: 0.60          # B2 is about 1.10 m long + margin for the head
+    body_half_width: 0.25           # B2 is about 0.45 m wide
+    obstacle_z_min: -0.45           # body centre is ~0.62 m above the floor when standing:
+                                    # -0.45 ignores the floor and anything lower than ~17 cm
+    obstacle_z_max: 0.40            # higher than this passes over the robot
+    corridor_margin: 0.15
+    ignore_closest_points: 2        # skip a few isolated points (dust, noise)
+
+    # --- Timeouts (s): old data = driving blind = stop ---
+    cmd_timeout: 0.5
+    cloud_timeout: 0.5
+    state_timeout: 0.5
+
+    # --- Robot health ---
+    max_tilt_deg: 20.0
+    battery_low_pct: 20
+    battery_critical_pct: 10
+    motor_hot_c: 70
+    motor_critical_c: 85
+    person_speed_factor: 0.3
+
+sport_bridge:
+  ros__parameters:
+    cmd_topic: /cmd_vel_safe
+    cmd_timeout: 0.3                # s without a safe command -> stop the robot
+    rate_hz: 20.0
+    # dry_run is set by the launch file argument "drive" (default: dry run)

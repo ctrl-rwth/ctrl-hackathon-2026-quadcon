@@ -1,7 +1,7 @@
 """The one data contract of the project: a LadderRecord.
 
 Every module either fills part of a record (detector, label reader, geometry)
-or consumes it (decide, protocol, notifier). Field names follow nesseler's
+or consumes it (ssp/java_protocol.py hands it to the Java protocol, which decides). Field names follow nesseler's
 checklist "Kontrollblatt / Checkliste zur Überprüfung von Leitern und Tritten".
 
 Nothing here depends on ROS, so it runs on any laptop.
@@ -73,6 +73,7 @@ class Sticker:
     confidence: Optional[float] = None
     evidence: list[str] = field(default_factory=list)
     torn: Optional[bool] = None              # part of the label is missing
+    month_candidates: list[int] = field(default_factory=list)   # all marked months if the marking is ambiguous
 
 
 @dataclass
@@ -103,7 +104,7 @@ class LadderRecord:
     criteria: dict[str, Check] = field(default_factory=lambda: {k: Check() for k in CRITERIA})
     angle: Angle = field(default_factory=Angle)
     base_height_m: Optional[float] = None    # height of the ladder feet above the floor
-    # Filled by decide()
+    # Filled from the Java protocol's results.json (ssp/java_protocol.py)
     verdict: Optional[str] = None
     reasons: list[str] = field(default_factory=list)
     photos: list[str] = field(default_factory=list)       # overview photos
@@ -122,10 +123,10 @@ class LadderRecord:
     has_accessories: Optional[bool] = None
     setup: Optional[str] = None                           # SETUP_LEANING | SETUP_STANDING
     # Pages 2-3: one Check per sub-item, keyed by checklist.ITEMS ids ("RAILS_DEFORMATION", ...).
-    # Empty = an older, group-level record; decide() then falls back to `criteria`.
+    # Empty = an older, group-level record: the protocol then knows no item (never OK).
     items: dict[str, Check] = field(default_factory=dict)
-    # Section 8, filled by decide.apply()
-    result: Optional[str] = None                          # checklist.RESULT_* or None (no box ticked)
+    # Section 8, filled from the Java protocol's result
+    result: Optional[str] = None                          # "ok" | "discard" | None (PLEASE_CHECK: no box ticked)
     remarks: list[str] = field(default_factory=list)      # Bemerkungen
     inspected_on: Optional[str] = None                    # Leiter überprüft Datum, ISO date
     open_for_person: list[str] = field(default_factory=list)   # what a person still has to fill in or look at
