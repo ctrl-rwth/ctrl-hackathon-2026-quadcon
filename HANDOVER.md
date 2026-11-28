@@ -4,6 +4,92 @@ For the person who runs our code on the robot's computer. Steps 1 to 4 of the fi
 cannot move the robot: they publish on topics nothing on the robot listens to. The second
 table can: from its step C on, requests go to `/api/sport/request`.
 
+## Before the slot
+
+### 1. Python packages
+
+What the three nodes of `ros/first_waypoint.launch.py` load (found by loading them and building
+both cores on a real map), with the versions we have run with (laptop, Python 3.12.3):
+
+| Package (pip name) | Our version | Needed by |
+|---|---|---|
+| numpy | 2.5.5 | every node and tool |
+| PyYAML | 6.0.4 | every node and tool (the settings file) |
+| kiss-icp | 1.3.0 (exactly: we call its internals) | localisation and map building. Brings pydantic 2.14.4, pydantic-settings 2.16.3, python-dotenv 1.2.4, typing_extensions 4.16.0 |
+| opencv-python or opencv-python-headless (`cv2`) | 5.1.0.95 | localisation and map building |
+| rosbags | 0.11.11 | only `tools/extract_frames.py` (map building), no node |
+| from ROS: rclpy, geometry_msgs, sensor_msgs, std_msgs | Jazzy on our laptop (rclpy 7.1.12) | every node |
+| from the robot's workspace: unitree_api, unitree_go | not on our laptop | bridge with `--enable`, preflight, nudge |
+
+One command for the robot's computer, in the shell the nodes will run in (ROS and the Unitree
+workspace sourced, in the repository's folder). Exit code 0 only if everything imports and
+every file compiles under that Python:
+
+```bash
+python3 -c "
+import importlib, sys
+from importlib.metadata import version
+bad = 0
+for name, dist in [('numpy', 'numpy'), ('yaml', 'PyYAML'), ('cv2', None), ('kiss_icp.mapping', 'kiss-icp'), ('kiss_icp.registration', None), ('kiss_icp.voxelization', None), ('kiss_icp.preprocess', None), ('kiss_icp.config', None), ('kiss_icp.threshold', None), ('rosbags.highlevel', 'rosbags'), ('rclpy', None), ('geometry_msgs.msg', None), ('sensor_msgs.msg', None), ('std_msgs.msg', None), ('unitree_api.msg', None), ('unitree_go.msg', None)]:
+    try:
+        m = importlib.import_module(name); print('ok      ', name, version(dist) if dist else getattr(m, '__version__', ''))
+    except Exception as e:
+        bad += 1; print('MISSING ', name, '->', type(e).__name__, e)
+print('python', sys.version.split()[0], '| kiss-icp must be 1.3.0 |', 'ALL THERE' if not bad else str(bad) + ' MISSING')
+sys.exit(bad)" && python3 -m compileall -q ros ssp tools/extract_frames.py tools/build_map.py && echo "SYNTAX OK"
+```
+
+Run on our laptop it prints `ok` for all but the two Unitree packages. Not known: whether
+kiss-icp 1.3.0 installs on the robot's computer (ARM64, Python 3.10), and whether our code runs
+with the numpy and OpenCV versions that are there; we have only run with the versions above.
+A Python 3.10 parser accepts all 43 files (checked here with `ast`, which does not catch every
+3.12-only f-string); `compileall` on the robot is the real check. Missing: `pip install pyyaml
+opencv-python-headless kiss-icp==1.3.0 rosbags`.
+
+### 2. The map for the first waypoint
+
+`first_waypoint` needs `map:=` a folder written by `tools/build_map.py` (`points.npy`,
+`grid.npz`, `meta.json`, `trajectory.csv`) of the room the robot stands in. The localiser
+registers every scan against its points; the planner uses its grid, in which only what the
+LiDAR saw is free (the cells between the LiDAR and each obstacle point). Unknown cells block:
+the spot 2 m ahead must have been seen. The LiDAR does not look backwards, hence the turn.
+
+```bash
+# robot on the spot where the test will start, facing the way it will walk
+ros/record.sh room_map          # stand 5 s, turn once around on the spot by remote control (about 20 s),
+                                # end facing the start direction, stand 5 s, Ctrl-C
+python3 tools/extract_frames.py room_map out/bag/room_map --every 3
+python3 tools/build_map.py out/bag/room_map
+```
+
+Look at `out/bag/room_map/map/top_view.png` before going on: walls black, seen floor white,
+and white from the robot to 2 m ahead of it. Then `map:=out/bag/room_map/map`. The robot must
+still stand where the recording started, facing the same way within 20 degrees and 0.5 m
+(`localisation.start_pose: map-start` in `config/nav.b2.yaml`). If it ended the turn facing
+elsewhere and was not moved, write `map-end` there instead.
+
+How long: on our laptop the extraction took 15 s for a 36 s bag with every third camera frame
+(BAG_REPORT.md) and the map 7 s for 351 scans, 37 s of driving (`meta.json` of that map): about
+20 s for a 30 s recording. On the robot's computer neither was measured. Not tried at all: a
+map from a recording in which the robot only turns and does not walk; every map we built is of
+a walked drive.
+
+### 3. What each step needs
+
+Steps A to D (preflight, shadow mode, the two nudges) need rclpy, the message packages and,
+because `ros/core.py` imports numpy and the settings file is YAML, numpy and PyYAML. Nothing
+else: checked by importing their modules with kiss-icp, OpenCV, pydantic and rosbags blocked.
+
+| Step | Unitree messages | Other |
+|---|---|---|
+| A preflight | unitree_go (and it checks that unitree_api imports) | rclpy, numpy, PyYAML |
+| B shadow mode | none | rclpy, geometry_msgs, numpy, PyYAML |
+| C, D nudges with `--enable` | unitree_api (bridge), unitree_go (nudge) | rclpy, geometry_msgs, numpy, PyYAML |
+| E one waypoint | as C | all of the table in 1 except rosbags, and the map of 2 |
+| 1 to 4 of the first table | none | all of the table in 1 |
+
+So if kiss-icp or OpenCV cannot be installed in time, A to D still run; only E and the map do not.
+
 ## Before
 
 - ROS 2 Humble sourced on the robot's computer, this repository checked out, and
