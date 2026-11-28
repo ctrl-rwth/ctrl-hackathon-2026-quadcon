@@ -1,0 +1,39 @@
+# Settings for driving the B2 through ros/unitree_bridge.py. Like config/nav.yaml, with two
+# differences: the follower's commands go to /cmd_vel (which only the bridge listens to), and
+# the speed limits are the first-test values. Copy further keys from config/nav.yaml as needed.
+
+localisation:
+  start_pose: map-start
+
+robot:
+  lidar_forward_m: 0.34            # LiDAR ahead of the body centre. CONFIRM on the robot
+  camera_ahead_of_lidar_m: 0.08
+  camera_left_of_lidar_m: -0.012
+
+planner:
+  robot_half_width_m: 0.23
+
+follower:
+  speed_fraction: 1.0              # of ros.max_*, which are the bridge's caps here: the follower may use all of the little there is
+
+ros:
+  scan_topic: /scan_cloud
+  imu_topic: /imu/data
+  lidar_frame: lidar_link
+  command_topic: /cmd_vel          # NOT the robot: ros/unitree_bridge.py listens here and decides what goes on
+  # The follower's limits. ros/follow_node.py refuses to start armed if one of them is above
+  # the bridge's cap below.
+  max_vx: 0.2
+  max_vy: 0.2
+  max_wz: 0.3
+
+unitree:
+  # ros/unitree_bridge.py. Topic names and API ids are confirmed (ros/unitree_adapter.py).
+  request_topic: /api/sport/request
+  state_topic: /sportmodestate
+  cmd_topic: /cmd_vel
+  max_vx: 0.2                      # m/s. Units CONFIRM. Above 0.5 the bridge refuses to start
+  max_vy: 0.2
+  max_wz: 0.3                      # rad/s. Above 0.8 the bridge refuses to start
+  timeout_s: 0.3                   # a /cmd_vel older than this -> StopMove
+  rate_hz: 20.0                    # CONFIRM what the robot expects
