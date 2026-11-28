@@ -63,8 +63,26 @@ public final class InputReader {
         DetectionData detection = readDetection(f, f.obj(root, "detection", "detection"));
         PlacementData placement = readPlacement(f, f.obj(root, "placement", "placement"));
         List<Observation> observations = readItems(f, f.arr(root, "items", "items"), issues);
+        readPerceptionNotes(f.arr(root, "perception_notes", "perception_notes"), issues);
 
         return new LadderInput(file, inspectedAt, overview, label, detection, placement, observations, issues);
+    }
+
+    /**
+     * Doubts of the perception (e.g. "seen only twice: may not be a ladder", "label and picture
+     * disagree on the type"). Each one is an input problem, so the ladder is at least PLEASE_CHECK.
+     */
+    private static void readPerceptionNotes(com.google.gson.JsonArray notes, List<String> issues) {
+        if (notes == null) {
+            return;
+        }
+        for (com.google.gson.JsonElement e : notes) {
+            if (e.isJsonPrimitive() && e.getAsJsonPrimitive().isString() && !e.getAsString().isBlank()) {
+                issues.add("Erkennung: " + e.getAsString().strip());
+            } else {
+                issues.add("Feld \"perception_notes\": Eintrag ist kein Text");
+            }
+        }
     }
 
     private static JsonObject parseFile(Path file, List<String> issues) {

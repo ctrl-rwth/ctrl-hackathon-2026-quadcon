@@ -33,7 +33,7 @@ public data with ladder defects (bent rail, missing rung, loose spreader) found 
 
 | Source | What we use | Licence | Read where |
 |---|---|---|---|
-| Team-QuadCon `protocol/` (Paul Gerber, team repository, commit `944c481`) | measured positions on the form (`FormLayout.java`), item ids and type filter (`CheckItem.java`, `ApplicabilityRules.java`), ported to Python in `ssp/pdf_form.py` and `ssp/checklist.py` | team's own code, no licence file | repository read on 28 Nov 2026 |
+| Team-QuadCon `protocol/` (Paul Gerber, team repository, commit `944c481`) | measured positions on the form (`FormLayout.java`), item ids and type filter (`CheckItem.java`, `ApplicabilityRules.java`), ported to Python in `ssp/checklist.py` (the PDF and the rules now come from the Java protocol itself) | team's own code, no licence file | repository read on 28 Nov 2026 |
 | `juno-wego/b2_driver`, `juno-wego/b2_simulation` | **nothing copied** (no licence file); read only, on 27 Nov | none | - |
 | MuJoCo 4.0.1 | simulator | Apache-2.0 | package metadata |
 | KISS-ICP 1.3.0 | LiDAR odometry | MIT | licence file in the installed package |
@@ -44,6 +44,5 @@ public data with ladder defects (bent rail, missing rung, loose spreader) found 
 | NumPy 2.5.5 | everything | BSD-3-Clause and others | package metadata |
 | pypdf 7.2.0, reportlab 5.1.2, pypdfium2 5.15.2 | filling and rendering the PDF form | BSD-3-Clause / BSD / BSD-3-Clause + Apache-2.0 | package metadata |
 | PyYAML 6.0.4 | config files | MIT | package metadata |
-| anthropic 2.14.0 | optional VLM client (`ssp/vlm_claude.py`), not called in this run | Apache-2.0 | package metadata |
 
 The research note (`docs/RESEARCH.md`) links to papers and documentation; nothing was copied from them.

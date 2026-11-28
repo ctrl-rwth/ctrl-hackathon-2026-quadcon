@@ -84,21 +84,19 @@ and 14 example photos are in `context/01-official/organisers-repo/site-safety-pa
 ## Code layout
 
 ```
-photos + depth + point cloud  ->  LadderRecord  ->  decide()  ->  protocol.html
+photos + depth + point cloud  ->  LadderRecord  ->  ssp/java_protocol.py  ->  Java protocol (protocol/)
+                                                                              verdict, CSV, PDF, Telegram
 ```
 
 | File | Does | Owner |
 |---|---|---|
-| `ssp/record.py` | `LadderRecord`, the one shared data contract | all |
-| `ssp/decide.py` | record -> `OK` / `PLEASE_CHECK` / `NOT_OK` + reasons; thresholds in `Rules` | Paul, Mara |
-| `ssp/protocol.py` | records -> self-contained HTML protocol | Paul, Mara |
-| `ssp/label_reader.py` | label photo -> `Sticker` through a VLM; `ask(prompt, image_paths) -> str` is injected | Judy |
+| `protocol/` | Java: label reader (OpenAI + barcodes + ladder catalog), the only decision rules, CSV, PDF, Telegram | Paul, Mara |
+| `ssp/java_protocol.py` | records -> Java input JSON -> verdicts back; Java label reader behind the patrol's interface | all |
+| `ssp/record.py` | `LadderRecord`, the patrol's data contract | all |
 | `ssp/geometry.py` | points -> leaning angle with sigma, base height above floor | Oguz |
+| `ssp/patrol.py`, `ssp/tracker.py`, `ssp/detector.py` | the patrol pipeline: detection, tracking, fusion into records | Oguz |
+| `tools/run_patrol.py` | sim / bag / live -> records -> Java protocol (-> Telegram) -> evaluation | Oguz |
 | `tools/inspect_bag.py` | summary of a bag: topics, rates, intrinsics, cloud fields, TF | Sita |
-| `tools/make_protocol.py` | `records.json` -> verdicts -> HTML | Paul, Mara |
-
-Not written yet: bag -> frames extraction, ladder detector, tracker that merges detections into
-one record per ladder, anything that talks to the robot.
 
 ## Rules for working in this repo
 
@@ -141,6 +139,6 @@ the wall), and tune it on a real frame from a bag, not on synthetic data.
 2. `tools/extract_frames.py`: bag -> colour images, aligned depth, camera intrinsics, timestamps.
 3. Ladder detector on extracted frames (start: Ultralytics model pretrained on Open Images V7,
    which has a "Ladder" class).
-4. Run `label_reader` with a real VLM on nesseler's 14 photos; record what it reads correctly.
+4. Label reading is measured on nesseler's photos (protocol/README.md); next: on the robot's camera.
 5. Foreground separation in `geometry.py` on a real ladder frame.
 6. Tracker: detections across frames -> one `LadderRecord` per ladder.

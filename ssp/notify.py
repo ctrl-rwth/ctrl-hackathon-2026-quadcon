@@ -1,9 +1,10 @@
-"""Messages to the site manager: at once for what cannot wait, one summary for the rest.
+"""Site observations to the site manager: at once for what cannot wait, one summary for the rest.
 
-    immediately   a ladder that is NOT_OK, or an urgent observation (with its photo)
+    immediately   an urgent observation (with its photo)
     at the end    one summary of everything else
 
-At most one message per object: a ladder that is seen ten times is reported once.
+The ladders are sent by the Java protocol (protocol/, TelegramNotifier: text, PDF, photos per
+ladder). At most one message per object.
 
 Off by default. It sends only if it is switched on AND a sender is given; the Telegram sender
 needs TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID from the environment. The token is never written
@@ -14,8 +15,6 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from typing import Protocol
-
-from .record import LadderRecord
 
 
 class Sender(Protocol):
@@ -83,19 +82,6 @@ class Notifier:
             self.failures.append(str(e))
             return False
 
-    def ladder(self, rec: LadderRecord) -> bool:
-        """Report one ladder. NOT_OK goes out now, the others go into the summary. Returns True
-        if a message was sent now."""
-        key = f"ladder:{rec.ladder_id}"
-        if rec.verdict == "NOT_OK":
-            where = f" at x {rec.position_map[0]:.1f} m, y {rec.position_map[1]:.1f} m" if rec.position_map else ""
-            text = f"NOT OK: ladder {rec.ladder_id}{where}\n" + "\n".join(f"- {r}" for r in rec.reasons[:4])
-            return self._send(key, text, rec.photos[0] if rec.photos else None)
-        if key not in self._sent:
-            self._sent.add(key)
-            self._later.append(f"{rec.verdict or 'PLEASE_CHECK'}: ladder {rec.ladder_id}")
-        return False
-
     def urgent(self, kind: str, note: str, frame: str | None, key: str | None = None) -> bool:
         return self._send(f"urgent:{key or kind}", f"URGENT, please look now: {kind}. {note}", frame)
 
@@ -112,7 +98,8 @@ class Notifier:
         return self._send("summary", f"{title}\n{body}")
 
 
-def from_environment(photo_dir: str | Path) -> Notifier:
-    """Notifier as configured by the environment: on only if SSP_NOTIFY=1 and a token is present."""
-    enabled = os.environ.get("SSP_NOTIFY") == "1"
+def from_environment(photo_dir: str | Path, enabled: bool | None = None) -> Notifier:
+    """Notifier as configured: on only if enabled (default: SSP_NOTIFY=1) and a token is present."""
+    if enabled is None:
+        enabled = os.environ.get("SSP_NOTIFY") == "1"
     return Notifier(TelegramSender.from_env() if enabled else None, enabled, photo_dir)

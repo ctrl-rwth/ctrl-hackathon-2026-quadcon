@@ -5,14 +5,19 @@
     python tools/run_patrol.py --source bag --folder out/bag/<name> --out out/patrol/bag
     python tools/run_patrol.py --source live --out out/patrol/live        (not possible yet: says what is missing)
 
-sim   drives the simulated robot: survey, then a visit to every ladder found. The label reader
-      and the item inspector are stand-ins that read ground truth with injected errors
-      (sim/standins.py); the detector, the geometry, the tracking and the decision are real.
+sim   drives the simulated robot: survey, then a visit to every ladder found. The item inspector
+      is a stand-in that reads ground truth with injected errors (sim/standins.py). The label
+      reader is a stand-in too, or with --label-reader java the team's Java label reader (OpenAI,
+      needs OPENAI_API_KEY) on the rendered close-ups. Detector, geometry, tracking are real; the
+      decision, the CSV, the PDFs and Telegram come from the Java protocol (protocol/).
 bag   plays an extracted bag (tools/extract_frames.py, and tools/run_odometry.py for poses).
       Nothing can be driven, so no label close-up is possible and no item is judged.
 
-Writes into --out: records.json, ladder_<id>.json, pdf/, protocol.html, photos/, run.json,
-and for sim ground_truth.json, top_view.png and evaluation.md (tools/evaluate.py).
+Writes into --out: records.json, ladder_<id>.json, ladders/ (Java input), protocol.csv,
+results.json, pdf/, photos/, run.json, and for sim ground_truth.json, top_view.png and
+evaluation.md (tools/evaluate.py). --telegram sends every ladder (text, PDF, photos) and the
+site observations; needs TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID. Build the Java protocol first:
+`gradle -p protocol jar`.
 """
 from __future__ import annotations
 
@@ -25,10 +30,11 @@ import sys
 import time
 from pathlib import Path
 
-os.environ.setdefault("MUJOCO_GL", "egl")
+os.environ.setdefault("MUJOCO_GL", "cgl" if sys.platform == "darwin" else "egl")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from ssp.interfaces import CameraMount, FolderSource, LiveSource, NotConfigured  # noqa: E402
+from ssp.java_protocol import JavaProtocolError  # noqa: E402
 from ssp.patrol import Patrol, decide_and_write  # noqa: E402
 
 
@@ -58,10 +64,13 @@ def run_sim(a, out: Path) -> dict:
     robot = SimRobot(site=site, seed=a.seed, build_dir=out / "sim_build")
     patrol = Patrol(YoloLadderDetector(a.weights, imgsz=a.imgsz), out)
     reader, inspector = standins.MockLabelReader(a.seed), standins.MockInspector(a.seed)
+    if a.label_reader == "java":
+        from ssp.java_protocol import JavaLabelReader
+        reader = JavaLabelReader(reader, out / "label_reads", runs=a.label_runs, max_reads=a.max_label_reads)
     observer = fixtures.MockSiteObserver(a.seed) if site.fixtures else None
     stats = mission.run(robot, patrol, reader, inspector, observer=observer, today=site.date)
     site_obs = O.summarise(stats.pop("site_batches")) if observer else None
-    records, result = decide_and_write(patrol, site.date, site.name, pdf=not a.no_pdf, observations=site_obs)
+    records, result = decide_and_write(patrol, site.date, site.name, pdf=not a.no_pdf, telegram=a.telegram)
     if site_obs is not None:
         (out / "site_observations.json").write_text(json.dumps({
             "outcomes": {o.item.id: {"outcome": o.outcome, "note": o.note, "evidence": o.evidence, "confidence": o.confidence} for o in site_obs.outcomes},
@@ -69,7 +78,7 @@ def run_sim(a, out: Path) -> dict:
             "open_for_person": list(site_obs.open_for_person), "model_problems": site_obs.model_problems,
             "observer": "MOCK: ground truth with injected errors (sim/fixtures.py)", "observer_calls": observer.calls,
             "truth": fixtures.truth(site.fixtures)}, indent=1), encoding="utf-8")
-    messages = notify_all(out, records, site_obs)
+    messages = notify_all(out, site_obs, a.telegram)
     (out / "tracks.json").write_text(json.dumps(track_table(patrol), indent=1), encoding="utf-8")
     rows = truth.truth_rows(site)
     (out / "ground_truth.json").write_text(json.dumps(rows, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -91,29 +100,29 @@ def run_sim(a, out: Path) -> dict:
     cv2.imwrite(str(out / "top_view.png"), top)
     robot.close()
     return {"source": "sim", "site": a.site, "site_name": site.name, "sensor_preset": robot.sensors.name,
-            "label_reader": "MOCK: ground truth with injected errors (sim/standins.py)",
+            "label_reader": ("Java label reader (OpenAI) on the rendered close-ups" if a.label_reader == "java"
+                             else "MOCK: ground truth with injected errors (sim/standins.py)"),
+            "label_reader_errors": getattr(reader, "errors", []),
             "item_inspector": "MOCK: ground truth with injected errors (sim/standins.py)",
             "pose": "simulator truth", "map": "site floor plan (not built from sensor data)",
             "detector": f"{a.weights} imgsz {a.imgsz}", "reader_calls": reader.calls, "inspector_calls": inspector.calls,
-            "vlm_image_calls": 0, **stats, "frames_observed": patrol.frames_seen, "boxes": patrol.boxes_seen,
+            "vlm_image_calls": reader.calls if a.label_reader == "java" else 0, **stats, "frames_observed": patrol.frames_seen, "boxes": patrol.boxes_seen,
             "records": len(records), "errors": result["errors"], "today": site.date.isoformat(), **messages}
 
 
-def notify_all(out: Path, records, site_obs) -> dict:
-    """Messages to the site manager, if switched on (SSP_NOTIFY=1 and a Telegram token in the environment)."""
+def notify_all(out: Path, site_obs, telegram: bool) -> dict:
+    """Site observations to the site manager, with --telegram (the ladders are sent by the Java
+    protocol). Needs TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID."""
     from ssp import notify
-    n = notify.from_environment(out / "photos")
-    if n.active:
-        for r in records:
-            n.ladder(r)
-        if site_obs is not None:
-            for u in site_obs.urgent:
-                n.urgent(u.kind, u.note, u.frame)
-            for o in site_obs.outcomes:
-                if o.outcome == "problem":
-                    n.routine(o.item.id, f"Problem: {o.item.question} -> {o.note}")
-        n.finish()
-    return {"notifier": "on" if n.active else "off (needs SSP_NOTIFY=1, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID)",
+    n = notify.from_environment(out / "photos", enabled=telegram)
+    if n.active and site_obs is not None:
+        for u in site_obs.urgent:
+            n.urgent(u.kind, u.note, u.frame)
+        for o in site_obs.outcomes:
+            if o.outcome == "problem":
+                n.routine(o.item.id, f"Problem: {o.item.question} -> {o.note}")
+        n.finish("Site observations")
+    return {"notifier": "on" if n.active else "off (needs --telegram, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID)",
             "messages_sent": n.count, "message_failures": len(n.failures)}
 
 
@@ -128,14 +137,14 @@ def run_bag(a, out: Path) -> dict:
         with_pose += obs.pose is not None
         patrol.observe(obs)
     today = dt.date.fromisoformat(a.date) if a.date else dt.date.today()
-    records, result = decide_and_write(patrol, today, Path(a.folder).name, pdf=not a.no_pdf)
+    records, result = decide_and_write(patrol, today, Path(a.folder).name, pdf=not a.no_pdf, telegram=a.telegram)
     (out / "tracks.json").write_text(json.dumps(track_table(patrol), indent=1), encoding="utf-8")
     return {"source": "bag", "folder": str(a.folder), "label_reader": "none (no close-up in a recording, no API key)",
             "item_inspector": "none", "pose": "KISS-ICP trajectory (LiDAR), camera offset from the tape measure. CONFIRM",
             "detector": f"{a.weights} imgsz {a.imgsz}", "vlm_image_calls": 0, "frames_observed": patrol.frames_seen,
             "frames_with_pose": with_pose, "boxes": patrol.boxes_seen, "tracks_unconfirmed": len(patrol.tracker.tracks),
             "people_blurred_in_evidence": not a.no_blur, "evidence_photos_with_people": patrol.photos_with_people,
-            "records": len(records), "errors": result["errors"], "today": today.isoformat(), **notify_all(out, records, None)}
+            "records": len(records), "errors": result["errors"], "today": today.isoformat(), **notify_all(out, None, a.telegram)}
 
 
 def main() -> int:
@@ -154,6 +163,12 @@ def main() -> int:
     ap.add_argument("--no-pdf", action="store_true")
     ap.add_argument("--no-blur", action="store_true", help="bag: do not blur people in the evidence photos")
     ap.add_argument("--no-eval", action="store_true")
+    ap.add_argument("--telegram", action="store_true",
+                    help="send every ladder (Java protocol) and the site observations to Telegram")
+    ap.add_argument("--label-reader", choices=("mock", "java"), default="mock",
+                    help="sim: stand-in (default) or the Java label reader on the rendered close-ups (OpenAI, costs money)")
+    ap.add_argument("--label-runs", type=int, default=3, help="sim with --label-reader java: VLM runs per label")
+    ap.add_argument("--max-label-reads", type=int, default=30, help="sim with --label-reader java: cost guard")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -171,6 +186,9 @@ def main() -> int:
     except NotConfigured as e:
         print(f"not configured: {e}")
         return 2
+    except JavaProtocolError as e:
+        print(f"protocol: {e}")
+        return 1
     info["wall_seconds"] = round(time.perf_counter() - t0, 1)
     (out / "run.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
     print(json.dumps({k: v for k, v in info.items() if k not in ("errors",)}, indent=1))

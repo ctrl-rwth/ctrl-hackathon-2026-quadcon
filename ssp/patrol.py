@@ -4,7 +4,7 @@
                       height) and add the sightings to the tracker
     add_label(...)    what the label reader found for a track
     add_items(...)    what the item inspector found for a track
-    records(...)      one record per confirmed track, ready for decide.apply / outputs.write_all
+    records(...)      one record per confirmed track, ready for outputs.write_all (Java protocol)
 
 The pipeline does not know where its observations come from (ssp/interfaces.py) and it does
 not drive the robot. Whoever drives decides when to call `observe` and where to go for a label
@@ -371,24 +371,23 @@ class Patrol:
             for item in C.ITEMS:
                 rec.items[item.id] = items.get(item.id) or Check()
             item_rules.normalise(rec)
-            rec.reasons = remarks                    # kept until decide.apply overwrites them; outputs add them to the remarks
+            rec.reasons = remarks                    # perception notes; decide_and_write hands them to the protocol
             out.append(rec)
         return out
 
 
 def decide_and_write(patrol: Patrol, today: dt.date, site: str, location: str = "", pdf: bool = True,
-                     observations=None) -> tuple[list[LadderRecord], dict]:
-    """Records of the patrol -> verdicts -> records.json, per-ladder JSON, PDFs, HTML in patrol.out.
-    observations: ssp.observations.SiteObservations for the separate section of the overview."""
+                     telegram: bool = False) -> tuple[list[LadderRecord], dict]:
+    """Records of the patrol -> Java protocol (verdicts, CSV, PDFs, optional Telegram) -> records.json
+    and per-ladder JSON in patrol.out. The perception's remarks go to the protocol as notes: each
+    one makes the ladder at least PLEASE_CHECK."""
     from . import outputs
     records = patrol.records(location or site)
-    notes = {id(r): list(r.reasons) for r in records}
-    result = outputs.write_all(records, patrol.out, today, site=site, photo_dir="photos", pdf=pdf, observations=observations)
-    for r in records:                                 # perception notes go to the remarks, after the verdict's own
-        extra = [n for n in notes[id(r)] if n not in r.remarks]
-        if extra:
-            r.remarks.extend(extra)
-    if any(notes.values()):
-        result = outputs.write_all(records, patrol.out, today, site=site, photo_dir="photos", pdf=pdf, decide=False,
-                                   observations=observations)
+    notes = [list(r.reasons) for r in records]
+    result = outputs.write_all(records, patrol.out, today, site=site, photo_dir="photos", pdf=pdf,
+                               telegram=telegram, notes=notes)
+    for r, extra in zip(records, notes):              # perception notes stay visible in the records
+        r.remarks.extend(n for n in extra if n not in r.remarks)
+    from .record import save_records
+    save_records(records, str(patrol.out / "records.json"))
     return records, result

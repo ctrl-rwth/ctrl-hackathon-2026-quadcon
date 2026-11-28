@@ -22,7 +22,7 @@ import sys
 import time
 from pathlib import Path
 
-os.environ.setdefault("MUJOCO_GL", "egl")          # camera frames are rendered off-screen
+os.environ.setdefault("MUJOCO_GL", "cgl" if sys.platform == "darwin" else "egl")          # camera frames are rendered off-screen
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import mujoco  # noqa: E402

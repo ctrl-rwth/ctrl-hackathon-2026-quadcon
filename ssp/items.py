@@ -3,7 +3,7 @@
     ensure_items(rec)   every checklist sub-item exists (default: not assessed)
     normalise(rec)      apply the two rule tables of checklist.py, then refresh the group summary
 
-Call `normalise` once after perception has filled what it could and before `decide.apply`.
+Call `normalise` once after perception has filled what it could and before the record goes to the protocol.
 """
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ def _why_not(item: C.Item, rec: LadderRecord) -> str:
 
 def sync_criteria(rec: LadderRecord) -> None:
     """Group summary (`criteria`) = the worst item of the group. For display and for older readers;
-    decide() works on the items themselves."""
+    the protocol works on the items themselves."""
     for group in C.GROUPS:
         members = [(i, rec.items[i.id]) for i in C.ITEMS if i.group == group and i.id in rec.items]
         live = [(i, c) for i, c in members if c.status != NOT_APPLICABLE]

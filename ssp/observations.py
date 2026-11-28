@@ -8,8 +8,9 @@ enough first aiders are named or whether a hot-work permit exists.
 Same rule as for ladders: an item is "fine" only if it was seen, judged fine with enough
 confidence and has a frame as evidence. "Not seen" and "uncertain" never become "fine".
 
-The vision-language model is injected as `ask(prompt, image_paths) -> str`, exactly as in
-`ssp/label_reader.py`, so this module runs and is tested without any provider.
+The vision-language model is injected as `ask(prompt, image_paths) -> str` (any provider), so
+this module runs and is tested without one. No real provider is wired in yet: in simulation the
+stand-in sim/fixtures.MockSiteObserver answers.
 
 Urgent observations (flames or smoke, a person lying on the floor, water on the floor near
 electrical equipment) are kept apart from the routine items: they are reported at once, and
@@ -24,7 +25,6 @@ import datetime as dt
 import json
 import re
 from dataclasses import dataclass, field
-from types import SimpleNamespace
 from typing import Callable
 
 from .record import Sticker
@@ -255,12 +255,37 @@ def summarise(batches: list[BatchResult], min_confidence: float = MIN_CONFIDENCE
                             model_problems=[p for b in batches for p in b.problems])
 
 
+# Below this confidence a sticker reading is treated as uncertain (as before for the ladders). CONFIRM
+STICKER_MIN_CONFIDENCE = 0.7
+
+
+def _sticker_state(s: Sticker, today: dt.date) -> tuple[list[str], list[str]]:
+    """(problems, doubts) of an inspection sticker. Overdue is a problem; anything not clearly
+    readable is a doubt. Ladders are judged by the Java protocol; this is for site objects only."""
+    bad: list[str] = []
+    doubt: list[str] = []
+    if s.found is None:
+        doubt.append("inspection sticker not seen")
+    elif s.found is False:
+        doubt.append("no inspection sticker found")
+    elif s.dirty:
+        doubt.append("sticker dirty")
+    elif s.grid_empty:
+        doubt.append("inspection grid is empty")
+    elif not s.readable or s.next_month is None or s.next_year is None:
+        doubt.append("sticker torn, inspection date missing" if s.torn else "inspection sticker not readable")
+    elif s.confidence is not None and s.confidence < STICKER_MIN_CONFIDENCE:
+        doubt.append(f"sticker reading has low confidence ({s.confidence:.2f})")
+    elif not (1 <= s.next_month <= 12):
+        doubt.append(f"sticker month out of range ({s.next_month})")
+    elif (s.next_year, s.next_month) < (today.year, today.month):
+        bad.append(f"inspection overdue (next inspection was {s.next_month:02d}/{s.next_year})")
+    return bad, doubt
+
+
 def extinguisher_inspection(sticker: Sticker, today: dt.date, photo: str) -> ItemAnswer:
-    """The extinguisher's inspection sticker, judged by the same rule as a ladder's: the sticker
-    comes from ssp.label_reader, the date rule from ssp.decide. No second reader, no second rule."""
-    from . import decide
-    bad, doubt, causes = [], [], set()
-    decide._sticker(SimpleNamespace(sticker=sticker), today, decide.Rules(), bad, doubt, causes)
+    """The extinguisher's inspection sticker: overdue = problem, unreadable = check."""
+    bad, doubt = _sticker_state(sticker, today)
     if bad:
         return ItemAnswer("EXTINGUISHER_INSPECTION", SEEN_PROBLEM, bad[0], photo, sticker.confidence or 1.0)
     if doubt:

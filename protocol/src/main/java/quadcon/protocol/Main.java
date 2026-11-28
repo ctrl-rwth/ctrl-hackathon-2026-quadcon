@@ -16,6 +16,7 @@ import quadcon.protocol.label.OpenAiHttpClient;
 import quadcon.protocol.model.Verdict;
 import quadcon.protocol.output.CsvWriter;
 import quadcon.protocol.output.PdfFormWriter;
+import quadcon.protocol.output.ResultsWriter;
 import quadcon.protocol.output.TelegramNotifier;
 import quadcon.protocol.output.Texts;
 import quadcon.protocol.rules.Config;
@@ -121,6 +122,7 @@ public final class Main {
                 exit = EXIT_PDF;
             }
         }
+        List<Path> pdfs = new ArrayList<>();
         for (int i = 0; i < results.size(); i++) {
             LadderResult result = results.get(i);
             Path pdf = null;
@@ -137,9 +139,18 @@ public final class Main {
             if (notifier != null) {
                 notifier.notifyLadderAsync(result, pdf, o.location);
             }
+            pdfs.add(pdf);
         }
         if (o.pdf) {
             out.println("PDF: " + o.output.resolve("pdf").toAbsolutePath());
+        }
+        try {
+            new ResultsWriter().write(results, pdfs, o.output.resolve("results.json"));
+        } catch (IOException e) {
+            err.println("Fehler: results.json konnte nicht geschrieben werden: " + e.getMessage());
+            if (exit == EXIT_OK) {
+                exit = EXIT_FATAL;
+            }
         }
 
         printSummary(results, out);

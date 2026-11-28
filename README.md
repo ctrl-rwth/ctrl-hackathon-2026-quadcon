@@ -1,77 +1,73 @@
-# Site Safety Patrol — core
+# Site Safety Patrol — Team QuadCon
 
 Ladder inspection for the CTRL Construction Robotics Hackathon 2026 (challenge: Site Safety Patrol, Unitree B2).
 
-This is the robot-independent core: pure Python, no ROS needed. It runs on a laptop from
-recorded data, which is how we develop (we do not connect to the robot ourselves; the
-supervisor runs what we hand over).
+Two parts, one pipeline:
 
 ```
-photos + depth + point cloud  ->  LadderRecord (one per ladder)  ->  decide()  ->  protocol.html
-        perception                     ssp/record.py              ssp/decide.py   ssp/protocol.py
+ Python (ssp/, sim/, tools/)                                  Java (protocol/)
+ sensors -> detector -> angle, base height -> tracker      -> label reader (OpenAI, barcodes, ladder catalog)
+         -> label close-ups, item looks -> LadderRecord     -> decision rules (the only rule set)
+         ssp/java_protocol.py: record -> ladder JSON  ───►  -> protocol.csv, results.json, PDF (nesseler's form)
+                               verdict  ◄── results.json    -> Telegram: text, PDF, photos per ladder
 ```
 
-## Run it
+The Python part runs on a laptop from recorded data or the MuJoCo mock site (no ROS needed).
+Every verdict comes from the Java protocol; `ssp/java_protocol.py` translates the patrol's records
+into its input format (`protocol/README.md`, "Input format") and reads the verdicts back.
+
+## Set up once
 
 ```bash
-pip install -r requirements.txt
-python -m pytest -q                                   # 41 tests, < 2 s, no network
-python tools/make_protocol.py examples/records.json out/protocol.html --date 2026-11-28
-python tools/inspect_bag.py /path/to/bag_folder       # first thing to do with any new bag
-
-export ANTHROPIC_API_KEY=...                          # label reader with a real VLM
-python tools/read_labels.py context/01-official/organisers-repo/site-safety-patrol/nesseler-data/photos out/label_readings.json
-
-pip install ultralytics                               # detector (large: torch); weights download on first run
-python tools/detect_ladders.py context/01-official/organisers-repo/site-safety-patrol/nesseler-data/photos out/detections
+gradle -p protocol jar                     # Java protocol -> protocol/build/libs/ladder-protocol.jar (Java 17+)
+python3 -m venv .venv
+.venv/bin/pip install -r requirements-sim.txt
+.venv/bin/pip install "ultralytics>=8.3"   # detector (large: torch)
 ```
 
-## What is where
+## Tests
 
-| File | Does | Owner |
-|---|---|---|
-| `ssp/record.py` | `LadderRecord`: the one data structure everybody reads and writes. Change it only together. | all |
-| `ssp/decide.py` | Record -> `OK` / `PLEASE_CHECK` / `NOT_OK` with reasons. All thresholds live in `Rules`. | Paul, Mara |
-| `ssp/protocol.py` | Records -> self-contained HTML protocol following nesseler's checklist. | Paul, Mara |
-| `ssp/label_reader.py` | Label photo -> `Sticker` via a vision-language model. Provider-agnostic: pass in `ask(prompt, image_paths) -> str`. | Judy |
-| `ssp/vlm_claude.py` | The `ask` function on the Anthropic SDK (Claude as the VLM). Needs `ANTHROPIC_API_KEY`. | Judy |
-| `ssp/geometry.py` | Depth/LiDAR points -> leaning angle with uncertainty, base height above floor. | Oguz |
-| `tools/inspect_bag.py` | Topics, rates, camera intrinsics, point cloud fields, TF of a bag. | Sita |
-| `tools/make_protocol.py` | `records.json` -> verdicts -> HTML. | Paul, Mara |
-| `tools/read_labels.py` | Runs the label reader with Claude over a photo folder, keeps raw answers. | Judy |
-| `tools/detect_ladders.py` | Ladder boxes from an Ultralytics YOLOv8 model pretrained on Open Images V7 (has a `Ladder` class). | Judy |
-
-Still to write: the two adapters to the real robot (`LiveSource`, `UnitreeB2` in
-`ssp/interfaces.py`; they say what is missing in `config/robot.yaml`). Not run yet with a real
-model: label reading and the checks from pictures (no API key was available).
+```bash
+gradle -p protocol test                                        # Java: rules, label reader, catalog, PDF, Telegram
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q # Python: perception, simulation, bridge (needs the jar)
+```
 
 ## The whole pipeline in one command
 
 ```bash
-python tools/run_patrol.py --source sim --site s1 --out out/patrol/s1        # simulated site (default, s1..s5, seed:<n>)
-python tools/run_patrol.py --source bag --folder out/bag/<name> --out out/patrol/bag   # extracted bag (+ tools/run_odometry.py for poses)
-python tools/run_patrol.py --source live --out out/patrol/live               # not possible yet: prints what is missing
-python tools/evaluate.py out/patrol/s1 out/patrol/s2 --out out/patrol/evaluation.md    # against the simulator's ground truth
+.venv/bin/python tools/run_patrol.py --source sim --site s1 --out out/patrol/s1        # simulated site (default, s1..s5, seed:<n>)
+.venv/bin/python tools/run_patrol.py --source sim --site default --out out/patrol/x --label-reader java --telegram
+.venv/bin/python tools/run_patrol.py --source bag --folder out/bag/<name> --out out/patrol/bag   # extracted bag
+.venv/bin/python tools/run_patrol.py --source live --out out/patrol/live               # not possible yet: prints what is missing
+.venv/bin/python tools/evaluate.py out/patrol/s1 out/patrol/s2 --out out/patrol/evaluation.md    # against ground truth
 ```
 
-Output per run: `records.json`, `ladder_<id>.json`, `pdf/ladder_<id>.pdf` (nesseler's form, filled,
-plus an appendix page), `protocol.html`, `photos/`, `run.json`; in simulation also
-`ground_truth.json`, `top_view.png`, `evaluation.md`.
+`--label-reader java` reads the rendered label close-ups with the Java label reader (needs
+`OPENAI_API_KEY`, costs money; default is a stand-in). `--telegram` sends every ladder (needs
+`TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, never in code or git) and the site observations.
+A label photo alone (no robot): see `protocol/README.md` (`label` command, then the protocol).
+
+Output per run: `records.json`, `ladder_<id>.json` (patrol records with the Java verdict),
+`ladders/` (Java input), `protocol.csv`, `results.json`, `pdf/` (nesseler's form, filled),
+`photos/`, `run.json`; in simulation also `ground_truth.json`, `top_view.png`, `evaluation.md`.
 
 ```
-SensorSource -> detector -> measure (floor, angle, base) -> tracker -> label reader, item inspector -> decide -> protocol
- sim | bag | live        ssp/detector.py   ssp/geometry.py   ssp/tracker.py   (behind interfaces)   ssp/decide.py  ssp/outputs.py
+SensorSource -> detector -> measure (floor, angle, base) -> tracker -> label reader, item inspector -> Java protocol
+ sim | bag | live        ssp/detector.py   ssp/geometry.py   ssp/tracker.py   (behind interfaces)   ssp/java_protocol.py
 ```
 
 | File | Does |
 |---|---|
+| `protocol/` | Java: label reader, ladder catalog, decision rules, CSV, PDF, Telegram. See `protocol/README.md`. |
+| `ssp/java_protocol.py` | Bridge: records -> ladder JSON -> Java -> verdicts back; `JavaLabelReader` (Java label reader behind the patrol's interface). |
+| `ssp/record.py` | `LadderRecord`: what the patrol knows about one ladder. Change it only together. |
 | `ssp/interfaces.py` | `SensorSource` and `RobotBase`, the watchdog (commands expire after 0.5 s, hard speed limits), `FolderSource`, and the stubs `LiveSource` / `UnitreeB2` that say what is missing. |
 | `config/robot.example.yaml` | Everything unknown about the real robot, one key each. Copy to `config/robot.yaml`. |
 | `ssp/patrol.py` | The pipeline: `observe()` per frame, fusing of views per ladder, records. |
-| `ssp/checklist.py`, `ssp/items.py` | nesseler's 23 checklist sub-items and the three rule tables. |
-| `ssp/pdf_form.py`, `ssp/outputs.py` | Filled PDF form per ladder, JSON, HTML overview. |
+| `ssp/checklist.py`, `ssp/items.py` | nesseler's 23 checklist sub-items, which apply to which ladder, which a camera cannot judge. |
+| `ssp/outputs.py` | Writes the patrol's files around the Java protocol's outputs. |
 | `ssp/gridmap.py` | Occupancy grid from LiDAR scans, A*. |
-| `ssp/observations.py`, `ssp/privacy.py`, `ssp/notify.py` | Fire-safety observations from the second nesseler checklist, blurring of people, Telegram messages (off by default). |
+| `ssp/observations.py`, `ssp/privacy.py`, `ssp/notify.py` | Fire-safety observations from the second nesseler checklist, blurring of people, Telegram messages for site observations (ladders: Java). |
 | `sim/generate.py`, `sim/truth.py` | Seeded site generator (12 ladders per site) and ground truth in the protocol's schema. |
 | `sim/mission.py`, `sim/adapters.py` | Survey + per-ladder inspection in simulation; the simulator behind the two interfaces. |
 | `sim/standins.py`, `sim/fixtures.py` | Stand-ins for the vision-language model: they read ground truth with injected errors. |
@@ -172,33 +168,32 @@ What it is and is not:
 
 ## The decision rule
 
-A ladder is `OK` only if every required item was observed and passed, each in two independent
-looks. Anything the robot could not see, could not read, or is unsure about gives
-`PLEASE_CHECK`. A clear violation gives `NOT_OK`. An empty record is `PLEASE_CHECK`, never `OK`.
+One rule set, in Java (`protocol/README.md`, "Decision rules"), for the patrol, the label photos
+and the simulator's ground truth. In short: any phase-1 defect, an overdue or empty inspection
+grid, an angle outside the band or a ladder on a pallet gives `NOT_OK`; anything not seen, not
+readable, uncertain or a doubt of the perception (`perception_notes`) gives `PLEASE_CHECK`;
+`OK` only if every applicable item was seen and passed with a photo. The patrol adds its own
+caution before that: an item is "ok" only after two independent looks.
 
 The jury's first criterion is "no unsafe ladder marked safe", so the two errors do not cost
 the same: a wrong `OK` is the worst outcome, a `PLEASE_CHECK` on a good ladder costs a person
 one look.
 
-Angle: with measured angle `a`, uncertainty `sigma` and margin `m` (default 3 deg):
-
-- `a - m - sigma >= 65` and `a + m + sigma <= 75`  ->  passes
-- `a + sigma < 65 - m` or `a - sigma > 75 + m`     ->  `NOT_OK`
-- otherwise                                         ->  `PLEASE_CHECK`
-
 ## To confirm with nesseler (Saturday 13:30)
 
-These are our assumptions in `ssp/decide.py`, not nesseler's stated policy:
-
-1. Allowed leaning angle 65–75 deg. Is that the band they use?
-2. Empty inspection grid: `PLEASE_CHECK` (current) or `NOT_OK`?
-3. Inspection due this month: still valid (current) or already overdue?
-4. Standing on a pallet: `NOT_OK` above 5 cm (current)?
-5. Which checklist items must the robot have seen for `OK`? Current: rails, rungs, fittings (damage, completeness, wear), feet, marking, plus spreader for stepladders.
-6. May the robot write "in Ordnung" from photos at all? An item passes only after two independent looks, but a defect that both looks miss is still marked `OK` (`NIGHT_REPORT.md`).
+1. May the robot write "in Ordnung" from photos at all? A defect that both looks miss is still
+   marked fine (`NIGHT_REPORT.md`, 2.2). Today almost nothing becomes `OK`: function and
+   lubrication of fittings cannot be judged by a camera and stay open.
+2. Allowed leaning angle: Java uses 60–70 deg for steps and 65–75 deg for rungs (DGUV 208-016),
+   inside ± 2 sigma. The Python patrol used 65–75 deg with a 3 deg margin before.
+3. Empty inspection grid: `NOT_OK` (agreed in the team; the patrol said `PLEASE_CHECK` before).
+4. Inspection due this month: still valid.
+5. Standing on a pallet: `NOT_OK` above 5 cm.
+6. Defect of a phase-2 item (e.g. lubrication, wear): `PLEASE_CHECK` (Java) or "Reparatur notwendig"
+   (the patrol's former section-8 mapping)?
 
 ## Not verified yet
 
 - Nothing here has run on real data. The geometry tests use synthetic points with 1 cm noise.
 - `angle_sigma_deg` adds a fixed 1.5 deg for gravity/extrinsic error. Measure it on a ladder of known angle in the first slot.
-- The label prompt has only been tested against hand-written model answers, not against a real model on real label photos.
+- The label reader is measured on nesseler's 10 label photos (`protocol/README.md`), not yet on the robot's camera.
