@@ -48,7 +48,10 @@ The stop zone. A strip from the LiDAR in the direction of the commanded translat
 either side, and as long as the robot is going to go (distance to the goal plus the body ahead
 of the LiDAR), but at most 0.70 m and at least 0.26 m (the body ahead of the LiDAR plus 0.05 m:
 whatever the goal, nothing is let nearer to the nose than that). Three or more points in it,
-between 0.15 and 1.6 m above the floor, stop the robot.
+between 0.12 and 1.6 m above the floor, stop the robot. The floor is the plane fitted to the
+same scan (ssp.mapping.floor_plane), so that the body's pitching does not move the limit; if
+no floor is found, or one that is not where the LiDAR's height says, the height is the
+LiDAR's own with an allowance for tilt.
 
 Which points are the robot itself. In the organisers' bag its own shoulders are in more than
 80 % of all scans: 0.12 to 0.28 m to either side of the LiDAR, from 0.17 m behind to 0.07 m
@@ -66,13 +69,16 @@ it turns first (the mission gives each leg its direction as goal heading), so th
 first with the camera and the dense part of the LiDAR ahead. `Command.held` says when
 translation was withheld.
 
-Why not lower than 0.15 m: in the organisers' bag, with the robot walking at 0.46 m/s, points up
-to 0.10 m above the floor are in the strip in 4 % of all scans, also when the floor is fitted
-afresh in every scan (its own lifted feet, and the steep rings at short range). With 0.15 m the
-strip straight ahead holds three or more points in 2 of 363 scans, and those are a real object.
+Why 0.12 m. Not higher: a pallet is 0.144 m high, and with 0.15 m neither the map nor this
+strip saw one. Not lower: on the two real recordings (the organisers' bag, 364 scans, and a
+teleoperated tour, 770 scans used) the strip from 0.35 to 0.70 m ahead holds three or more
+points above 0.15 m in 2 and 6 scans, above 0.12 m in the same 2 and 6, above 0.10 m in 8
+and 6, above 0.08 m in 13 and 6: the first limit that adds stops is 0.10 m (the robot's own
+lifted feet, and the steep rings at short range), 0.12 m adds none. Measured with the floor
+fitted in every scan.
 
-Fails when: the pose is wrong but flagged valid (it trusts it); something lower than 0.15 m (a
-pallet's edge, a cable ramp) or thinner than three LiDAR points is in the way; an obstacle comes from behind or from the side
+Fails when: the pose is wrong but flagged valid (it trusts it); something lower than 0.12 m (a
+cable ramp, a ladder's foot) or thinner than three LiDAR points is in the way; an obstacle comes from behind or from the side
 (only the direction of travel is watched); turning on the spot sweeps the body's ends through
 0.55 m while the map is only grown by 0.43 m (ssp/planner.py).
 """
@@ -85,6 +91,9 @@ import numpy as np
 
 from . import gridmap
 from .interfaces import SpeedLimits
+from .mapping import floor_plane
+
+FLOOR_TOLERANCE_M = 0.10         # a plane further than this from the LiDAR's usual height is not the floor (a table, a pallet top). CONFIRM
 
 ARRIVED, NO_GOAL, INVALID, STALE, WATCHDOG, OBSTACLE, HELD = "arrived", "no goal", "invalid", "stale pose", "watchdog", "obstacle", "held"
 
@@ -163,13 +172,18 @@ def points_in_stop_zone(points: np.ndarray, direction: tuple[float, float], leng
                         lidar_height_m: float) -> tuple[int, float]:
     """(how many obstacle points of the scan lie in the strip, distance of the nearest along it).
     points: (N, 3) in the LiDAR frame, raw or unbent. An obstacle point is one that the map
-    would count as an obstacle too (ssp.gridmap.obstacle_points: 0.15 to 1.6 m above the floor)
-    and that is not the robot itself."""
+    would count as an obstacle too (ssp.gridmap.obstacle_points: 0.12 to 1.6 m above the floor)
+    and that is not the robot itself. Heights are taken from the floor this scan shows, if it
+    shows one within FLOOR_TOLERANCE_M of where the LiDAR's height puts it."""
     points = np.asarray(points, float).reshape(-1, 3)
     points = points[np.isfinite(points).all(axis=1)]
     if not len(points) or length_m <= 0.0:
         return 0, float("inf")
-    keep = gridmap.obstacle_points(points, points[:, 2] + lidar_height_m, gridmap.TILT_ALLOWANCE)
+    floor = floor_plane(points)
+    if floor is not None and abs(floor[1] - lidar_height_m) <= FLOOR_TOLERANCE_M:
+        keep = gridmap.obstacle_points(points, points @ floor[0] + floor[1])
+    else:
+        keep = gridmap.obstacle_points(points, points[:, 2] + lidar_height_m, gridmap.TILT_ALLOWANCE)
     keep &= ~((points[:, 0] >= -config.self_rear_m) & (points[:, 0] <= config.self_front_m) & (np.abs(points[:, 1]) <= config.self_half_width_m))
     ux, uy = direction
     along = points[:, 0] * ux + points[:, 1] * uy

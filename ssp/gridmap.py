@@ -1,6 +1,6 @@
 """2D occupancy grid from LiDAR scans and their poses, and A* on it.
 
-Build: every scan is turned into the map frame with its pose. Points between 0.15 m and 1.6 m
+Build: every scan is turned into the map frame with its pose. Points between 0.12 m and 1.6 m
 above the floor are obstacles (lower is floor, higher is ceiling and things the robot walks
 under). A cell is occupied once enough points from enough different scans fell into it; the
 cells between the LiDAR and each obstacle point are free. Everything else is unknown.
@@ -11,7 +11,8 @@ left. Unknown cells count as blocked: the robot does not plan through places it 
 Fails when: the poses drift (walls are drawn twice and close passages that are open), the body
 tilts more than allowed for (far floor is taken for obstacles), glass or
 thin table legs are missed by the LiDAR, people standing still during mapping become walls,
-and anything lower than 0.15 m (a pallet's edge, a cable ramp) is not on the map at all.
+and anything lower than 0.12 m (a cable ramp, a threshold, the feet of a ladder) is not on the
+map at all.
 """
 from __future__ import annotations
 
@@ -22,7 +23,12 @@ from dataclasses import dataclass
 import numpy as np
 
 CELL_M = 0.10
-OBSTACLE_Z = (0.15, 1.6)        # metres above the floor. CONFIRM
+# Metres above the floor. The lower limit was 0.15 m, and a EUR pallet is 0.144 m high: its top
+# was no obstacle, 106 of the 177 grid cells under a simulated ladder on a pallet were free and
+# the patrol would have walked onto it. With 0.12 m and the floor fitted in every scan, the two
+# real recordings we have (1134 scans) hold no scan in which the strip ahead of the robot fills
+# that 0.15 m leaves empty; with 0.10 m there are six (the robot's lifted feet). CONFIRM
+OBSTACLE_Z = (0.12, 1.6)
 MIN_HITS = 4                    # points in a cell before it counts as occupied. CONFIRM
 MIN_SCANS = 2                   # ... from at least this many scans (one scan of a person walking by is not a wall)
 # ... and not seen through much more often than hit. With poses that are a little wrong a wall is

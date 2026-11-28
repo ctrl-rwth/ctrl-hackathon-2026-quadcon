@@ -97,3 +97,15 @@ def test_a_part_of_a_run_and_a_run_without_a_floor(drive, tmp_path):
     run = mapping.Run.load(write(tmp_path / "wall", no_floor, [(0.0, 0.0, 0.0)] * 3, np.random.default_rng(0)))
     with pytest.raises(ValueError, match="lidar_height_m"):
         mapping.build(run)
+
+
+def test_a_pallet_is_on_the_grid(tmp_path):
+    """0.144 m high: an obstacle for a walking robot, and under the old limit of 0.15 m not on the map."""
+    gx, gy = np.meshgrid(np.arange(5.0, 6.2, 0.04), np.arange(3.0, 3.8, 0.04))
+    pallet = np.column_stack([gx.ravel(), gy.ravel(), np.full(gx.size, 0.144)])            # its top, 1.2 x 0.8 m
+    path = [(2.0, 2.0, 0.0)] * 3 + [(2.0 + 0.05 * k, 2.0 + 0.02 * k, 0.0) for k in range(1, 12)]
+    built = mapping.build(mapping.Run.load(write_run(tmp_path / "run", room(extra=[pallet]), path, np.random.default_rng(4))))
+    g = built.grid
+    inside = [g.cells[g.index(x - 2.0, y - 2.0)] for x in np.arange(5.1, 6.15, 0.1) for y in np.arange(3.1, 3.75, 0.1)]
+    assert sum(c == gridmap.OCCUPIED for c in inside) >= 0.8 * len(inside)
+    assert g.cells[g.index(2.5, 0.2)] == gridmap.FREE                                     # the floor beside it is still floor

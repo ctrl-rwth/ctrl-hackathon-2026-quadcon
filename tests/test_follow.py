@@ -213,3 +213,23 @@ def test_with_the_measured_delays_the_robot_arrives_without_overshoot():
     assert path[:, 0].max() <= goal.x + 0.01 and abs(path[-1, 0] - goal.x) <= 0.15 and commands[-1].arrived
     turned, _ = drive(follower, (0.0, 0.0, 0.0), F.Goal(0.0, 0.0, math.radians(120)), seconds=40.0, pose_age_s=0.17, command_delay_s=0.2)
     assert math.degrees(turned[:, 2].max()) <= 120.0 + 0.5 and abs(math.degrees(turned[-1, 2]) - 120.0) <= 5.0
+
+
+def test_a_pallet_ahead_stops_the_robot_and_the_floor_does_not():
+    """A pallet is 0.144 m high. With the old lower limit of 0.15 m its top was not an obstacle."""
+    rng = np.random.default_rng(5)
+    cfg = F.FollowerConfig()
+    gx, gy = np.meshgrid(np.arange(-3.0, 3.0, 0.03), np.arange(-3.0, 3.0, 0.03))
+    floor = np.column_stack([gx.ravel(), gy.ravel(), np.full(gx.size, -0.72)]) + rng.normal(0, 0.008, (gx.size, 3))
+    px, py = np.meshgrid(np.arange(0.45, 1.25, 0.02), np.arange(-0.6, 0.6, 0.02))
+    pallet = np.column_stack([px.ravel(), py.ravel(), np.full(px.size, -0.72 + 0.144)]) + rng.normal(0, 0.008, (px.size, 3))
+    ahead = (1.0, 0.0)
+    assert F.points_in_stop_zone(floor, ahead, 0.70, cfg, 0.72)[0] < cfg.stop_min_points
+    count, nearest = F.points_in_stop_zone(np.vstack([floor, pallet]), ahead, 0.70, cfg, 0.72)
+    assert count >= 50 and nearest == pytest.approx(0.45, abs=0.03)
+    # The robot pitched 2 deg nose down: the floor ahead seems to rise 2.4 cm at 0.7 m, and still does not stop it.
+    tilt = np.array([[math.cos(0.035), 0, math.sin(0.035)], [0, 1, 0], [-math.sin(0.035), 0, math.cos(0.035)]])
+    assert F.points_in_stop_zone(floor @ tilt.T, ahead, 0.70, cfg, 0.72)[0] < cfg.stop_min_points
+    assert F.points_in_stop_zone(np.vstack([floor, pallet]) @ tilt.T, ahead, 0.70, cfg, 0.72)[0] >= 50
+    # No floor in the scan (only the pallet's points): heights from the LiDAR's own height, as before.
+    assert F.points_in_stop_zone(pallet, ahead, 0.70, cfg, 0.72)[0] >= 50

@@ -110,7 +110,7 @@ class MissionConfig:
     pose_patience_s: float = 10.0            # 100 tries of the localiser. CONFIRM
     leg_time_s: float = 30.0                 # a leg may take this long plus four times what it takes at full speed. CONFIRM
     # A motion is commanded but the pose does not change: something holds the robot that the
-    # LiDAR does not see (lower than 0.15 m, or beside the strip). It must not keep pushing.
+    # LiDAR does not see (lower than 0.12 m, or beside the strip). It must not keep pushing.
     no_progress_s: float = 3.0               # CONFIRM
     progress_m: float = 0.03                 # less than this ...
     progress_deg: float = 3.0                # ... and less than this in no_progress_s is no progress. CONFIRM: above the pose's jitter (0.01 m)

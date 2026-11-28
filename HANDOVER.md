@@ -31,7 +31,7 @@ the one stub, with the list of what it needs. We have not written a single SDK c
 It walks the taught waypoints of the map in order, nose first. The command is zero when the
 pose is INVALID or older than 0.3 s, when no scan came for 0.3 s, when three or more LiDAR
 points lie in a strip 0.6 m wide and up to 0.7 m long in the direction of travel, and at the
-goal. `/ssp/follow` and the node's log say which. It sees nothing lower than 0.15 m and
+goal. `/ssp/follow` and the node's log say which. It sees nothing lower than 0.12 m and
 nothing behind the robot.
 
 ## How to stop

@@ -13,7 +13,7 @@ Steps, per scan:
        adaptive pairing distance (kiss_icp 1.3.0, MIT), exactly as in its own pipeline, only
        the guess is ours
     3. add it to the point map; find the floor in it (a plane through the low points) and keep,
-       for the grid, the points between 0.15 and 1.6 m above THAT floor
+       for the grid, the points between 0.12 and 1.6 m above THAT floor
 
 The map frame: z up from the floor, origin on the floor under the LiDAR at the first scan, x
 along the LiDAR's forward direction at that moment. So the drive starts at (0, 0, yaw 0), and
@@ -244,7 +244,9 @@ class Map:
 
 def build(run: Run, lidar_height_m: float | None = None, progress: Callable[[int, int], None] | None = None, threads: int = 0) -> Map:
     """The map of one drive. lidar_height_m: only needed if the first scan does not show the floor.
-    threads: for the registration; 0 = all cores (fewer when several maps are built side by side)."""
+    threads: for the registration; 0 = all cores (fewer when several maps are built side by side).
+    KISS-ICP fixes this number for the whole process when the first registration is created:
+    whoever comes first, this or ssp.localize.ScanMatcher, decides, and a later value is ignored."""
     from kiss_icp.mapping import VoxelHashMap
     rng = np.random.default_rng(0)
     odometry, cloud = None, VoxelHashMap(VOXEL_M, 1e9, POINTS_PER_VOXEL)
