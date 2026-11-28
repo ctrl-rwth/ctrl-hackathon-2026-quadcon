@@ -62,6 +62,17 @@ def track_table(patrol: Patrol) -> list[dict]:
                      "sightings": len(conf),
                      "position": [round(v, 2) for v in t.position], "conf_max": round(max(conf), 2),
                      "conf_median": round(sorted(conf)[len(conf) // 2], 2), "range_min_m": round(min(rng), 2) if rng else None})
+        def view(sg):
+            m = sg.measurement
+            sh = m.shape if m is not None else None
+            r3 = lambda v: None if v is None else round(float(v), 3)
+            return {"frame": sg.frame, "range": r3(sg.range_m), "conf": r3(sg.conf), "whole": sg.whole, "sharpness": r3(sg.sharpness),
+                    "valid": bool(m.valid) if m is not None else None, "angle": r3(m.angle_deg) if m is not None else None,
+                    "top": r3(m.top_height_m) if m is not None else None, "planar": m.planar if m is not None else None,
+                    **({"a_frame": sh.a_frame, "back_points": sh.back_points, "back_slope": r3(sh.back_slope), "back_gap": r3(sh.back_gap_m),
+                        "back_meet": r3(sh.back_meet_m), "width_low": r3(sh.width_low_m), "width_top": r3(sh.width_top_m),
+                        "wall_gap": r3(sh.wall_gap_m)} if sh is not None else {}), "box": [round(float(v), 1) for v in sg.box]}
+        rows[-1].update(shape=list(t.shape()), footprint_m=round(t.footprint_m(), 2), views=[view(sg) for sg in t.sightings])     # what the type was decided from
     return rows
 
 
@@ -69,7 +80,7 @@ def make_detector(a, out: Path):
     """--detector dino (default): Grounding DINO. yolo: YOLOv8 on Open Images, class "Ladder". -> (detector, its description)"""
     if a.detector == "dino":
         from ssp.detector import DinoLadderDetector
-        d = DinoLadderDetector(log=out / "dino_boxes.csv")       # every candidate with its two scores
+        d = DinoLadderDetector(log=out / "dino_boxes.csv", veto_dir=out / "vetoed")   # every candidate with its two scores
         return d, d.name
     from ssp.detector import YoloLadderDetector
     return YoloLadderDetector(a.weights, imgsz=a.imgsz), f"{a.weights} imgsz {a.imgsz}"
@@ -297,7 +308,12 @@ def run_bag(a, out: Path) -> dict:
         if sampler is not None and not sampler.use(obs):
             continue
         with_pose += obs.pose is not None
+        if hasattr(detector, "frame"):
+            detector.frame = obs.name
         patrol.observe(obs)
+    vetoed = getattr(detector, "vetoed", [])
+    for v in vetoed:
+        print(f"vetoed as staircase: frame {v['frame']} box {v['box']} ladder {v['ladder']} staircase {v['staircase']} -> vetoed/{v.get('crop')}", flush=True)
     today = dt.date.fromisoformat(a.date) if a.date else dt.date.today()
     # The team's visual model, one look per record at the sharpest close-up of its track
     # (tools/patrol_vision.py). --dry-vision only says which photo would be sent.
@@ -308,10 +324,16 @@ def run_bag(a, out: Path) -> dict:
     records, result = decide_and_write(patrol, today, Path(a.folder).name, pdf=not a.no_pdf, telegram=a.telegram, enrich=enrich)
     (out / "tracks.json").write_text(json.dumps(track_table(patrol), indent=1), encoding="utf-8")
     sent = sum(c.sent for c in vision)
+    summary = [{"ladder_id": r.ladder_id, "type": r.ladder_type, "verdict": r.verdict, "angle_deg": None if r.angle.value_deg is None else round(r.angle.value_deg, 1),
+                "photo": r.photos[0] if r.photos else None, "position": r.position_map, "sightings": len(t.sightings), "why_type": t.shape()[1],
+                "merged": patrol.merged_notes.get(n)} for n, (t, r) in enumerate(zip(patrol.tracks(), records), start=1)]
+    for row in summary:
+        print("record:", json.dumps(row, ensure_ascii=False), flush=True)
     inspector = "none" if not vision else (f"visual model ({sent} of {len(vision)} ladders sent to OpenAI)" if sent or not a.dry_vision
                                            else "none (--dry-vision: photos chosen, nothing sent)")
     return {"source": "bag", "folder": str(a.folder), "label_reader": "none (no close-up in a recording, no API key)",
-            "item_inspector": inspector, "vision_photos": {c.ladder_id: c.crop for c in vision},
+            "item_inspector": inspector, "vision_photos": {c.ladder_id: c.crop for c in vision}, "ladders": summary,
+            "vetoed_as_staircase": [{k: v for k, v in row.items()} for row in vetoed],
             "openai_requests": openai_budget.spent(), "pose": "KISS-ICP trajectory (LiDAR), camera offset from the tape measure. CONFIRM",
             "detector": detector_name, "vlm_image_calls": sent, "frames_observed": patrol.frames_seen,
             "frames": (f"every {every}. frame while moving, every frame while standing still: {sampler.used} of {sampler.seen} used, "

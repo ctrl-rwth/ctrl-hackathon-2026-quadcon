@@ -125,7 +125,8 @@ class DinoLadderDetector:
     Needs torch and transformers (requirements-vision.txt); weights come from the Hugging Face
     cache or are downloaded on first use."""
 
-    def __init__(self, threshold: float = DINO_THRESHOLD, nms_iou: float = DINO_NMS_IOU, match_iou: float = DINO_MATCH_IOU, log=None):
+    def __init__(self, threshold: float = DINO_THRESHOLD, nms_iou: float = DINO_NMS_IOU, match_iou: float = DINO_MATCH_IOU, log=None,
+                 veto_dir=None):
         import torch
         from transformers import AutoModelForZeroShotObjectDetection, AutoProcessor
 
@@ -138,9 +139,12 @@ class DinoLadderDetector:
         self.calls = self.passes = 0
         self.last: list[dict] = []                        # the candidates of the last frame, as logged
         self.log = log
+        self.frame = ""                                   # name of the frame being looked at, if the caller says
+        self.veto_dir = veto_dir                          # crops of the candidates dropped as staircase go here
+        self.vetoed: list[dict] = []
         if log is not None:
             with open(log, "w", encoding="utf-8") as f:
-                f.write("call,x0,y0,x1,y1,ladder,staircase,fate\n")
+                f.write("call,frame,x0,y0,x1,y1,ladder,staircase,fate\n")
         self.name = (f"{MODEL_ID} \"{DINO_PROMPT}\" threshold {threshold} NMS {nms_iou}, dropped if "
                      f"\"{DINO_OTHER_PROMPT}\" scores more than {DINO_VETO_MARGIN} higher on the same box ({self.device})")
 
@@ -168,5 +172,16 @@ class DinoLadderDetector:
         if self.log is not None and self.last:
             with open(self.log, "a", encoding="utf-8") as f:
                 for r in self.last:
-                    f.write(f"{self.calls},{','.join(str(v) for v in r['box'])},{r['ladder']},{r['staircase']},{r['fate']}\n")
+                    f.write(f"{self.calls},{self.frame},{','.join(str(v) for v in r['box'])},{r['ladder']},{r['staircase']},{r['fate']}\n")
+        for k, r in enumerate(r for r in self.last if r["fate"] == "staircase"):
+            row = {"frame": self.frame or str(self.calls), **r}
+            if self.veto_dir is not None:
+                from pathlib import Path
+
+                from PIL import Image
+                Path(self.veto_dir).mkdir(parents=True, exist_ok=True)
+                x0, y0, x1, y1 = (int(round(v)) for v in r["box"])
+                row["crop"] = f"{row['frame']}_{k}_ladder{r['ladder']:.2f}_staircase{r['staircase']:.2f}.jpg"
+                Image.fromarray(rgb[max(0, y0):y1, max(0, x0):x1]).save(Path(self.veto_dir) / row["crop"], quality=90)
+            self.vetoed.append(row)
         return found

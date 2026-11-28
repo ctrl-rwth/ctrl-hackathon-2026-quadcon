@@ -31,7 +31,7 @@ from . import items as item_rules
 from .floor import Floor, FloorTracker
 from .interfaces import Observation
 from .record import DEFECT, OK, SETUP_LEANING, SETUP_STANDING, UNCERTAIN, Angle, Check, LadderRecord, Sticker
-from .tracker import Sighting, Track, Tracker
+from .tracker import EVIDENCE_MARGIN_PX, Sighting, Track, Tracker, merge_two_sided
 
 # A track below either of these is still reported (a ladder too few is worse than a record too
 # many) but the record says that it may not be a ladder. CONFIRM
@@ -171,6 +171,7 @@ class Patrol:
         self.frames_seen = 0
         self.boxes_seen = 0
         self.last_floor: Floor | None = None
+        self.merged_notes: dict[int, str] = {}      # record number -> which tracks became one (not a doubt: for the run's report)
 
     # ------------------------------------------------------------------ observing
     def save_photo(self, obs: Observation, suffix: str = "") -> str:
@@ -183,12 +184,26 @@ class Patrol:
         cv2.imwrite(str(self.photo_dir / name), cv2.cvtColor(image, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 88])
         return name
 
+    @staticmethod
+    def box_quality(rgb: np.ndarray, box: tuple) -> tuple[bool, float | None]:
+        """(the box is whole in the picture, how sharp the picture is inside it) for the choice of the evidence photo."""
+        import cv2
+        h, w = rgb.shape[:2]
+        e = EVIDENCE_MARGIN_PX
+        whole = box[0] >= e and box[1] >= e and box[2] <= w - e and box[3] <= h - e
+        x0, y0, x1, y1 = (int(round(v)) for v in (max(0, box[0]), max(0, box[1]), min(w, box[2]), min(h, box[3])))
+        if x1 - x0 < 3 or y1 - y0 < 3:
+            return bool(whole), None
+        grey = cv2.cvtColor(np.ascontiguousarray(rgb[y0:y1, x0:x1]), cv2.COLOR_RGB2GRAY)
+        return bool(whole), float(cv2.Laplacian(grey, cv2.CV_64F).var())
+
     def measure_box(self, obs: Observation, box: tuple, floor: Floor) -> G.SceneMeasurement | None:
         if obs.depth is None:
             return None
         points = G.points_in_box(obs.depth, box, obs.colour_k, grow=0.2)
         m = G.measure_scene(points, floor, max_range_m=6.5, core=G.in_box(points, box, obs.colour_k),
-                            sample_area=G.box_sample_area(obs.depth.shape, box, obs.colour_k, grow=0.2))
+                            sample_area=G.box_sample_area(obs.depth.shape, box, obs.colour_k, grow=0.2),
+                            top_cut=box[1] < EVIDENCE_MARGIN_PX)
         if m.range_m is not None and m.range_m > G.MAX_MEASURE_RANGE_M:
             # Good enough to say where the ladder is, not to say how it stands.
             m.valid, m.angle_deg, m.sigma_deg, m.base_height_m, m.stands_on_slab = False, None, None, None, False
@@ -216,13 +231,15 @@ class Patrol:
                     facing = obs.pose[2] + math.atan2(float(m.normal_xyz @ side), float(m.normal_xyz @ fwd))
             s = Sighting(obs.name, obs.stamp, det.box, det.conf, position, rng, m,
                          robot_xy=(obs.pose[0], obs.pose[1]) if obs.pose else None, facing=facing)
+            s.whole, s.sharpness = self.box_quality(obs.colour, det.box)
             if self.tracker.add(s) is not None:
                 out.append(s)
                 photo = photo or self.save_photo(obs)
         return out
 
     def tracks(self) -> list[Track]:
-        return self.tracker.confirmed()
+        """The confirmed tracks, the two tracks of a two-sided ladder seen from two sides as one."""
+        return merge_two_sided(self.tracker.confirmed())
 
     def findings_for(self, track: Track) -> _Findings:
         return self.findings.setdefault(track.track_id, _Findings())
@@ -397,7 +414,17 @@ class Patrol:
                     remarks.append(f"{what}: label says {a}, picture says {b}")
                     return None
                 return a or b
-            ladder_type = agree(label.ladder_type if label else None, appearance.ladder_type, "type") or "unknown"
+            # The kind of ladder: what the label and a look at the picture say, otherwise what the
+            # geometry shows. A leaning angle is only looked at for a ladder known to lean.
+            shape, shape_why = track.shape()
+            ladder_type = agree(label.ladder_type if label else None, appearance.ladder_type, "type")
+            if ladder_type and shape != "unknown" and (ladder_type in LEANING_FAMILY) != (shape in LEANING_FAMILY):
+                remarks.append(f"type: label or picture says {ladder_type}, the geometry says {shape} ({shape_why})")
+            ladder_type = ladder_type or shape
+            if ladder_type == "unknown":
+                remarks.append(f"kind of ladder not determined ({shape_why}): no leaning-angle check")
+            if getattr(track, "merged_from", None):
+                self.merged_notes[n] = f"tracks {track.track_id} and {', '.join(str(t) for t in track.merged_from)}: one two-sided ladder seen from two sides"
             material = agree(label.material if label else None, appearance.material, "material")
             x, y = track.position
             rec = LadderRecord(
@@ -416,7 +443,7 @@ class Patrol:
                 rec.sticker = label.sticker
                 if label.note:
                     remarks.append(f"label: {label.note}")
-            if ladder_type in LEANING_FAMILY or ladder_type in ("unknown", "multipurpose", "other") and rec.setup != SETUP_STANDING:
+            if ladder_type in LEANING_FAMILY or ladder_type in ("multipurpose", "other") and rec.setup == SETUP_LEANING:
                 rec.angle = self.fuse_angle(track)
                 if rec.angle.value_deg is None and rec.angle.view:
                     remarks.append(f"leaning angle: {rec.angle.view}")

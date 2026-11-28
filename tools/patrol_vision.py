@@ -5,12 +5,10 @@
 
 Used by tools/run_patrol.py (--vision on, --dry-vision) between the records and the protocol.
 
-Which photo: the sharpest close-up of the track. "Close-up" = the CLOSE_UPS sightings whose box
-is largest in the image (the ladder fills most pixels there); "sharpest" = among those, the
-largest variance of the Laplacian of the grey crop (edges are strong where nothing is smeared).
-Fails when: the largest boxes are the ones where the ladder is cut off by the image border (a
-box that touches the border is not preferred, but taken if there is no other), or when a noisy
-picture scores as sharp: the Laplacian does not tell noise from detail.
+Which photo: the track's evidence photo by the rule of ssp.tracker.pick_evidence: only boxes
+that lie whole in the picture (5 px margin), the largest, and of the largest the sharpest
+(variance of the Laplacian of the grey box). Fails when a noisy picture scores as sharp: the
+Laplacian does not tell noise from detail.
 
 The photo sent is the one saved as evidence, so people in it are blurred already if the patrol
 was given an anonymiser. A ladder that was not looked at, for whatever reason, gets a note; a
@@ -24,10 +22,10 @@ from pathlib import Path
 from ssp import openai_budget, visual_model
 from ssp.items import normalise
 from ssp.record import LadderRecord
-from ssp.tracker import Track
+from ssp.patrol import LEANING_FAMILY, Patrol
+from ssp.record import Angle
+from ssp.tracker import Track, pick_evidence
 
-CLOSE_UPS = 5                    # how many of the largest boxes of a track count as close-ups. CONFIRM
-BORDER_PX = 4                    # a box this near the image border is taken as cut off. CONFIRM
 
 
 @dataclass
@@ -50,29 +48,26 @@ def sharpness(grey) -> float:
 
 
 def best_photo(track: Track, photo_dir: Path, ladder_id: str = "") -> Choice:
-    """The sharpest close-up among the photos the patrol saved for this track."""
+    """The evidence photo of this track among the photos the patrol saved: the rule of
+    ssp.tracker (whole boxes only, the largest, of the largest the sharpest). If no saved photo
+    shows the ladder whole, the same rule over the cut-off ones."""
     import cv2
     seen = [s for s in track.sightings if (photo_dir / f"{s.frame}.jpg").is_file()]
     choice = Choice(ladder_id, None, candidates=len(seen))
-    area = lambda s: (s.box[2] - s.box[0]) * (s.box[3] - s.box[1])
-    best = None
-    whole = []                                           # sightings whose box does not touch the border
+    rated = []
     for s in seen:
-        image = cv2.imread(str(photo_dir / f"{s.frame}.jpg"), cv2.IMREAD_GRAYSCALE)
-        if image is None:
-            continue
-        h, w = image.shape
-        cut = s.box[0] < BORDER_PX or s.box[1] < BORDER_PX or s.box[2] > w - BORDER_PX or s.box[3] > h - BORDER_PX
-        whole.append((cut, -area(s), s, image))
-    # Uncut boxes first, the largest first; the close-ups are the first CLOSE_UPS of that order.
-    for cut, _, s, image in sorted(whole, key=lambda t: t[:2])[:CLOSE_UPS]:
-        x0, y0, x1, y1 = (int(round(v)) for v in s.box)
-        value = sharpness(image[max(0, y0):y1, max(0, x0):x1])
-        if best is None or (not cut, value) > best[:2]:      # a cut-off box only if no close-up is whole
-            best = (not cut, value, s)
-    if best is not None:
-        _, value, s = best
-        choice.photo, choice.box, choice.range_m, choice.sharpness = f"{s.frame}.jpg", tuple(round(float(v), 1) for v in s.box), s.range_m, round(value, 1)
+        whole, sharp = s.whole, s.sharpness
+        if whole is None or sharp is None:                 # a sighting that was not rated when it was made
+            image = cv2.imread(str(photo_dir / f"{s.frame}.jpg"))
+            if image is None:
+                continue
+            whole, sharp = Patrol.box_quality(cv2.cvtColor(image, cv2.COLOR_BGR2RGB), s.box)
+        rated.append((whole, ((s.box[2] - s.box[0]) * (s.box[3] - s.box[1]), sharp or 0.0, (s, sharp))))
+    pool = [c for whole, c in rated if whole] or [c for _, c in rated]
+    if pool:
+        s, sharp = pick_evidence(pool)
+        choice.photo, choice.box, choice.range_m = f"{s.frame}.jpg", tuple(round(float(v), 1) for v in s.box), s.range_m
+        choice.sharpness = None if sharp is None else round(sharp, 1)
     return choice
 
 
@@ -102,6 +97,8 @@ def run(patrol, records: list[LadderRecord], send: bool, say=print) -> list[Choi
                     c.sent = True
                     fill_record(record, result, c.crop)
                     normalise(record)
+                    if record.ladder_type not in LEANING_FAMILY and record.angle.value_deg is not None:
+                        record.angle = Angle()               # the picture says it does not lean: no leaning-angle check
                     c.outcome = "items filled from the visual model"
                 except openai_budget.CapReached as e:
                     c.outcome = str(e)

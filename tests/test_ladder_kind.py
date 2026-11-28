@@ -1,0 +1,99 @@
+"""The kind of ladder from geometry, one record per two-sided ladder, the evidence photo."""
+import numpy as np
+
+from ssp import geometry as G
+from ssp.tracker import STEP_MERGE_M, STOOL_MAX_HEIGHT_M, Sighting, Track, merge_two_sided, pick_evidence
+
+TWO = G.Shape(a_frame=True, why="a second half behind the near one", width_low_m=0.5, back_gap_m=1.2)
+SIDE = G.Shape(a_frame=True, why="a triangle seen from the side", width_low_m=1.0, width_top_m=0.2)
+WALL = G.Shape(a_frame=False, why="one half, its top 0.05 m from the wall behind it", width_low_m=0.45, wall_gap_m=0.05)
+NOTHING = G.Shape(width_low_m=0.45)
+
+
+def view(frame, position, shape, top=1.9, angle=68.0, whole=True, box=(400, 100, 600, 600), sharp=100.0, rng=2.0):
+    m = G.SceneMeasurement(True, angle_deg=angle, sigma_deg=2.0, top_height_m=top, range_m=rng, planar=True, shape=shape)
+    s = Sighting(frame, 0.0, box, 0.8, position, rng, m)
+    s.whole, s.sharpness = whole, sharp
+    return s
+
+
+def track(number, position, shapes, **kw):
+    return Track(number, [view(f"t{number}_{k}", position, sh, **kw) for k, sh in enumerate(shapes)])
+
+
+def test_the_kind_of_ladder_needs_positive_evidence_and_is_unknown_otherwise():
+    assert track(1, (0, 0), [TWO, TWO, NOTHING, NOTHING]).shape()[0] == "step"
+    assert track(1, (0, 0), [SIDE, SIDE, SIDE]).shape()[0] == "step"
+    assert track(1, (0, 0), [WALL, WALL, WALL, NOTHING]).shape()[0] == "leaning"
+    # Not seen to be two-sided is not "leaning": the far half is easily hidden.
+    assert track(1, (0, 0), [NOTHING] * 8).shape()[0] == "unknown"
+    assert track(1, (0, 0), [TWO, NOTHING, NOTHING, NOTHING]).shape()[0] == "unknown"       # one view is not enough
+    assert track(1, (0, 0), [WALL, WALL, WALL, TWO]).shape()[0] == "unknown"                # a wall and a second half: contradiction
+    assert track(1, (0, 0), [WALL, WALL]).shape()[0] == "unknown"
+    assert track(1, (0, 0), [TWO]).shape()[0] == "unknown"                                  # too few close views at all
+
+
+def test_a_low_thing_is_a_stool_unless_its_top_was_cut_off_by_the_picture():
+    assert STOOL_MAX_HEIGHT_M == 1.0
+    assert track(1, (0, 0), [NOTHING] * 4, top=0.6).shape()[0] == "stool"
+    assert track(1, (0, 0), [TWO, TWO, TWO], top=0.7).shape()[0] == "stool"                 # a two-sided stool is still a stool
+    assert track(1, (0, 0), [NOTHING] * 4, top=0.6, whole=False).shape()[0] == "unknown"    # the top may be outside the picture
+    assert track(1, (0, 0), [NOTHING] * 4, top=1.05).shape()[0] == "unknown"
+
+
+def test_two_tracks_of_one_two_sided_ladder_become_one_record():
+    assert STEP_MERGE_M == 1.5
+    front, side = track(1, (1.2, -0.2), [TWO] * 6), track(3, (1.0, -1.5), [SIDE] * 3)
+    stool = track(2, (3.5, -4.0), [NOTHING] * 5, top=0.6)
+    merged = merge_two_sided([front, stool, side])
+    assert [t.track_id for t in merged] == [1, 2] and len(merged[0].sightings) == 9 and merged[0].merged_from == [3]
+    assert len(front.sightings) == 6                                                        # the tracker's own tracks are left alone
+    assert merged[0].shape()[0] == "step"
+    # Further apart than a ladder is long: two ladders.
+    assert len(merge_two_sided([front, track(3, (1.2, -1.9), [SIDE] * 3)])) == 2
+    # Only one of the two is known to be two-sided: not merged.
+    assert len(merge_two_sided([front, track(3, (1.0, -1.5), [NOTHING] * 3)])) == 2
+
+
+def test_two_step_ladders_side_by_side_stay_two_when_one_picture_shows_both():
+    a, b = track(1, (1.2, -0.2), [TWO] * 4), track(2, (1.0, -1.2), [TWO] * 4)
+    assert len(merge_two_sided([a, b])) == 1                                                # never in one picture: taken as one
+    b.sightings[0].frame = a.sightings[2].frame                                             # one frame with both in it
+    assert len(merge_two_sided([a, b])) == 2
+
+
+def test_the_evidence_photo_is_whole_then_largest_then_sharpest():
+    assert pick_evidence([(100.0, 5.0, "small"), (1000.0, 1.0, "largest"), (950.0, 9.0, "nearly as large and sharper")]) == "nearly as large and sharper"
+    assert pick_evidence([(1000.0, 1.0, "largest"), (800.0, 9.0, "clearly smaller")]) == "largest"
+    t = Track(1, [view("cut", (0, 0), NOTHING, whole=False, box=(0, 0, 900, 720), sharp=900.0),
+                  view("small", (0, 0), NOTHING, box=(500, 300, 560, 420), sharp=500.0),
+                  view("large_soft", (0, 0), NOTHING, box=(400, 100, 600, 600), sharp=50.0),
+                  view("large_sharp", (0, 0), NOTHING, box=(400, 100, 598, 595), sharp=300.0)])
+    assert t.best.frame == "large_sharp"
+    assert Track(2, [view("cut", (0, 0), NOTHING, whole=False, sharp=1.0)]).best.frame == "cut"   # nothing whole: the old rule
+
+
+def test_two_halves_that_meet_at_the_top_are_seen_and_a_wall_is_not_taken_for_one():
+    rng = np.random.default_rng(0)
+    up = np.array([0.0, -1.0, 0.0])                                        # optical frame: y points down, the floor is level
+
+    def scene(back):
+        h = rng.uniform(0.05, 1.9, 4000)
+        side = rng.uniform(-0.22, 0.22, 4000)
+        near = np.stack([side, 1.0 - h, 2.0 + 0.25 * h], axis=1)           # the near half goes away with height
+        if back == "half":
+            far = np.stack([side, 1.0 - h, 2.95 - 0.25 * h], axis=1)       # the far half comes nearer; they meet at 1.9 m
+        else:
+            far = np.stack([rng.uniform(-0.6, 0.6, 4000), 1.0 - h, np.full(4000, 2.55)], axis=1)   # a wall at the top
+        points = np.vstack([near, far]) + rng.normal(0, 0.005, (8000, 3))
+        mask = np.arange(8000) < 4000
+        return points, 1.0 - points[:, 1], mask
+
+    points, heights, mask = scene("half")
+    shape = G.ladder_shape(points, heights, up, mask, np.zeros(8000, bool))
+    assert shape.a_frame is True and abs(shape.back_meet_m - 1.9) < 0.15 and abs(shape.back_gap_m - 0.95) < 0.1
+    points, heights, mask = scene("wall")
+    shape = G.ladder_shape(points, heights, up, mask, ~mask)
+    assert shape.a_frame is False and abs(shape.wall_gap_m - 0.08) < 0.1
+    # The same wall, not recognised as one: its distance does not change with height, so it is not a second half.
+    assert G.ladder_shape(points, heights, up, mask, np.zeros(8000, bool)).a_frame is None
