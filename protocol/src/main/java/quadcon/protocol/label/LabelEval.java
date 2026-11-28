@@ -109,6 +109,8 @@ public final class LabelEval {
         List<String> lines = new ArrayList<>();
         int dangerous = 0;
         InputReader reader = new InputReader();
+        int idReadable = 0;
+        int idFound = 0;
 
         for (var e : photos.entrySet()) {
             String photo = e.getKey();
@@ -129,6 +131,15 @@ public final class LabelEval {
             got.put("inspection", inspection(label, reference, config));
 
             List<String> problems = new ArrayList<>();
+            JsonElement idTruth = expected.get("ladder_id");
+            if (idTruth != null && hasValue(idTruth)) {
+                idReadable++;
+                if (got.get("ladder_id") != null && compare("ladder_id", idTruth, got.get("ladder_id")) == Outcome.RICHTIG) {
+                    idFound++;
+                } else {
+                    problems.add("ladder_id: nicht gefunden (lesbar wäre " + idTruth + ")");
+                }
+            }
             for (String field : FIELDS) {
                 if (!expected.has(field)) {
                     continue;
@@ -157,6 +168,7 @@ public final class LabelEval {
             lines.add(String.format("%-16s %8d %7d %6d %6d %8.0f%%", field, c[0], c[1], c[2], c[3], 100.0 * c[0] / total));
         }
         lines.add("");
+        lines.add("Leiter-ID gefunden (wo lesbar): " + idFound + " von " + idReadable);
         lines.add("Gefährliche Fehler (Plakette fälschlich gültig): " + dangerous);
         return new Report(perField, dangerous, lines);
     }
@@ -175,6 +187,19 @@ public final class LabelEval {
             return Boolean.TRUE.equals(l.gridEmpty()) ? "EMPTY" : "OVERDUE";
         }
         return "UNKNOWN";
+    }
+
+    /** Truth has at least one non-null value. */
+    private static boolean hasValue(JsonElement truth) {
+        if (truth.isJsonArray()) {
+            for (JsonElement e : truth.getAsJsonArray()) {
+                if (!e.isJsonNull()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return !truth.isJsonNull();
     }
 
     static Outcome compare(String field, JsonElement expected, String got) {

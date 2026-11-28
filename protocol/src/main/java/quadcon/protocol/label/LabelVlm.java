@@ -25,19 +25,23 @@ public final class LabelVlm {
             "label_found", "readable", "manufacturer", "ladder_type", "material", "tread_type",
             "rungs", "length_m", "article_number", "ladder_id",
             "inspection_grid_empty", "marked_months", "next_inspection_year", "next_inspection_month",
-            "confidence", "notes");
+            "inspection_confidence", "id_confidence", "notes");
 
     /** Keys of the locate answer (first stage). */
-    public static final List<String> LOCATE_KEYS = List.of("type_label_box", "inspection_box");
+    public static final List<String> LOCATE_KEYS = List.of("type_label_box", "inspection_box", "serial_box");
 
     static final String LOCATE_INSTRUCTIONS = """
-            Find two regions in this photo of a ladder and return bounding boxes as
+            Find three regions in this photo of a ladder and return bounding boxes as
             [x_min, y_min, x_max, y_max], normalised to 0..1 of image width and height, origin top-left:
             - type_label_box: the manufacturer/type label with the product data (name, article number,
               length, steps, serial number). null if not visible.
             - inspection_box: the periodic inspection marking: the grid "Nächste regelmäßige Leiternprüfung"
               with year and month boxes, or a round sticker "nächster Prüftermin". null if not visible.
-            Make the boxes generous: include the complete label or sticker with some margin.""";
+            - serial_box: the printed serial number of THIS ladder: usually the short text (letters and digits,
+              e.g. on a white stripe) under or next to the barcode on the round factory sticker
+              ("Endkontrolle"), or a "Serien-Nr." line. Tight box around that text and its barcode.
+              null if not visible.
+            Make type_label_box and inspection_box generous: include the complete label or sticker with some margin.""";
 
     static final String SYSTEM = """
             You read German ladder labels from photos for a safety inspection protocol.
@@ -45,8 +49,11 @@ public final class LabelVlm {
             return null. Never guess, never infer from typical values, never invent numbers.""";
 
     static final String INSTRUCTIONS = """
-            The first image is the whole photo. The following images are enlarged crops of the same photo
-            (for small text); combine all of them. The photo shows a ladder or a close-up of its labels. Read:
+            The first image is the whole photo. Each following image is an enlarged crop of the SAME photo;
+            the text before each image says what it shows. The serial number crop is given in four
+            rotations (0, 90, 180, 270 degrees) because the sticker is often glued at an angle or upside
+            down: read it from the rotation where the characters stand upright. Combine all images.
+            The photo shows a ladder or a close-up of its labels. Read:
             - The manufacturer/type label (e.g. orange Layher label, white euroline label).
             - The periodic inspection marking.
 
@@ -65,35 +72,46 @@ public final class LabelVlm {
               date cannot be read. null if unsure.
             - ladder_type: Stehleiter/Stufenstehleiter/Doppelleiter -> STEPLADDER, Anlegeleiter -> LEANING_LADDER,
               Mehrzweckleiter -> MULTIPURPOSE_LADDER, Schiebeleiter -> EXTENSION_LADDER,
-              Podestleiter -> PLATFORM_LADDER, Seilzugleiter -> ROPE_LADDER, Steckleiter -> SECTION_LADDER,
-              Tritt -> STEP_STOOL. Only from label text.
+              Podestleiter/Plattformleiter -> PLATFORM_LADDER, Seilzugleiter -> ROPE_LADDER,
+              Steckleiter -> SECTION_LADDER, Tritt -> STEP_STOOL. Only from label text.
             - tread_type: "Stufen" -> STEPS, "Sprossen" -> RUNGS. Only from label text.
             - material: "Alu" -> ALUMINIUM, "Holz" -> WOOD, "Stahl" -> STEEL, "Kunststoff" -> PLASTIC,
               "Edelstahl" -> STAINLESS_STEEL. Only if written on the label.
-            - rungs: number of steps/rungs from the label ("Stufen Anzahl", "Stufen 8").
+            - rungs: number of steps/rungs printed on the label ("Stufen Anzahl", "Stufen 8").
             - length_m: ladder length in metres ("Leiternlänge", "Leitern Länge [m]").
             - article_number: article/type number (Layher: four digits, dot, three digits; euroline: the
-              digits after the product name). Not the EAN under the barcode.
+              digits after the product name). Not the EAN under the barcode. If exactly one character is
+              unreadable, write "?" for it; if more are unreadable, null.
             - ladder_id: the ID of THIS individual ladder: the serial number printed in plain text under the
-              barcode of the round factory sticker (letters followed by digits), "Serien-Nr.", or
-              "Interne Leiter-Kennzeichnung" / inventory number. Not the article number, not the EAN.
+              barcode of the round factory sticker (Layher: the two letters L and E followed by exactly six
+              DIGITS 0-9; in that font a 7 can look like a T, but after LE there are only digits), "Serien-Nr.",
+              or "Interne Leiter-Kennzeichnung" / inventory number. Not the article number, not the EAN.
+              Prefer the printed serial number over a handwritten mark.
               Only characters you can actually read in this photo; if any character is unreadable, null.
+              Do not "correct" characters: report exactly what is printed.
             Never copy example values or patterns from these instructions; read only from the photo.
             - Next periodic inspection:
               * Layher grid "Nächste regelmäßige Leiternprüfung": rows with a handwritten year left
                 ("(Jahr)") and month boxes 01-12; the month is marked by a cross, stroke, punch or sticker.
                 Use the LAST row that has a year written in it.
               * Round sticker "nächster Prüftermin": use only if a year/month is clearly marked.
-              * inspection_grid_empty: true only if an inspection grid/sticker is visible and has NO year
-                and NO month marked at all. null if no grid is visible.
-              * marked_months: ALL month numbers (1-12) in that row that show any mark at all
+              * A row counts as an inspection entry ONLY if a year is written in it. Marks or dirt in the
+                month boxes of a row without a year are not an entry (mention them in inspection_marking).
+              * inspection_grid_empty: true if an inspection grid/sticker is visible and NO row has a year
+                written in it. false if at least one row has a year. null if no grid is visible.
+              * marked_months: ALL month numbers (1-12) in the row with the year that show any mark at all
                 (cross, stroke, punch, smudge). If one stroke touches two boxes, list both. [] if none.
               * next_inspection_year: 4 digits ("26" -> 2026).
               * next_inspection_month: 1-12, ONLY if exactly one month is clearly marked; otherwise null.
             - IMPORTANT: the round sticker "Endkontrolle <year>" (purple or yellow, with barcode and a ring of
               month numbers 1-12) is the manufacturer's final factory check. It is NOT the next periodic
               inspection. Never use its year or months for next_inspection_*.
-            - confidence: 0..1, how sure you are about ladder_id and the next inspection date together.
+            - inspection_confidence: 0..1, probability that your reading of the inspection marking is exactly
+              right (label_found, readable, inspection_grid_empty, marked_months, year, month), INCLUDING an
+              empty or not visible marking. Not about the ladder ID.
+            - id_confidence: 0..1, probability that ladder_id is exactly right, character by character.
+              Use 0 if ladder_id is null.
+            Be calibrated: 0.95 means you would be wrong only 1 time in 20.
             - notes: short remark in German about anything unclear (or null).""";
 
     private final VlmClient client;
@@ -104,8 +122,18 @@ public final class LabelVlm {
         this.model = model;
     }
 
+    /** Name of the OpenAI model, for traceability. */
+    public String model() {
+        return model;
+    }
+
     /** An image to send: bytes and MIME type. */
-    public record Image(byte[] data, String mimeType) {
+    public record Image(byte[] data, String mimeType, String caption) {
+
+        /** Without caption (the whole photo). */
+        public Image(byte[] data, String mimeType) {
+            this(data, mimeType, null);
+        }
     }
 
     /** One reading of all images together. @throws IOException on API errors, refusals or malformed answers */
@@ -115,14 +143,14 @@ public final class LabelVlm {
     }
 
     /** Boxes [x0, y0, x1, y1] normalised to 0..1; null if not found or invalid. */
-    public record Regions(double[] typeLabel, double[] inspection, long inputTokens, long outputTokens) {
+    public record Regions(double[] typeLabel, double[] inspection, double[] serial, long inputTokens, long outputTokens) {
     }
 
     /** First stage: where are the type label and the inspection marking? */
     public Regions locate(Image whole) throws IOException {
         Reading r = parse(client.complete(locateRequest(model, whole)), LOCATE_KEYS);
         return new Regions(box(r.answer().get("type_label_box")), box(r.answer().get("inspection_box")),
-                r.inputTokens(), r.outputTokens());
+                box(r.answer().get("serial_box")), r.inputTokens(), r.outputTokens());
     }
 
     /** Validates a box; small overshoots are clamped, anything else gives null. */
@@ -167,6 +195,7 @@ public final class LabelVlm {
         JsonObject props = new JsonObject();
         props.add("type_label_box", nullableNumberArray());
         props.add("inspection_box", nullableNumberArray());
+        props.add("serial_box", nullableNumberArray());
         JsonObject schema = new JsonObject();
         schema.addProperty("type", "object");
         schema.add("properties", props);
@@ -228,6 +257,12 @@ public final class LabelVlm {
         text.addProperty("text", INSTRUCTIONS);
         content.add(text);
         for (Image image : images) {
+            if (image.caption() != null) {
+                JsonObject caption = new JsonObject();
+                caption.addProperty("type", "text");
+                caption.addProperty("text", image.caption());
+                content.add(caption);
+            }
             content.add(imagePart(image));
         }
         user.add("content", content);
@@ -258,7 +293,8 @@ public final class LabelVlm {
         props.add("marked_months", months);
         props.add("next_inspection_year", nullable("integer"));
         props.add("next_inspection_month", nullable("integer"));
-        props.add("confidence", type("number"));
+        props.add("inspection_confidence", type("number"));
+        props.add("id_confidence", type("number"));
         props.add("notes", nullable("string"));
 
         JsonObject schema = new JsonObject();

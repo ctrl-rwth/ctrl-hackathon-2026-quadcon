@@ -14,6 +14,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Stream;
+import quadcon.protocol.catalog.CatalogMatcher;
+import quadcon.protocol.catalog.LadderCatalog;
 
 /**
  * {@code java -jar ladder-protocol.jar label --photos DIR|FILE --output DIR [options]}
@@ -23,18 +25,24 @@ import java.util.stream.Stream;
  */
 public final class LabelCommand {
 
-    public static final String DEFAULT_MODEL = "gpt-4.1";
+    public static final String DEFAULT_MODEL = "gpt-5.5";
+    static final int DEFAULT_RUNS = 3;
+    static final String DEFAULT_LEARNED = "learned_ladders.json";
     static final int DEFAULT_MAX_PHOTOS = 30;
 
     static final String USAGE = """
             Aufruf: java -jar ladder-protocol.jar label --photos ORDNER_ODER_DATEI --output ORDNER [Optionen]
               --photos DIR|FILE     Fotos der Prüfplaketten (.jpg/.jpeg/.png), ein Foto pro Leiter
               --output DIR          Zielordner für die Leiter-JSON-Dateien
-              --model NAME          OpenAI-Modell (Standard: gpt-4.1)
-              --runs N              unabhängige VLM-Abfragen pro Foto, 1-3 (Standard: 2)
+              --model NAME          OpenAI-Modell (Standard: gpt-5.5)
+              --runs N              unabhängige VLM-Abfragen pro Foto, 1-3 (Standard: 3)
               --no-vlm              nur Barcodes lesen, keine API-Kosten
               --no-locate           ohne Lokalisierung (statt Ausschnitten: Bildhälften)
               --max-photos N        Kostenschutz (Standard: 30)
+              --learned FILE        Datei für automatisch gelernte Leitermodelle
+                                    (Standard: learned_ladders.json im aktuellen Ordner)
+              --no-learn            nichts Neues lernen (Katalog nur lesen)
+              --no-catalog          ohne Abgleich mit dem Leiterkatalog
             OPENAI_API_KEY muss gesetzt sein (außer mit --no-vlm).""";
 
     private LabelCommand() {
@@ -46,7 +54,10 @@ public final class LabelCommand {
         Path photos = null;
         Path output = null;
         String model = DEFAULT_MODEL;
-        int runs = 2;
+        int runs = DEFAULT_RUNS;
+        Path learned = Path.of(DEFAULT_LEARNED);
+        boolean learn = true;
+        boolean useCatalog = true;
         int maxPhotos = DEFAULT_MAX_PHOTOS;
         boolean useVlm = true;
         boolean locate = true;
@@ -60,6 +71,9 @@ public final class LabelCommand {
                     case "--max-photos" -> maxPhotos = intValue(value(args, ++i), 1, 10_000, "--max-photos");
                     case "--no-vlm" -> useVlm = false;
                     case "--no-locate" -> locate = false;
+                    case "--learned" -> learned = Path.of(value(args, ++i));
+                    case "--no-learn" -> learn = false;
+                    case "--no-catalog" -> useCatalog = false;
                     case "--help", "-h" -> {
                         out.println(USAGE);
                         return 0;
@@ -103,7 +117,19 @@ public final class LabelCommand {
             vlm = new LabelVlm(clientFactory.apply(key.strip()), model);
         }
 
-        LabelReader reader = new LabelReader(new BarcodeScanner(), vlm, runs, Clock.systemDefaultZone(), locate);
+        CatalogMatcher matcher = null;
+        if (useCatalog) {
+            try {
+                LadderCatalog catalog = LadderCatalog.load(learn ? learned : null);
+                matcher = new CatalogMatcher(catalog);
+                out.printf("Leiterkatalog: %d geprüfte Modelle, %d gelernte%s%n", catalog.verifiedSize(),
+                        catalog.learnedSize(), learn ? " (" + learned.toAbsolutePath() + ")" : ", Lernen aus");
+            } catch (IOException | RuntimeException e) {
+                err.println("Fehler: Leiterkatalog nicht lesbar: " + e.getMessage());
+                return 1;
+            }
+        }
+        LabelReader reader = new LabelReader(new BarcodeScanner(), vlm, runs, Clock.systemDefaultZone(), locate, matcher);
         var gson = new GsonBuilder().setPrettyPrinting().serializeNulls().disableHtmlEscaping().create();
         int exit = 0;
         long inTokens = 0;
@@ -127,10 +153,18 @@ public final class LabelCommand {
                 return 1;
             }
             var label = r.ladderJson().getAsJsonObject("label");
-            out.printf("%-24s ID=%-12s Barcode=%-12s nächste Prüfung=%s/%s  Konfidenz=%s%n",
+            out.printf("%-24s ID=%-12s Barcode=%-12s Art.=%-10s nächste Prüfung=%s/%s  Konfidenz=%s%n",
                     photo.getFileName(), show(label, "ladder_id"), show(label, "ladder_id_barcode"),
-                    show(label, "next_inspection_month"), show(label, "next_inspection_year"),
-                    show(label, "confidence"));
+                    show(label, "article_number"), show(label, "next_inspection_month"),
+                    show(label, "next_inspection_year"), show(label, "confidence"));
+            var cat = r.ladderJson().getAsJsonObject("label_reading").get("catalog");
+            if (cat != null && cat.isJsonObject()) {
+                var c = cat.getAsJsonObject();
+                out.printf("%-24s Katalog: %s%s%s, gelernt: %s%n", "", show(c, "match"),
+                        c.get("entry").isJsonNull() ? "" : " " + c.get("entry").getAsString(),
+                        c.getAsJsonArray("contradictions").isEmpty() ? "" : ", WIDERSPRUCH " + c.getAsJsonArray("contradictions"),
+                        show(c, "learned"));
+            }
             for (String e : r.errors()) {
                 err.println("  " + photo.getFileName() + ": " + e);
             }

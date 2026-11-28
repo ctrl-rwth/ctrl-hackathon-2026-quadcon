@@ -35,6 +35,9 @@ java -jar protocol/build/libs/ladder-protocol.jar \
 | `--no-pdf` | CSV only |
 | `--telegram` | send results; needs `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` |
 
+Writes `protocol.csv`, `results.json` (verdict, reasons and open items per ladder, for other
+programs such as the Python patrol) and `pdf/`.
+
 Exit codes: `0` ok · `1` fatal (no CSV) · `2` a PDF failed · `3` Telegram failed. With 2 and 3 the CSV is complete.
 
 ## Reading the inspection label (`label` command)
@@ -47,28 +50,64 @@ java -jar protocol/build/libs/ladder-protocol.jar --input ladders/ --output out/
 
 One label photo per ladder in, one ladder JSON per photo out (the `label` block of the format below).
 
-1. **Barcodes (ZXing, no AI):** a non-EAN barcode becomes `ladder_id_barcode` (wins over the VLM text);
-   an EAN is stored as `ean` (model number only). Tried at 12 angles and two sizes. On the nesseler phone
-   photos only the euroline EANs were readable, so barcodes are a free cross-check, not the main source.
-2. **Locate (first VLM stage):** the model returns boxes for the type label and the inspection marking.
-   Those regions are cropped with margin and enlarged (OpenAI shrinks every image to ~768 px on the short
-   side, so a crop shows small digits and handwriting far better). If locating fails: two image halves.
+1. **Locate (first VLM stage):** the model returns boxes for the type label, the inspection marking and
+   the printed serial number. Those regions are cropped and enlarged (OpenAI shrinks every image to
+   ~768 px on the short side, so a crop shows small digits and handwriting far better). The serial number
+   crop is sent in four rotations (0/90/180/270°): the factory sticker is often glued at an angle or upside
+   down. Every crop has a caption that says what it shows. If locating fails: two image halves.
    `--no-locate` switches this off.
-3. **Read (second VLM stage, default `gpt-4.1`, `--model` to change):** whole photo + crops, strict JSON
-   schema. The model first transcribes the label text and the inspection grid, then fills the fields.
-   `null` is allowed and asked for. The prompt warns that the "Endkontrolle" sticker is the factory check
-   and contains **no concrete example values** (the model once copied an example serial number).
-4. **Deterministic clean-up:** manufacturer near-misses are mapped to known names ("eurolite" →
-   "euroline"); article numbers with the wrong format for Layher (`NNNN.NNN`) / euroline (7–8 digits),
-   implausible step counts or lengths are dropped (`label_reading.corrections`).
+2. **Barcodes (ZXing, no AI):** in the whole photo and in the enlarged crops. A non-EAN barcode becomes
+   `ladder_id_barcode` (wins over the VLM text); an EAN-13 is stored as `ean`. Only EAN-13, Code 128,
+   Code 39, QR and Data Matrix are read: short formats (UPC-E, EAN-8, …) invented codes on enlarged crops.
+3. **Read (second VLM stage, default `gpt-5.5`, `--model` to change):** whole photo + crops, strict JSON
+   schema. The model first transcribes, then fills the fields; `null` is allowed and asked for. It gives
+   two separate confidences: `inspection_confidence` (inspection marking, becomes `label.confidence`) and
+   `id_confidence` (the ID alone, becomes `label.ladder_id_confidence`). So an ambiguous month does not
+   throw away a clearly readable ID, and vice versa.
+4. **Deterministic clean-up:** manufacturer near-misses → known names ("eurolite" → "euroline");
+   impossible article numbers (Layher `NNNN.NNN`, euroline 7–8 digits), IDs (a Layher serial is `LE` +
+   6 digits: "LET34255" is rejected), step counts and lengths are dropped (`label_reading.corrections`).
 5. **Ambiguous month marking:** the model lists all marked months (`marked_months`). More than one →
    no single month; the rules then say NOT_OK if all candidates are overdue, otherwise PLEASE_CHECK. Never OK.
-6. **Cross-check:** asked `--runs` times (default 2). Fields where the answers differ become `null`;
-   if an answer is missing, the confidence is removed. Transcriptions, regions, corrections and
-   disagreements are kept in `label_reading` for traceability.
+6. **Cross-check:** asked `--runs` times (default 3).
+   * Inspection fields (safety relevant): all answers must agree, otherwise `null`.
+   * Master data and ID: a majority must agree and no answer may give a *different* value
+     (`[A, A, null]` → A, `[A, A, B]` → null, `[A, null, null]` → null).
+   * If an answer is missing, the confidence is removed.
+7. **Ladder catalog:** see below.
 
-Cost with gpt-4.1: about 1 locate call + 2 read calls with 3 images each, roughly 2 cents per photo.
-`--max-photos` (default 30) protects the budget, `--no-vlm` reads barcodes only.
+Cost with gpt-5.5 and 3 runs: about 1 locate call + 3 read calls with up to 8 images each,
+roughly 15–20 cents per photo. `--max-photos` (default 30) protects the budget, `--no-vlm` reads barcodes only.
+
+### Ladder catalog (verified + learned)
+
+`src/main/resources/catalog/ladders.json` holds **490 ladder models** of Layher and euroline (article
+number, type, steps/rungs, parts, all known lengths, EAN where known, sources). It is generated by
+`protocol/tools/CatalogBuilder.java` from 9 public manufacturer price lists/catalogs (2022–2026); every
+value comes from a table row, nothing is typed in by hand. Layher changed some lengths between years
+(1042.018: 4.75 / 4.49 / 4.74 m), so all lengths are kept and any of them matches (±3 cm).
+Old models matter: euroline 3017818 (photo ladder_06) is only in the older catalogs.
+
+```bash
+gradle -p protocol jar
+java -cp protocol/build/libs/ladder-protocol.jar protocol/tools/CatalogBuilder.java \
+     protocol/build/catalog-cache protocol/src/main/resources/catalog/ladders.json
+```
+
+After reading, every label is compared with the catalog (`label_reading.catalog` shows what happened):
+
+| Situation | Effect |
+|---|---|
+| EAN decoded | GS1 prefix names the manufacturer (4035209 Layher, 4003311 euroline); a catalog EAN names the article |
+| Read field contradicts the catalog entry | field is removed (`null`), never overwritten; if the entry was found by the read article number, the article number is removed too |
+| Verified entry, confirmed by EAN, or by article number **plus** steps or length | empty fields are filled (type, tread, material, steps, length) |
+| Article number with one unreadable character (`3017?18`) | resolved only if exactly one verified entry fits **and** steps and length agree |
+| Model not in the catalog, read with high confidence | added to the **learned** file (all runs agreed on every catalog field, nothing corrected, no errors) |
+| Learned entry found | only contradictions are reported; it never confirms or fills anything (team decision A1) |
+
+The learned file is `learned_ladders.json` in the working directory (`--learned FILE` to change,
+`--no-learn` to only read, `--no-catalog` to switch the whole check off). To trust a learned model,
+check it against the manufacturer data sheet and add the catalog to `CatalogBuilder`.
 
 ### Measuring accuracy (`eval` command)
 
@@ -117,7 +156,11 @@ Photo paths are relative to the JSON file. Parsing is strict (no comments, no du
     "rungs": 10, "length_m": 2.5, "article_number": "1043.010",
     "inspection_grid_empty": false,
     "next_inspection_year": 2027,      // "27" is accepted
-    "next_inspection_month": 11
+    "next_inspection_month": 11,
+    "next_inspection_month_candidates": [11],   // all marked months; more than one = ambiguous
+    "ladder_id_confidence": 0.95,      // optional: confidence of the ID alone (else "confidence")
+    "master_data_confidence": 0.95     // optional: type, material, steps, length, maker, article number
+                                       // (0.95 when the verified catalog confirmed them; else "confidence")
   },
   "detection": {                      // ladder-level facts from the ML model
     "ladder_type": "STEPLADDER", "ladder_type_confidence": 0.96,
@@ -157,6 +200,10 @@ Photo paths are relative to the JSON file. Parsing is strict (no comments, no du
 
 Z3 (label) and S1/S2 (angle, ground) are computed from `label` and `placement`; sending them in `items` is an error.
 
+`perception_notes` (optional, list of texts): doubts of the perception, e.g. "seen only twice: may
+not be a ladder". Each one is an input problem, so the ladder is at least `PLEASE_CHECK`. The
+Python patrol (`ssp/java_protocol.py`) writes them.
+
 ## Decision rules
 
 Based on `leiterpruefung_entscheidungslogik.md` (team document) with the agreed changes:
@@ -193,9 +240,44 @@ by a competent person (TRBS 2121 Part 2, TRBS 1203); every output says so.
   "Nächste Prüfung" is the label date for OK, otherwise "sofort". Page 1: master data and type/material
   crosses; unknown fields say "nicht erfasst". Appendix pages: reasons, check list, items outside the form,
   photos. Note: the template contains orphan form widgets that would cover our marks; they are flattened first.
-* **Telegram** (site manager): for **every** ladder the verdict, the PDF and photos (OK: overview;
-  PLEASE_CHECK: up to 2; NOT_OK: up to 3), then a text summary. The CSV is not sent.
-  Failures are reported and never lose data. The token is never logged.
+* **Telegram** (the boss): see below. The CSV is not sent.
+
+### Telegram
+
+```bash
+export TELEGRAM_BOT_TOKEN=...   # from @BotFather, never in code or git
+export TELEGRAM_CHAT_ID=...
+java -jar protocol/build/libs/ladder-protocol.jar --input ladders/ --output out/ --location "Halle 2" --telegram
+```
+
+As soon as the PDF of a ladder is written (`Main`, loop over the results), `TelegramNotifier.notifyLadderAsync`
+gets the final result, the PDF and the photo paths and returns at once. One background thread sends, in
+this order: (1) the text message, (2) the PDF (`sendDocument`), (3) the photos (`sendPhoto`; OK: overview,
+PLEASE CHECK: up to 2, NOT OK: up to 3). Ladders stay in order. After the last ladder a short overview
+follows (only for more than one ladder). The command waits at most 5 minutes for the messages before it ends.
+
+```
+Pleasant Day Boss 👋
+
+❌ Leiterprüfung: NOT OK
+Leiter: LE734255
+Ort: Halle 2
+Zeitpunkt: 28.11.2026, 14:32
+
+Festgestellte Mängel:
+• 3.2 Spreizsicherung: Funktionsfähigkeit – Spreizgurt nicht gespannt
+
+Die Leiter sollte bis zur Freigabe nicht benutzt werden.
+Prüfprotokoll (PDF) und Fotos folgen.
+```
+
+PLEASE CHECK lists the unsure points and ends with "Bitte manuell prüfen."; OK says "Keine Mängel
+festgestellt." Every message ends with the screening disclaimer. Messages use `parse_mode=HTML`; `<`, `>`
+and `&` in dynamic text are escaped, long lists are cut at line boundaries (Telegram limit 4096).
+Photos over 10 MB or larger than 10000 px (width + height) are re-encoded as JPEG (max 2560 px);
+PDFs over 50 MB are not sent. Errors (no network, HTTP status ≠ 200) are logged to stderr and never thrown;
+429 and 5xx are retried once (respecting `retry_after`). Exit code 3 if anything could not be sent;
+CSV and PDFs are complete anyway. The token is never logged.
 
 ## Code map
 
@@ -205,3 +287,6 @@ by a competent person (TRBS 2121 Part 2, TRBS 1203); every output says so.
 | `input` | strict JSON parser, fail-safe reader (`InputReader`) |
 | `rules` | `ItemEvaluator`, `LabelRules`, `PlacementRules`, `ApplicabilityRules`, `ProfileResolver`, `Identity`, `Decision`, `Inspector`, `ProtocolRun` |
 | `output` | `CsvWriter`, `PdfFormWriter` + `FormLayout` (measured coordinates), `TelegramNotifier`, `Texts` |
+| `label` | `LabelCommand`, `LabelReader` (crops, barcodes, cross-check), `LabelVlm` (prompt, schema), `BarcodeScanner`, `LabelEval` |
+| `catalog` | `LadderCatalog` (verified + learned), `CatalogMatcher` (compare, fill, learn) |
+| `tools/` | `CatalogBuilder.java` (developer tool, builds the verified catalog from manufacturer PDFs) |

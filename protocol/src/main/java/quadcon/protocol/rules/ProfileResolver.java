@@ -25,7 +25,7 @@ public final class ProfileResolver {
 
     public static Result resolve(LabelData label, DetectionData det, Config c) {
         List<String> issues = new ArrayList<>();
-        boolean labelOk = label != null && c.confident(label.confidence());
+        boolean labelOk = label != null && c.confident(label.masterConfidence());
 
         LadderType type = combine("Leitertyp",
                 labelOk ? label.type() : null,

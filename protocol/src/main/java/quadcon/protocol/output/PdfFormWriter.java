@@ -134,6 +134,20 @@ public final class PdfFormWriter {
 
     // ---------------------------------------------------------------- page 1
 
+    /** "Siehe Prüfplakette": the date, or why there is none. */
+    static String labelText(LadderResult r, boolean labelTrusted) {
+        if (labelTrusted && r.nextInspection() != null) {
+            return r.nextInspection();
+        }
+        if (labelTrusted && r.label() != null && Boolean.TRUE.equals(r.label().gridEmpty())) {
+            return "Raster leer";
+        }
+        if (r.label() == null || r.label().present() == null) {
+            return "nicht erfasst";
+        }
+        return "nicht lesbar";
+    }
+
     private void fillPage1(PDDocument doc, LadderResult r) throws IOException {
         PDPage page = doc.getPage(0);
         float h = FormLayout.PAGE1_HEIGHT;
@@ -151,7 +165,7 @@ public final class PdfFormWriter {
                 var c = FormLayout.circle(r.profile().material());
                 cross(cs, INK, c.x(), h - c.y() + FormLayout.ROW_CENTER_OFFSET, 3.2f);
             }
-            if (labelTrusted && r.label() != null) {
+            if (r.labelDataTrusted() && r.label() != null) {
                 var l = r.label();
                 if (l.rungs() != null) {
                     String unit = r.profile().tread() == null ? "" : " " + r.profile().tread().german();
@@ -167,7 +181,7 @@ public final class PdfFormWriter {
                     text(cs, regular, 8, INK, FormLayout.P1_VALUE_X, h - FormLayout.P1_ARTICLE_Y, l.articleNumber());
                 }
             }
-            String next = labelTrusted && r.nextInspection() != null ? r.nextInspection() : "nicht lesbar";
+            String next = labelText(r, labelTrusted);
             text(cs, bold, 8, INK, FormLayout.P1_NEXT_INSPECTION_X, h - FormLayout.P1_NEXT_INSPECTION_Y, next);
             text(cs, bold, 8, INK, FormLayout.P1_NEXT_INSPECTION_LEFT_X, h - FormLayout.P1_NEXT_INSPECTION_Y,
                     nextInspectionAfterScreening(r));

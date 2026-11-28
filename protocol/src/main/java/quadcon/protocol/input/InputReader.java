@@ -63,8 +63,26 @@ public final class InputReader {
         DetectionData detection = readDetection(f, f.obj(root, "detection", "detection"));
         PlacementData placement = readPlacement(f, f.obj(root, "placement", "placement"));
         List<Observation> observations = readItems(f, f.arr(root, "items", "items"), issues);
+        readPerceptionNotes(f.arr(root, "perception_notes", "perception_notes"), issues);
 
         return new LadderInput(file, inspectedAt, overview, label, detection, placement, observations, issues);
+    }
+
+    /**
+     * Doubts of the perception (e.g. "seen only twice: may not be a ladder", "label and picture
+     * disagree on the type"). Each one is an input problem, so the ladder is at least PLEASE_CHECK.
+     */
+    private static void readPerceptionNotes(com.google.gson.JsonArray notes, List<String> issues) {
+        if (notes == null) {
+            return;
+        }
+        for (com.google.gson.JsonElement e : notes) {
+            if (e.isJsonPrimitive() && e.getAsJsonPrimitive().isString() && !e.getAsString().isBlank()) {
+                issues.add("Erkennung: " + e.getAsString().strip());
+            } else {
+                issues.add("Feld \"perception_notes\": Eintrag ist kein Text");
+            }
+        }
     }
 
     private static JsonObject parseFile(Path file, List<String> issues) {
@@ -125,7 +143,9 @@ public final class InputReader {
                 f.bool(o, "inspection_grid_empty", "label.inspection_grid_empty"),
                 f.integer(o, "next_inspection_year", "label.next_inspection_year"),
                 f.integer(o, "next_inspection_month", "label.next_inspection_month"),
-                f.integerList(o, "next_inspection_month_candidates", "label.next_inspection_month_candidates"));
+                f.integerList(o, "next_inspection_month_candidates", "label.next_inspection_month_candidates"),
+                f.confidence(o, "ladder_id_confidence", "label.ladder_id_confidence"),
+                f.confidence(o, "master_data_confidence", "label.master_data_confidence"));
     }
 
     private static DetectionData readDetection(Fields f, JsonObject o) {

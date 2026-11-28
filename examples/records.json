@@ -1,0 +1,57 @@
+[
+  {
+    "ladder_id": "L-001",
+    "inventory_number": "Nr. 1",
+    "ladder_type": "leaning",
+    "material": "aluminium",
+    "rung_count": 12,
+    "manufacturer": "euroline",
+    "position_map": [2.4, 7.1],
+    "last_seen": "2026-11-28T14:02:11",
+    "sticker": {"found": true, "readable": true, "next_month": 3, "next_year": 2027, "grid_empty": false, "dirty": false, "confidence": 0.9, "evidence": ["L-001_label.jpg"]},
+    "criteria": {
+      "rails": {"status": "ok", "confidence": 0.85, "evidence": ["L-001_full.jpg"]},
+      "rungs": {"status": "ok", "confidence": 0.85},
+      "feet": {"status": "ok", "confidence": 0.8, "evidence": ["L-001_base.jpg"]},
+      "marking": {"status": "ok", "confidence": 0.9}
+    },
+    "angle": {"value_deg": 70.4, "sigma_deg": 1.6, "n_points": 412, "view": "oblique", "evidence": ["L-001_full.jpg"]},
+    "base_height_m": 0.01,
+    "photos": ["L-001_full.jpg"]
+  },
+  {
+    "ladder_id": "L-002",
+    "ladder_type": "leaning",
+    "material": "aluminium",
+    "position_map": [8.0, 3.2],
+    "last_seen": "2026-11-28T14:05:40",
+    "sticker": {"found": true, "readable": true, "next_month": 6, "next_year": 2026, "grid_empty": false, "dirty": false, "confidence": 0.88, "evidence": ["L-002_label.jpg"]},
+    "criteria": {
+      "rails": {"status": "ok", "confidence": 0.8},
+      "rungs": {"status": "ok", "confidence": 0.8},
+      "feet": {"status": "ok", "confidence": 0.8},
+      "marking": {"status": "ok", "confidence": 0.9}
+    },
+    "angle": {"value_deg": 82.3, "sigma_deg": 1.8, "n_points": 366, "view": "side"},
+    "base_height_m": 0.14,
+    "photos": ["L-002_full.jpg"]
+  },
+  {
+    "ladder_id": "L-003",
+    "ladder_type": "step",
+    "material": "aluminium",
+    "manufacturer": "Layher",
+    "position_map": [5.5, 5.0],
+    "last_seen": "2026-11-28T14:09:03",
+    "sticker": {"found": true, "readable": false, "dirty": true, "evidence": ["L-003_label.jpg"]},
+    "criteria": {
+      "rails": {"status": "ok", "confidence": 0.8},
+      "rungs": {"status": "ok", "confidence": 0.75},
+      "spreader": {"status": "uncertain", "note": "strap partly hidden", "evidence": ["L-003_spreader.jpg"]},
+      "feet": {"status": "ok", "confidence": 0.8},
+      "marking": {"status": "ok", "confidence": 0.9}
+    },
+    "base_height_m": 0.0,
+    "photos": ["L-003_full.jpg"]
+  }
+]

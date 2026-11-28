@@ -104,7 +104,7 @@ class LabelVlmTest {
         String req = LabelVlm.locateRequest("m", new LabelVlm.Image(new byte[] {1}, "image/jpeg"));
         JsonObject root = JsonParser.parseString(req).getAsJsonObject();
         var schema = root.getAsJsonObject("response_format").getAsJsonObject("json_schema").getAsJsonObject("schema");
-        assertEquals(2, schema.getAsJsonArray("required").size());
+        assertEquals(3, schema.getAsJsonArray("required").size());
         var client = new LabelTestData.FakeClient().add(LabelTestData.response(
                 LabelTestData.regions(new double[] {0.1, 0.1, 0.4, 0.3}, null)));
         LabelVlm.Regions r = new LabelVlm(client, "m").locate(new LabelVlm.Image(new byte[] {1}, "image/jpeg"));

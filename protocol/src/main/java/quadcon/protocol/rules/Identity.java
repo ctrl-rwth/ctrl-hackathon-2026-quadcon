@@ -30,7 +30,7 @@ public final class Identity {
         }
         String barcode = normalize(label.ladderIdBarcode(), "Barcode", issues);
         String text = normalize(label.ladderIdText(), "Plakettentext", issues);
-        if (text != null && !config.confident(label.confidence())) {
+        if (text != null && !config.confident(label.idConfidence())) {
             issues.add("Leiter-ID " + text + " nur unsicher gelesen, nicht verwendet");
             text = null;
         }
