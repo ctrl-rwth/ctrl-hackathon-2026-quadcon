@@ -185,17 +185,19 @@ class Patrol:
         return name
 
     @staticmethod
-    def box_quality(rgb: np.ndarray, box: tuple) -> tuple[bool, float | None]:
-        """(the box is whole in the picture, how sharp the picture is inside it) for the choice of the evidence photo."""
+    def box_quality(rgb: np.ndarray, box: tuple) -> tuple[bool, float | None, int]:
+        """(the box is whole in the picture, how sharp the picture is inside it, on how many
+        sides the box is at the border) for the choice of the evidence photo."""
         import cv2
         h, w = rgb.shape[:2]
         e = EVIDENCE_MARGIN_PX
-        whole = box[0] >= e and box[1] >= e and box[2] <= w - e and box[3] <= h - e
+        cut = int(box[0] < e) + int(box[1] < e) + int(box[2] > w - e) + int(box[3] > h - e)
+        whole = cut == 0
         x0, y0, x1, y1 = (int(round(v)) for v in (max(0, box[0]), max(0, box[1]), min(w, box[2]), min(h, box[3])))
         if x1 - x0 < 3 or y1 - y0 < 3:
-            return bool(whole), None
+            return bool(whole), None, cut
         grey = cv2.cvtColor(np.ascontiguousarray(rgb[y0:y1, x0:x1]), cv2.COLOR_RGB2GRAY)
-        return bool(whole), float(cv2.Laplacian(grey, cv2.CV_64F).var())
+        return bool(whole), float(cv2.Laplacian(grey, cv2.CV_64F).var()), cut
 
     def measure_box(self, obs: Observation, box: tuple, floor: Floor) -> G.SceneMeasurement | None:
         if obs.depth is None:
@@ -231,7 +233,7 @@ class Patrol:
                     facing = obs.pose[2] + math.atan2(float(m.normal_xyz @ side), float(m.normal_xyz @ fwd))
             s = Sighting(obs.name, obs.stamp, det.box, det.conf, position, rng, m,
                          robot_xy=(obs.pose[0], obs.pose[1]) if obs.pose else None, facing=facing)
-            s.whole, s.sharpness = self.box_quality(obs.colour, det.box)
+            s.whole, s.sharpness, s.cut_sides = self.box_quality(obs.colour, det.box)
             if self.tracker.add(s) is not None:
                 out.append(s)
                 photo = photo or self.save_photo(obs)
@@ -423,6 +425,8 @@ class Patrol:
             ladder_type = ladder_type or shape
             if ladder_type == "unknown":
                 remarks.append(f"kind of ladder not determined ({shape_why}): no leaning-angle check")
+            if track.full_view is False:
+                remarks.append(f"no full view: every picture cuts the ladder off (the evidence photo on {track.best.cut_sides} side(s))")
             if getattr(track, "merged_from", None):
                 self.merged_notes[n] = f"tracks {track.track_id} and {', '.join(str(t) for t in track.merged_from)}: one two-sided ladder seen from two sides"
             material = agree(label.material if label else None, appearance.material, "material")

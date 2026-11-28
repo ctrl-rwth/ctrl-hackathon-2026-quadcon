@@ -70,7 +70,29 @@ def test_the_evidence_photo_is_whole_then_largest_then_sharpest():
                   view("large_soft", (0, 0), NOTHING, box=(400, 100, 600, 600), sharp=50.0),
                   view("large_sharp", (0, 0), NOTHING, box=(400, 100, 598, 595), sharp=300.0)])
     assert t.best.frame == "large_sharp"
-    assert Track(2, [view("cut", (0, 0), NOTHING, whole=False, sharp=1.0)]).best.frame == "cut"   # nothing whole: the old rule
+    assert t.full_view is True
+    # No picture shows it whole: the one cut off on the fewest sides, then the largest, then the sharpest. It does not fail.
+    def cut(frame, sides, box, sharp):
+        s = view(frame, (0, 0), NOTHING, whole=False, box=box, sharp=sharp)
+        s.cut_sides = sides
+        return s
+    partial = Track(2, [cut("top_and_bottom", 2, (300, 0, 900, 720), 900.0), cut("top_small", 1, (500, 0, 600, 300), 500.0),
+                        cut("top_large", 1, (400, 0, 700, 600), 100.0), cut("top_large_sharp", 1, (400, 0, 700, 590), 300.0)])
+    assert partial.best.frame == "top_large_sharp" and partial.full_view is False
+    assert Track(3, [Sighting("unrated", 0.0, (0, 0, 9, 9), 0.8, (0, 0), 2.0)]).full_view is None      # nobody looked: no note
+
+
+def test_a_candidate_at_the_image_border_is_never_vetoed_as_staircase():
+    from ssp.detector import is_staircase, keep_ladders, touches_border
+    size = (720, 1280)                                                  # height, width
+    assert touches_border((1.0, 424.4, 404.0, 718.8), size) and touches_border((939.9, 399.7, 1279.1, 717.9), size)
+    assert not touches_border((650.8, 108.2, 1027.7, 559.2), size) and not touches_border((0, 0, 10, 10), None)
+    # The step stool's close-ups of conferenceRoomNew (ladder score, staircase score): kept now.
+    assert not is_staircase(0.703, 0.815, box=(1.0, 424.4, 404.0, 718.8), size=size)
+    assert is_staircase(0.703, 0.815) and is_staircase(0.629, 0.885, box=(650.8, 108.2, 1027.7, 559.2), size=size)
+    found, rows = keep_ladders([(1.0, 424.4, 404.0, 718.8), (650.8, 108.2, 1027.7, 559.2)], [0.703, 0.629],
+                               [(1.0, 424.4, 404.0, 718.8), (650.8, 108.2, 1027.7, 559.2)], [0.815, 0.885], size=size)
+    assert [r["fate"] for r in rows] == ["ladder", "staircase"] and [r["at_border"] for r in rows] == [True, False] and len(found) == 1
 
 
 def test_two_halves_that_meet_at_the_top_are_seen_and_a_wall_is_not_taken_for_one():

@@ -46,6 +46,7 @@ class Sighting:
     facing: float | None = None                  # map direction (rad) the ladder's flat side faces, towards the robot
     whole: bool | None = None                    # the box lies inside the image by EVIDENCE_MARGIN_PX on every side
     sharpness: float | None = None               # variance of the Laplacian of the grey box: larger = sharper
+    cut_sides: int | None = None                 # how many sides of the box are at the image border (0 = whole)
 
 
 @dataclass
@@ -64,15 +65,24 @@ class Track:
     def best(self) -> Sighting:
         """The sighting to show as the evidence photo: the ladder whole in the picture, as large
         as possible, and of the largest ones the sharpest (pick_evidence). If no picture shows it
-        whole (or nobody said): confident, and from 1.5-3.5 m if there is one."""
-        whole = [s for s in self.sightings if s.whole]
-        if whole:
-            return pick_evidence([((s.box[2] - s.box[0]) * (s.box[3] - s.box[1]), s.sharpness or 0.0, s) for s in whole])
+        whole: the same among those cut off on the fewest sides (`full_view` is then False).
+        If nobody rated the sightings: confident, and from 1.5-3.5 m if there is one."""
+        rated = [s for s in self.sightings if s.whole is not None]
+        if rated:
+            fewest = min(0 if s.whole else (s.cut_sides or 1) for s in rated)
+            pool = [s for s in rated if (0 if s.whole else (s.cut_sides or 1)) == fewest]
+            return pick_evidence([((s.box[2] - s.box[0]) * (s.box[3] - s.box[1]), s.sharpness or 0.0, s) for s in pool])
 
         def score(s: Sighting) -> float:
             r = s.range_m or 9.0
             return s.conf - 0.15 * abs(r - 2.4)
         return max(self.sightings, key=score)
+
+    @property
+    def full_view(self) -> bool | None:
+        """Does any picture show the ladder whole? None = the sightings were not rated."""
+        rated = [s.whole for s in self.sightings if s.whole is not None]
+        return any(rated) if rated else None
 
     def shape(self) -> tuple[str, str]:
         """("leaning" | "step" | "stool" | "unknown", why) from the geometry of the close views.

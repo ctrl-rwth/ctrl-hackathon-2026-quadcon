@@ -7,7 +7,8 @@ Used by tools/run_patrol.py (--vision on, --dry-vision) between the records and 
 
 Which photo: the track's evidence photo by the rule of ssp.tracker.pick_evidence: only boxes
 that lie whole in the picture (5 px margin), the largest, and of the largest the sharpest
-(variance of the Laplacian of the grey box). Fails when a noisy picture scores as sharp: the
+(variance of the Laplacian of the grey box); if no photo shows the ladder whole, the same
+among those cut off on the fewest sides. Fails when a noisy picture scores as sharp: the
 Laplacian does not tell noise from detail.
 
 The photo sent is the one saved as evidence, so people in it are blurred already if the patrol
@@ -50,22 +51,22 @@ def sharpness(grey) -> float:
 def best_photo(track: Track, photo_dir: Path, ladder_id: str = "") -> Choice:
     """The evidence photo of this track among the photos the patrol saved: the rule of
     ssp.tracker (whole boxes only, the largest, of the largest the sharpest). If no saved photo
-    shows the ladder whole, the same rule over the cut-off ones."""
+    shows the ladder whole, the same rule over those cut off on the fewest sides."""
     import cv2
     seen = [s for s in track.sightings if (photo_dir / f"{s.frame}.jpg").is_file()]
     choice = Choice(ladder_id, None, candidates=len(seen))
     rated = []
     for s in seen:
-        whole, sharp = s.whole, s.sharpness
+        whole, sharp, cut = s.whole, s.sharpness, s.cut_sides
         if whole is None or sharp is None:                 # a sighting that was not rated when it was made
             image = cv2.imread(str(photo_dir / f"{s.frame}.jpg"))
             if image is None:
                 continue
-            whole, sharp = Patrol.box_quality(cv2.cvtColor(image, cv2.COLOR_BGR2RGB), s.box)
-        rated.append((whole, ((s.box[2] - s.box[0]) * (s.box[3] - s.box[1]), sharp or 0.0, (s, sharp))))
-    pool = [c for whole, c in rated if whole] or [c for _, c in rated]
-    if pool:
-        s, sharp = pick_evidence(pool)
+            whole, sharp, cut = Patrol.box_quality(cv2.cvtColor(image, cv2.COLOR_BGR2RGB), s.box)
+        rated.append((0 if whole else (cut or 1), ((s.box[2] - s.box[0]) * (s.box[3] - s.box[1]), sharp or 0.0, (s, sharp))))
+    if rated:
+        fewest = min(c for c, _ in rated)
+        s, sharp = pick_evidence([c for cut, c in rated if cut == fewest])
         choice.photo, choice.box, choice.range_m = f"{s.frame}.jpg", tuple(round(float(v), 1) for v in s.box), s.range_m
         choice.sharpness = None if sharp is None else round(sharp, 1)
     return choice
