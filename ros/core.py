@@ -66,9 +66,21 @@ def spin(rclpy, node, until=None) -> None:
 
 
 def shutdown(rclpy, node) -> None:
-    """The end of every node: never raises, so that nothing after a last stop command can turn
-    a clean exit into a traceback."""
-    for step in (node.destroy_node, lambda: rclpy.shutdown() if rclpy.ok() else None):
+    """The end of every node, after its last command is out: never raises, and from here on a
+    signal does nothing.
+
+    rclpy.shutdown puts the signal handlers back to the system's default, under which SIGINT
+    kills the process on the spot: a second Ctrl-C a quarter of a second after the first ended
+    the node with "killed by signal 2" instead of exit code 0 (found by the test that sends
+    three signals 0.12 s apart). Nothing is lost by ignoring signals here: the stop command has
+    been sent, only closing is left."""
+    import signal
+
+    def ignore():
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+
+    for step in (ignore, node.destroy_node, lambda: rclpy.shutdown() if rclpy.ok() else None, ignore):
         try:
             step()
         except Exception as e:                       # a context that is already gone, a node destroyed twice
