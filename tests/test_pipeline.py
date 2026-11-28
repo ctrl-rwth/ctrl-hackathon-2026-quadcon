@@ -223,19 +223,28 @@ def test_appearance_fields_that_two_looks_contradict_stay_open():
 
 
 # ------------------------------------------------------------------ Grounding DINO boxes -> ladders
-def test_dino_boxes_are_merged_first_and_staircases_dropped_after():
-    from ssp.detector import DINO_NMS_IOU, iou, keep_ladders
+def test_the_words_of_the_prompt_are_found_among_the_tokens():
+    from ssp.detector import word_tokens
+    tokens = ["[CLS]", "ladder", ".", "stair", "##case", ".", "[SEP]"]
+    assert word_tokens(tokens, ("ladder", "staircase")) == {"ladder": [1], "staircase": [3, 4]}
+    with pytest.raises(ValueError, match="expected 2"):
+        word_tokens(["[CLS]", "ladder", ".", "[SEP]"], ("ladder", "staircase"))
+
+
+def test_a_dino_box_is_a_ladder_only_if_ladder_beats_staircase_by_the_margin():
+    from ssp.detector import DINO_MARGIN, DINO_NMS_IOU, iou, keep_ladders
     assert DINO_NMS_IOU == 0.5 and iou((0, 0, 10, 10), (0, 0, 10, 10)) == 1.0 and iou((0, 0, 10, 10), (10, 0, 20, 10)) == 0.0
     assert abs(iou((0, 0, 10, 10), (5, 0, 15, 10)) - 1 / 3) < 1e-9                  # 50 of 150
-    boxes = [(0, 0, 100, 200), (5, 0, 100, 200), (300, 0, 400, 200), (302, 0, 400, 200), (600, 0, 700, 200), (0, 0, 60, 200)]
-    scores = [0.9, 0.6, 0.7, 0.8, 0.55, 0.5]
-    labels = ["ladder", "ladder", "ladder", "staircase", "ladder staircase", "ladder"]
-    kept = keep_ladders(boxes, scores, labels)
-    # 1: the same ladder twice, the better box stays. 2 and 3: the model is surer of "staircase", so the
-    # "ladder" box on the same thing goes with it. 4: a mixed label counts as staircase.
-    # 5: overlaps box 0 by 60 % of the union... (60 of 100 wide) = 0.6 > 0.5: merged into it.
-    assert [(d.box, d.conf) for d in kept] == [((0.0, 0.0, 100.0, 200.0), 0.9)]
-    assert [d.conf for d in keep_ladders(boxes[:2] + boxes[5:], [0.9, 0.6, 0.5], ["ladder"] * 3, nms_iou=0.7)] == [0.9, 0.5]
-    assert keep_ladders([], [], []) == []
-    mixed = keep_ladders(boxes, scores, labels, mixed_is_ladder=True)                # the box with both words counts as a ladder
-    assert [d.conf for d in mixed] == [0.9, 0.55]
+    boxes = [(0, 0, 100, 200),      # a ladder, clearly
+             (5, 0, 100, 200),      # the same ladder again, weaker: merged
+             (300, 0, 400, 200),    # both words alike: ladder by 0.03 only
+             (600, 0, 700, 200),    # a staircase
+             (602, 0, 700, 200)]    # a "ladder" box on the staircase, weaker than the staircase box: merged into it
+    ladder = [0.80, 0.60, 0.55, 0.30, 0.60]
+    stairs = [0.40, 0.30, 0.52, 0.70, 0.20]
+    found, rows = keep_ladders(boxes, ladder, stairs, margin=0.05)
+    assert [(d.box, d.conf) for d in found] == [((0.0, 0.0, 100.0, 200.0), 0.80)]
+    assert [r["fate"].split(":")[0] for r in rows] == ["ladder", "merged into a better box", "not a ladder", "not a ladder", "merged into a better box"]
+    assert rows[2]["ladder"] == 0.55 and rows[2]["staircase"] == 0.52             # both scores are reported for every box
+    assert [d.conf for d in keep_ladders(boxes, ladder, stairs, margin=0.0)[0]] == [0.80, 0.55]
+    assert DINO_MARGIN == 0.05 and keep_ladders([], [], []) == ([], [])

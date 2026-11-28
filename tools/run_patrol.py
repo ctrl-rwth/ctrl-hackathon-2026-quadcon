@@ -65,11 +65,11 @@ def track_table(patrol: Patrol) -> list[dict]:
     return rows
 
 
-def make_detector(a):
+def make_detector(a, out: Path):
     """--detector yolo (default): YOLOv8 on Open Images, class "Ladder". dino: Grounding DINO. -> (detector, its description)"""
     if a.detector == "dino":
         from ssp.detector import DinoLadderDetector
-        d = DinoLadderDetector(mixed_is_ladder=a.dino_mixed == "keep")
+        d = DinoLadderDetector(margin=a.dino_margin, log=out / "dino_boxes.csv")       # every box with its two scores
         return d, d.name
     from ssp.detector import YoloLadderDetector
     return YoloLadderDetector(a.weights, imgsz=a.imgsz), f"{a.weights} imgsz {a.imgsz}"
@@ -158,7 +158,7 @@ def run_sim(a, out: Path) -> dict:
     grid = built.grid if a.map == "built" else closedloop.floorplan_grid(site, frame, built.grid)
     planner = Planner(grid, navconfig.section(cfg, "planner", PlannerConfig))
     follower = Follower(navconfig.section(cfg, "follower", FollowerConfig), io.base.watchdog.limits, built.lidar_height_m)
-    detector, detector_name = make_detector(a)
+    detector, detector_name = make_detector(a, out)
     patrol = Patrol(detector, out)
     reader, inspector = standins.MockLabelReader(a.seed), standins.MockInspector(a.seed)
     if a.label_reader == "java":
@@ -284,7 +284,7 @@ def notify_all(out: Path, site_obs, telegram: bool) -> dict:
 def run_bag(a, out: Path) -> dict:
     from ssp.privacy import PersonDetector
     source = FolderSource(a.folder, CameraMount(a.camera_ahead_of_lidar, a.camera_left_of_lidar), every=a.every)
-    detector, detector_name = make_detector(a)
+    detector, detector_name = make_detector(a, out)
     patrol = Patrol(detector, out,
                     anonymiser=None if a.no_blur else PersonDetector())   # its own weights, whatever finds the ladders
     with_pose = 0
@@ -338,8 +338,9 @@ def main() -> int:
     ap.add_argument("--detector", choices=("yolo", "dino"), default="yolo",
                     help='what finds the ladders: yolo (default; --weights, --imgsz) or dino = Grounding DINO asked for '
                          '"ladder . staircase ." (ssp/detector.py; needs requirements-vision.txt)')
-    ap.add_argument("--dino-mixed", choices=("drop", "keep"), default="drop",
-                    help='--detector dino: a box labelled "ladder staircase" is dropped as a staircase (default) or kept as a ladder')
+    ap.add_argument("--dino-margin", type=float, default=None,
+                    help='--detector dino: a box is a ladder only if its "ladder" score is this much above its '
+                         '"staircase" score (default: ssp.detector.DINO_MARGIN)')
     ap.add_argument("--weights", default="yolov8m-oiv7.pt", help="--detector yolo: weights")
     ap.add_argument("--imgsz", type=int, default=640, help="--detector yolo: image size")
     ap.add_argument("--no-pdf", action="store_true")
@@ -358,6 +359,9 @@ def main() -> int:
     ap.add_argument("--max-label-reads", type=int, default=30,
                     help=f"sim with --label-reader java: cost guard; cut further so that a run sends at most {OPENAI_REQUEST_CAP} OpenAI requests")
     a = ap.parse_args()
+    if a.dino_margin is None:
+        from ssp.detector import DINO_MARGIN
+        a.dino_margin = DINO_MARGIN
     if a.label_reader == "java" and (a.label_runs < 1 or label_reads_within_cap(a.label_runs, a.max_label_reads) < 1):
         ap.error(f"--label-runs {a.label_runs}: not one label can be read within {OPENAI_REQUEST_CAP} OpenAI requests (use 1 to 4)")
     out = Path(a.out)
