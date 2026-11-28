@@ -40,6 +40,14 @@ class YoloLadderDetector:
 # spreads a box's score over the two words and most ladders fall below the threshold: 3 of 11
 # ladder frames found (the table in commit de05030; tools/dino_table.py measures this version). Asked for "ladder ." alone
 # it finds them, and the staircase is asked about separately, only to veto.
+# Measured on 24 judged frames (tools/dino_table.py, 28 Nov, 1280 x 720, GPU): 7 of 11 ladder
+# frames found, 0 of 3 staircase frames with a ladder box, 0 false boxes in the 10 other frames;
+# 0.37 s for a frame with one pass, 0.74 s with two. The 4 misses: one frame has no candidate at
+# 0.5, and in three the veto drops a real ladder, because "staircase ." alone scores a ladder
+# almost like "ladder ." does (0.921 against 0.907, 0.754 against 0.743, 0.877 against 0.856).
+# The kept ladders have staircase scores of 0.53 to 0.87 too; the one real staircase that became
+# a candidate has 0.885 against 0.629. So "higher" is too weak a test; a gap would separate
+# these frames, but with one staircase candidate that is not enough to set one. CONFIRM
 DINO_PROMPT = "ladder ."                 # pass A: the candidates
 DINO_OTHER_PROMPT = "staircase ."        # pass B: what a candidate may be instead
 DINO_THRESHOLD = 0.5                     # score a candidate needs. CONFIRM (main.py: 0.25, prompt "a ladder.")
