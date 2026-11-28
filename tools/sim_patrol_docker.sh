@@ -53,6 +53,7 @@ MODE=--headless
 if [[ " $* " == *" --window "* ]]; then MODE=""; set -- "${@/--window/}"; fi
 if [ -n "$MODE" ]; then SHOW="no window"; else SHOW="window on the kit noVNC page"; fi
 echo "== patrol on site $SITE ($SHOW) ..."
+echo "   watch it live in another terminal:  docker exec -it $C python3 $W/repo/tools/patrol_view.py $W/out/$RUN"
 docker exec $C bash -c "cd $W/repo && DISPLAY=:2 MUJOCO_GL=egl $W/venv/bin/python -u tools/sim_patrol_live.py \
   --site $SITE --out $W/out/$RUN --fast $MODE $* 2>&1 | grep -vE 'Ultralytics|Settings|━'"
 
