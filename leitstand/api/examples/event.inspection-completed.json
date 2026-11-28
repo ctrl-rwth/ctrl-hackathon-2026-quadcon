@@ -1,0 +1,6 @@
+{"id": 4812, "type": "inspection.completed", "at": "2026-11-28T14:32:41+01:00", "source": "simulated",
+ "data": {"ladderId": "LE734255", "status": "NOT_OK", "ladderType": "STEPLADDER",
+          "pose": {"x": 3.42, "y": 6.1, "yaw": 1.57}, "zone": "halle-nord",
+          "lastInspectionId": "insp-2026-11-28-0007", "lastInspectedAt": "2026-11-28T14:32:40+01:00",
+          "firstReason": "3.1 Spreizsicherung: Vollständigkeit/Befestigung – Spreizgurt hängt lose (0,91)",
+          "acknowledged": false, "source": "simulated"}}

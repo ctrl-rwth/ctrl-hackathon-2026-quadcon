@@ -1,0 +1,44 @@
+{
+  "id": "insp-2026-11-28-0007",
+  "runId": "P-2026-11-28-01",
+  "ladderId": "LE734255",
+  "ladderType": "STEPLADDER",
+  "ladderTypeConfidence": 0.94,
+  "material": "ALUMINIUM",
+  "materialConfidence": 0.9,
+  "treadType": "STEPS",
+  "treadTypeConfidence": 0.92,
+  "hasWheels": false,
+  "hasAccessories": false,
+  "pose": {"x": 3.42, "y": 6.10, "yaw": 1.57},
+  "detectedAt": "2026-11-28T14:30:12+01:00",
+  "inspectedAt": "2026-11-28T14:32:40+01:00",
+  "overallStatus": "OK",
+  "overallReason": "Sender meint OK – wird ignoriert, Backend rechnet selbst",
+  "seenFully": true,
+  "perceptionNotes": [],
+  "items": [
+    {"category": "SPREADER_COMPLETE", "result": "DEFECT", "confidence": 0.91,
+     "note": "Spreizgurt hängt lose", "evidenceRefs": ["0b8e7c1a-3f2d-4c51-9a0e-6d2b1c9f4e11"]},
+    {"category": "RAILS_DEFORMATION", "result": "OK", "confidence": 0.93,
+     "evidenceRefs": ["7a1c2e3d-4b5f-4a6b-8c7d-9e0f1a2b3c4d"]},
+    {"category": "FEET_WEAR_DAMAGE", "result": "UNKNOWN", "confidence": 0.41, "note": "Füße im Schatten"}
+  ],
+  "label": {
+    "present": true, "readable": true, "confidence": 0.85,
+    "nextDue": "2026", "nextDueMonthCandidates": [3, 4], "gridState": "FILLED",
+    "rawText": "26 (Jahr) 01 02 [03] [04] …", "ladderIdConfidence": 0.95,
+    "manufacturer": "Layher", "articleNumber": "1043.010", "rungs": 10, "lengthM": 2.5,
+    "masterDataConfidence": 0.95, "photoRef": "5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f"
+  },
+  "measurements": {"leanAngleDeg": null, "leanAngleSigmaDeg": null, "onPallet": false,
+                   "groundConfidence": 0.9, "baseHeightM": 0.0},
+  "evidence": [
+    {"id": "7a1c2e3d-4b5f-4a6b-8c7d-9e0f1a2b3c4d", "type": "photo", "role": "overview",
+     "boxes": [{"cls": "ladder", "conf": 0.88, "x": 412, "y": 96, "w": 310, "h": 590}]},
+    {"id": "0b8e7c1a-3f2d-4c51-9a0e-6d2b1c9f4e11", "type": "photo", "role": "item", "boxes": []},
+    {"id": "5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f", "type": "photo", "role": "label", "boxes": []}
+  ],
+  "modelVersion": "ladder-det yolov8m-oiv7 + label gpt-5.5",
+  "source": "real"
+}

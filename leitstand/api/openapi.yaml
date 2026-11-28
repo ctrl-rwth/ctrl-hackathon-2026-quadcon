@@ -1,0 +1,851 @@
+openapi: 3.1.0
+info:
+  title: Ladder Guardian Leitstand API
+  version: 0.1.0
+  description: |
+    Leitstand für den Leiter-Inspektionsroboter (Team QuadCon, CTRL Hackathon 2026).
+
+    Sicherheitsregel: Im Zweifel PLEASE_CHECK, niemals OK. Der Gesamtstatus einer Leiter wird
+    IMMER vom Backend berechnet (StatusPolicy = Java-Regeln aus `protocol/`); ein mitgeliefertes
+    `overallStatus` wird ignoriert und nur zum Vergleich gespeichert.
+
+    Konventionen: Frame `map`, Meter, Radiant, Zeit ISO 8601 mit Zeitzone. Fehler: RFC 7807
+    (`application/problem+json`). Simulierte Daten tragen `source: simulated`.
+
+    Echtzeit: `GET /api/events` (Server-Sent Events). Jedes Event hat eine fortlaufende `id`;
+    nach Verbindungsabbruch sendet der Browser `Last-Event-ID` und erhält die verpassten Events
+    (Ringpuffer 2000), sonst ein `snapshot.required`-Event und lädt `GET /api/state` neu.
+servers:
+  - url: http://localhost:8090
+    description: Laptop im Roboter-WLAN (Standard)
+tags:
+  - {name: state, description: "Snapshot, Gesundheit, Echtzeit"}
+  - {name: ladders, description: "Leitern, Inspektionen, Belege, Protokolle"}
+  - {name: patrol, description: "Rundgang und Roboter"}
+  - {name: video, description: "Kameras, Sitzungen, Schnappschüsse, Clips"}
+  - {name: admin, description: "Zonen, Zeitpläne, Maßnahmen, Freigaben, Audit, Login"}
+
+security:
+  - session: []
+
+paths:
+  /api/health:
+    get:
+      tags: [state]
+      summary: Gesundheit von Backend, Roboter, Kamera, Telegram
+      security: []
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Health'}}}}
+  /api/state:
+    get:
+      tags: [state]
+      summary: Snapshot für den Initialzustand des Browsers
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/StateSnapshot'}}}}
+  /api/events:
+    get:
+      tags: [state]
+      summary: Echtzeit-Ereignisse (Server-Sent Events)
+      description: |
+        `event:` = Eventtyp (siehe `EventType`), `id:` = fortlaufende Nummer, `data:` = `EventEnvelope` als JSON.
+      parameters:
+        - {name: Last-Event-ID, in: header, required: false, schema: {type: string}}
+      responses:
+        '200':
+          description: Event-Strom
+          content:
+            text/event-stream:
+              schema: {$ref: '#/components/schemas/EventEnvelope'}
+  /api/map:
+    get:
+      tags: [state]
+      summary: Kartenmetadaten (map.yaml als JSON); Bild unter `/api/map/image`
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/MapMeta'}}}}
+        '404': {$ref: '#/components/responses/Problem'}
+  /api/map/image:
+    get:
+      tags: [state]
+      summary: Occupancy-Grid als PNG
+      responses:
+        '200': {description: PNG, content: {image/png: {schema: {type: string, format: binary}}}}
+  /api/ladders:
+    get:
+      tags: [ladders]
+      summary: Leiter-Register (letzter Status je Leiter)
+      parameters:
+        - {name: status, in: query, schema: {$ref: '#/components/schemas/Verdict'}}
+        - {name: type, in: query, schema: {$ref: '#/components/schemas/LadderType'}}
+        - {name: zone, in: query, schema: {type: string}}
+        - {name: q, in: query, description: Suche in ID/Hersteller/Artikel, schema: {type: string, maxLength: 80}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/LadderSummary'}}}}}
+  /api/ladders/{ladderId}:
+    get:
+      tags: [ladders]
+      summary: Leiter mit letzter Inspektion, Verlauf, Quittierungen
+      parameters: [{$ref: '#/components/parameters/LadderId'}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/LadderDetail'}}}}
+        '404': {$ref: '#/components/responses/Problem'}
+  /api/ladders/{ladderId}/acknowledgements:
+    post:
+      tags: [ladders]
+      summary: Quittierung oder Kommentar des Chefs (eigener Audit-Eintrag, ändert nie den Status)
+      x-role: MANAGER
+      parameters: [{$ref: '#/components/parameters/LadderId'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/AcknowledgementRequest'}}}
+      responses:
+        '201': {description: Gespeichert, content: {application/json: {schema: {$ref: '#/components/schemas/AuditEntry'}}}}
+        '403': {$ref: '#/components/responses/Problem'}
+  /api/inspections:
+    get:
+      tags: [ladders]
+      summary: Alle Inspektionen (Protokoll-Übersicht)
+      parameters:
+        - {name: status, in: query, schema: {$ref: '#/components/schemas/Verdict'}}
+        - {name: runId, in: query, schema: {type: string}}
+        - {name: from, in: query, schema: {type: string, format: date}}
+        - {name: to, in: query, schema: {type: string, format: date}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Inspection'}}}}}
+    post:
+      tags: [ladders]
+      summary: Inspektionsergebnis einliefern (ML-/Patrouillen-Team)
+      description: |
+        Strenge Validierung (unbekannte Felder → 400). Das Backend berechnet den Status neu.
+        Antwort enthält den berechneten Status. Löst `inspection.completed` aus und ggf. Telegram.
+      security: [{ingestToken: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/InspectionResult'}}}
+      responses:
+        '201': {description: Gespeichert und bewertet, content: {application/json: {schema: {$ref: '#/components/schemas/Inspection'}}}}
+        '400': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+  /api/inspections/{inspectionId}:
+    get:
+      tags: [ladders]
+      parameters: [{name: inspectionId, in: path, required: true, schema: {type: string}}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Inspection'}}}}
+        '404': {$ref: '#/components/responses/Problem'}
+  /api/evidence:
+    post:
+      tags: [ladders]
+      summary: Beleg hochladen (Foto, Tiefenbild, Clip); max. 15 MB, nur jpeg/png/mp4
+      security: [{ingestToken: []}, {session: []}]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, type]
+              properties:
+                file: {type: string, format: binary}
+                type: {$ref: '#/components/schemas/EvidenceType'}
+                source: {$ref: '#/components/schemas/Source'}
+                capturedAt: {type: string, format: date-time}
+      responses:
+        '201': {description: Gespeichert, content: {application/json: {schema: {$ref: '#/components/schemas/Evidence'}}}}
+        '413': {$ref: '#/components/responses/Problem'}
+        '415': {$ref: '#/components/responses/Problem'}
+  /api/evidence/{evidenceId}:
+    get:
+      tags: [ladders]
+      parameters: [{name: evidenceId, in: path, required: true, schema: {type: string, pattern: '^[a-f0-9-]{36}$'}}]
+      responses:
+        '200': {description: Datei, content: {image/jpeg: {}, image/png: {}, video/mp4: {}}}
+        '404': {$ref: '#/components/responses/Problem'}
+  /api/protocols/{inspectionId}/pdf:
+    get:
+      tags: [ladders]
+      summary: Ausgefülltes nesseler-Formular (aus protocol/PdfFormWriter)
+      parameters: [{name: inspectionId, in: path, required: true, schema: {type: string}}]
+      responses:
+        '200': {description: PDF, content: {application/pdf: {}}}
+  /api/export:
+    get:
+      tags: [ladders]
+      parameters:
+        - {name: format, in: query, required: true, schema: {type: string, enum: [csv, json, zip, pdf]}}
+        - {name: runId, in: query, schema: {type: string}}
+      responses:
+        '200': {description: Datei}
+  /api/patrols:
+    get:
+      tags: [patrol]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Patrol'}}}}}
+    post:
+      tags: [patrol]
+      summary: Rundgang starten (Preflight + Bestätigung im UI; nur eine Runde gleichzeitig)
+      x-role: MANAGER
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/PatrolRequest'}}}
+      responses:
+        '202': {description: Gestartet, content: {application/json: {schema: {$ref: '#/components/schemas/Patrol'}}}}
+        '409': {description: Runde läuft bereits oder ungültiger Übergang, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '412': {description: Preflight nicht bestanden, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '429': {$ref: '#/components/responses/Problem'}
+  /api/patrols/preflight:
+    get:
+      tags: [patrol]
+      summary: Vorabprüfung ohne zu starten
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Preflight'}}}}
+  /api/patrols/{patrolId}/{action}:
+    post:
+      tags: [patrol]
+      x-role: MANAGER
+      parameters:
+        - {name: patrolId, in: path, required: true, schema: {type: string}}
+        - {name: action, in: path, required: true, schema: {type: string, enum: [pause, resume, abort]}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Patrol'}}}}
+        '409': {$ref: '#/components/responses/Problem'}
+  /api/robot/emergency-stop:
+    post:
+      tags: [patrol]
+      summary: NOTAUS – höchste Priorität, ein Klick, ohne Bestätigung
+      description: |
+        Publiziert `/safety/estop = true` (latched in motion_guard), setzt die Runde auf
+        EMERGENCY_STOPPED. Eigener Thread-Pool, kein Rate-Limit, erlaubt für jede angemeldete Rolle.
+        Ersetzt keinen physischen Notaus.
+      responses:
+        '200': {description: Gesendet, content: {application/json: {schema: {$ref: '#/components/schemas/RobotStatus'}}}}
+        '503': {description: Roboter nicht erreichbar – physischen Notaus benutzen, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+  /api/robot/goto-ladder/{ladderId}:
+    post:
+      tags: [patrol]
+      summary: Leiter erneut prüfen lassen
+      x-role: MANAGER
+      parameters: [{$ref: '#/components/parameters/LadderId'}]
+      responses:
+        '202': {description: Auftrag angenommen, content: {application/json: {schema: {$ref: '#/components/schemas/Patrol'}}}}
+  /api/cameras:
+    get:
+      tags: [video]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Camera'}}}}}
+  /api/cameras/{cameraId}/session:
+    post:
+      tags: [video]
+      summary: Video-Sitzung mit kurzlebigem Token (Stream nur über diese URL)
+      parameters: [{name: cameraId, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content: {application/json: {schema: {type: object, properties: {quality: {type: string, enum: [low, medium, high]}}, additionalProperties: false}}}
+      responses:
+        '201': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/CameraSession'}}}}
+  /api/cameras/sessions/{sessionId}:
+    delete:
+      tags: [video]
+      parameters: [{name: sessionId, in: path, required: true, schema: {type: string}}]
+      responses:
+        '204': {description: Beendet}
+  /api/cameras/sessions/{sessionId}/stream:
+    get:
+      tags: [video]
+      summary: MJPEG-Strom (Proxy zu web_video_server); nur mit gültigem Token
+      security: []
+      parameters:
+        - {name: sessionId, in: path, required: true, schema: {type: string}}
+        - {name: token, in: query, required: true, schema: {type: string}}
+      responses:
+        '200': {description: MJPEG, content: {multipart/x-mixed-replace: {}}}
+        '401': {$ref: '#/components/responses/Problem'}
+  /api/cameras/{cameraId}/snapshot:
+    post:
+      tags: [video]
+      summary: Schnappschuss als Beleg (mit Pose, Benutzer, optional Leiter)
+      parameters: [{name: cameraId, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content: {application/json: {schema: {type: object, properties: {ladderId: {type: string}}, additionalProperties: false}}}
+      responses:
+        '201': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Evidence'}}}}
+  /api/clips/{clipId}:
+    get:
+      tags: [video]
+      parameters: [{name: clipId, in: path, required: true, schema: {type: string}}]
+      responses:
+        '200': {description: MP4, content: {video/mp4: {}}}
+  /api/zones:
+    get:
+      tags: [admin]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/ZoneList'}}}}
+    put:
+      tags: [admin]
+      x-role: MANAGER
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ZoneList'}}}}
+      responses:
+        '200': {description: Gespeichert und an Navigation gesendet}
+  /api/schedules:
+    get:
+      tags: [admin]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Schedule'}}}}}
+    post:
+      tags: [admin]
+      x-role: MANAGER
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Schedule'}}}}
+      responses:
+        '201': {description: OK}
+  /api/actions:
+    get:
+      tags: [admin]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Action'}}}}}
+    post:
+      tags: [admin]
+      x-role: MANAGER
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Action'}}}}
+      responses:
+        '201': {description: OK}
+  /api/actions/{actionId}:
+    patch:
+      tags: [admin]
+      x-role: MANAGER
+      summary: Status ändern; DONE nur nach erneuter Prüfung OK oder mit manueller Freigabe (Name, Begründung)
+      parameters: [{name: actionId, in: path, required: true, schema: {type: string}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ActionPatch'}}}}
+      responses:
+        '200': {description: OK}
+        '409': {$ref: '#/components/responses/Problem'}
+  /api/calendar.ics:
+    get:
+      tags: [admin]
+      summary: Prüftermine aus den Plaketten als iCalendar
+      responses:
+        '200': {description: ICS, content: {text/calendar: {}}}
+  /api/share-links:
+    post:
+      tags: [admin]
+      x-role: MANAGER
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [validHours], properties: {validHours: {type: integer, minimum: 1, maximum: 168}, note: {type: string, maxLength: 200}}, additionalProperties: false}}}}
+      responses:
+        '201': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/ShareLink'}}}}
+  /api/share-links/{linkId}:
+    delete:
+      tags: [admin]
+      x-role: MANAGER
+      parameters: [{name: linkId, in: path, required: true, schema: {type: string}}]
+      responses:
+        '204': {description: Widerrufen}
+  /api/audit:
+    get:
+      tags: [admin]
+      parameters:
+        - {name: ladderId, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 500, default: 100}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/AuditEntry'}}}}}
+  /api/login:
+    post:
+      tags: [admin]
+      security: []
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [pin, name], properties: {pin: {type: string, minLength: 4, maxLength: 12}, name: {type: string, minLength: 1, maxLength: 60}}, additionalProperties: false}}}}
+      responses:
+        '200': {description: Angemeldet (Session-Cookie), content: {application/json: {schema: {$ref: '#/components/schemas/User'}}}}
+        '401': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: LEITSTAND_SESSION}
+    ingestToken: {type: http, scheme: bearer, description: Token für Roboter/ML-Dienste (LEITSTAND_INGEST_TOKEN)}
+  parameters:
+    LadderId: {name: ladderId, in: path, required: true, schema: {type: string, pattern: '^[A-Za-z0-9._/#-]{1,40}$'}}
+  responses:
+    Problem:
+      description: Fehler nach RFC 7807
+      content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}
+
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: {type: string, format: uri}
+        title: {type: string}
+        status: {type: integer}
+        detail: {type: string}
+        instance: {type: string}
+        errors: {type: array, items: {type: object, properties: {field: {type: string}, message: {type: string}}}}
+
+    Verdict: {type: string, enum: [OK, PLEASE_CHECK, NOT_OK]}
+    LadderStatus:
+      description: Status auf der Karte; NOT_INSPECTED = gefunden, noch nicht bewertet
+      type: string
+      enum: [OK, PLEASE_CHECK, NOT_OK, NOT_INSPECTED]
+    Source: {type: string, enum: [real, simulated]}
+    LadderType:
+      type: string
+      enum: [LEANING_LADDER, MULTIPURPOSE_LADDER, EXTENSION_LADDER, PLATFORM_LADDER, ROPE_LADDER, SECTION_LADDER, STEPLADDER, STEP_STOOL, OTHER]
+    Material: {type: string, enum: [ALUMINIUM, STEEL, PLASTIC, STAINLESS_STEEL, WOOD]}
+    TreadType: {type: string, enum: [STEPS, RUNGS]}
+    CheckItemId:
+      description: |
+        Prüfpunkte des nesseler-Formulars, die eine Kamera liefern kann (gleiche IDs wie
+        protocol/…/model/CheckItem). Nicht enthalten: Plakette (Z3, aus `label`), Winkel und
+        Standfläche (S1/S2, aus `measurements`) und die Punkte, die keine Kamera beurteilt
+        (SPREADER_FUNCTION, FITTINGS_FUNCTION, FITTINGS_LUBRICATION, FEET_FUNCTION) – diese
+        werden abgelehnt.
+      type: string
+      enum: [RAILS_DEFORMATION, RAILS_DAMAGE, RAILS_SHARP_EDGES, RAILS_WEAR, RAILS_WOOD_PROTECTION,
+             RUNGS_DEFORMATION, RUNGS_DAMAGE, RUNGS_SHARP_EDGES, RUNGS_RAIL_JOINT, RUNGS_WEAR,
+             SPREADER_COMPLETE, SPREADER_DAMAGE,
+             FITTINGS_DAMAGE_CORROSION, FITTINGS_COMPLETE, FITTINGS_WEAR,
+             FEET_COMPLETE, FEET_WEAR_DAMAGE, ACCESSORIES_COMPLETE, MARKING_INSTRUCTIONS,
+             RAILS_NO_PATCH, NO_CONTAMINATION]
+    ItemResult: {type: string, enum: [OK, DEFECT, UNKNOWN], description: 'UNKNOWN = Modell unsicher (im Protokoll UNCLEAR)'}
+    Pose:
+      type: object
+      required: [x, y, yaw]
+      properties:
+        x: {type: number, description: "Meter, Frame map"}
+        y: {type: number}
+        yaw: {type: number, minimum: -3.1416, maximum: 3.1416, description: "Radiant, 0 = +x, gegen den Uhrzeigersinn positiv"}
+      additionalProperties: false
+    EvidenceRef: {type: string, description: 'ID aus POST /api/evidence', pattern: '^[a-f0-9-]{36}$'}
+
+    InspectionResult:
+      description: Vertrag ML-/Patrouillen-Team → Leitstand. Wird in das Protokoll-Eingabeformat (schema_version 1) übersetzt.
+      type: object
+      required: [id, runId, detectedAt, inspectedAt, items, evidence, modelVersion, source]
+      additionalProperties: false
+      properties:
+        id: {type: string, description: 'Idempotenzschlüssel des Senders', maxLength: 64}
+        runId: {type: string, maxLength: 64}
+        ladderId: {type: [string, 'null'], description: 'ID von der Plakette; null = unbekannt (Backend vergibt UNIDENTIFIED-n)', maxLength: 40}
+        ladderType: {oneOf: [{$ref: '#/components/schemas/LadderType'}, {type: 'null'}]}
+        ladderTypeConfidence: {type: [number, 'null'], minimum: 0, maximum: 1}
+        material: {oneOf: [{$ref: '#/components/schemas/Material'}, {type: 'null'}]}
+        materialConfidence: {type: [number, 'null'], minimum: 0, maximum: 1}
+        treadType: {oneOf: [{$ref: '#/components/schemas/TreadType'}, {type: 'null'}]}
+        treadTypeConfidence: {type: [number, 'null'], minimum: 0, maximum: 1}
+        hasWheels: {type: [boolean, 'null']}
+        hasAccessories: {type: [boolean, 'null']}
+        pose: {oneOf: [{$ref: '#/components/schemas/Pose'}, {type: 'null'}]}
+        detectedAt: {type: string, format: date-time}
+        inspectedAt: {type: string, format: date-time}
+        overallStatus: {oneOf: [{$ref: '#/components/schemas/Verdict'}, {type: 'null'}], description: 'Nur zur Information; wird ignoriert und neu berechnet'}
+        overallReason: {type: [string, 'null'], maxLength: 500}
+        seenFully: {type: [boolean, 'null'], description: 'false = Leiter nur teilweise gesehen → PLEASE_CHECK'}
+        perceptionNotes: {type: array, maxItems: 20, items: {type: string, maxLength: 300}, description: 'Jede Notiz → mindestens PLEASE_CHECK'}
+        items:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [category, result, confidence]
+            additionalProperties: false
+            properties:
+              category: {$ref: '#/components/schemas/CheckItemId'}
+              result: {$ref: '#/components/schemas/ItemResult'}
+              confidence: {type: number, minimum: 0, maximum: 1}
+              note: {type: [string, 'null'], maxLength: 300}
+              evidenceRefs: {type: array, maxItems: 10, items: {$ref: '#/components/schemas/EvidenceRef'}}
+        label:
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              properties:
+                present: {type: [boolean, 'null']}
+                readable: {type: [boolean, 'null']}
+                confidence: {type: [number, 'null'], minimum: 0, maximum: 1}
+                lastInspection: {type: [string, 'null'], description: 'YYYY-MM, falls lesbar'}
+                nextDue: {type: [string, 'null'], pattern: '^\d{4}(-(0[1-9]|1[0-2]))?$', description: 'YYYY-MM oder YYYY'}
+                nextDueMonthCandidates: {type: array, items: {type: integer, minimum: 1, maximum: 12}}
+                inspector: {type: [string, 'null'], maxLength: 80}
+                gridState: {type: [string, 'null'], enum: [EMPTY, FILLED, UNREADABLE, null]}
+                rawText: {type: [string, 'null'], maxLength: 4000}
+                ladderIdConfidence: {type: [number, 'null'], minimum: 0, maximum: 1}
+                manufacturer: {type: [string, 'null'], maxLength: 60}
+                articleNumber: {type: [string, 'null'], maxLength: 30}
+                rungs: {type: [integer, 'null'], minimum: 1, maximum: 60}
+                lengthM: {type: [number, 'null'], minimum: 0.2, maximum: 20}
+                masterDataConfidence: {type: [number, 'null'], minimum: 0, maximum: 1}
+                photoRef: {oneOf: [{$ref: '#/components/schemas/EvidenceRef'}, {type: 'null'}]}
+        measurements:
+          type: object
+          additionalProperties: false
+          properties:
+            leanAngleDeg: {type: [number, 'null'], minimum: 0, maximum: 90}
+            leanAngleSigmaDeg: {type: [number, 'null'], minimum: 0, maximum: 30, description: 'Pflicht, wenn leanAngleDeg gesetzt; sonst Winkel unklar'}
+            spreadOk: {type: [boolean, 'null']}
+            onPallet: {type: [boolean, 'null']}
+            groundConfidence: {type: [number, 'null'], minimum: 0, maximum: 1}
+            baseHeightM: {type: [number, 'null'], minimum: 0, maximum: 3}
+            evidenceRefs: {type: array, maxItems: 10, items: {$ref: '#/components/schemas/EvidenceRef'}}
+        evidence:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [id, type]
+            additionalProperties: false
+            properties:
+              id: {$ref: '#/components/schemas/EvidenceRef'}
+              type: {$ref: '#/components/schemas/EvidenceType'}
+              role: {type: [string, 'null'], enum: [overview, label, item, measurement, clip, null]}
+              boxes: {type: array, maxItems: 50, items: {$ref: '#/components/schemas/Box'}}
+        modelVersion: {type: string, maxLength: 80}
+        source: {$ref: '#/components/schemas/Source'}
+
+    EvidenceType: {type: string, enum: [photo, depth, pdf, clip]}
+    Box:
+      type: object
+      required: [cls, conf, x, y, w, h]
+      additionalProperties: false
+      properties:
+        cls: {type: string, maxLength: 40}
+        conf: {type: number, minimum: 0, maximum: 1}
+        x: {type: number, description: Pixel links}
+        y: {type: number, description: Pixel oben}
+        w: {type: number, minimum: 0}
+        h: {type: number, minimum: 0}
+    Evidence:
+      type: object
+      required: [id, type, url, source, createdAt]
+      properties:
+        id: {$ref: '#/components/schemas/EvidenceRef'}
+        type: {$ref: '#/components/schemas/EvidenceType'}
+        url: {type: string}
+        source: {$ref: '#/components/schemas/Source'}
+        createdAt: {type: string, format: date-time}
+        pose: {oneOf: [{$ref: '#/components/schemas/Pose'}, {type: 'null'}]}
+        user: {type: [string, 'null']}
+        ladderId: {type: [string, 'null']}
+        boxes: {type: array, items: {$ref: '#/components/schemas/Box'}}
+
+    ItemOutcome:
+      type: object
+      properties:
+        id: {type: string, description: 'Prüfpunkt-ID inkl. LABEL_PRESENT, LABEL_VALID, ANGLE, GROUND'}
+        number: {type: string, example: '3.1'}
+        section: {type: string, example: Spreizsicherung}
+        label: {type: string}
+        status: {type: string, enum: [OK, DEFECT, NOT_CHECKED, NOT_APPLICABLE]}
+        confidence: {type: [number, 'null']}
+        remark: {type: [string, 'null']}
+        evidence: {type: array, items: {$ref: '#/components/schemas/EvidenceRef'}}
+    Inspection:
+      description: Gespeicherte und vom Backend bewertete Inspektion
+      type: object
+      required: [id, ladderId, verdict, reasons, items, source, receivedAt]
+      properties:
+        id: {type: string}
+        runId: {type: string}
+        ladderId: {type: string}
+        verdict: {$ref: '#/components/schemas/Verdict'}
+        verdictText: {type: string, example: 'Bitte prüfen'}
+        reasons: {type: array, items: {type: string}, description: 'Klartext, z. B. "Prüfplakette nicht sicher gelesen"'}
+        openItems: {type: array, items: {type: string}}
+        items: {type: array, items: {$ref: '#/components/schemas/ItemOutcome'}}
+        senderStatus: {oneOf: [{$ref: '#/components/schemas/Verdict'}, {type: 'null'}], description: 'Was der Sender meinte; Abweichung wird im Audit vermerkt'}
+        nextInspection: {type: [string, 'null']}
+        pose: {oneOf: [{$ref: '#/components/schemas/Pose'}, {type: 'null'}]}
+        ladderType: {oneOf: [{$ref: '#/components/schemas/LadderType'}, {type: 'null'}]}
+        label: {type: object}
+        measurements: {type: object}
+        evidence: {type: array, items: {$ref: '#/components/schemas/Evidence'}}
+        pdfUrl: {type: string}
+        source: {$ref: '#/components/schemas/Source'}
+        modelVersion: {type: string}
+        receivedAt: {type: string, format: date-time}
+    LadderSummary:
+      type: object
+      required: [ladderId, status, source]
+      properties:
+        ladderId: {type: string}
+        status: {$ref: '#/components/schemas/LadderStatus'}
+        ladderType: {oneOf: [{$ref: '#/components/schemas/LadderType'}, {type: 'null'}]}
+        pose: {oneOf: [{$ref: '#/components/schemas/Pose'}, {type: 'null'}]}
+        zone: {type: [string, 'null']}
+        lastInspectionId: {type: [string, 'null']}
+        lastInspectedAt: {type: [string, 'null'], format: date-time}
+        firstReason: {type: [string, 'null']}
+        acknowledged: {type: boolean}
+        source: {$ref: '#/components/schemas/Source'}
+    LadderDetail:
+      allOf:
+        - {$ref: '#/components/schemas/LadderSummary'}
+        - type: object
+          properties:
+            latest: {$ref: '#/components/schemas/Inspection'}
+            history: {type: array, items: {$ref: '#/components/schemas/Inspection'}}
+            audit: {type: array, items: {$ref: '#/components/schemas/AuditEntry'}}
+    AcknowledgementRequest:
+      type: object
+      required: [kind]
+      additionalProperties: false
+      properties:
+        kind: {type: string, enum: [SEEN, LADDER_BLOCKED, REPAIR_ORDERED, COMMENT, RECHECK_REQUESTED]}
+        comment: {type: [string, 'null'], maxLength: 1000}
+    AuditEntry:
+      type: object
+      required: [id, at, user, action]
+      properties:
+        id: {type: integer}
+        at: {type: string, format: date-time}
+        user: {type: string}
+        role: {type: string, enum: [VIEWER, MANAGER, SYSTEM, ROBOT]}
+        action: {type: string, example: PATROL_STARTED}
+        ladderId: {type: [string, 'null']}
+        patrolId: {type: [string, 'null']}
+        detail: {type: [string, 'null']}
+
+    MapMeta:
+      description: Inhalt von map.yaml (ROS map_server) plus Bildgröße
+      type: object
+      required: [resolution, origin, width, height, imageUrl]
+      properties:
+        resolution: {type: number, exclusiveMinimum: 0, description: Meter pro Pixel}
+        origin: {type: array, minItems: 3, maxItems: 3, items: {type: number}, description: '[x, y, yaw] der linken unteren Bildecke im Frame map'}
+        width: {type: integer, description: Pixel}
+        height: {type: integer}
+        occupiedThresh: {type: number}
+        freeThresh: {type: number}
+        negate: {type: integer, enum: [0, 1]}
+        imageUrl: {type: string}
+        source: {$ref: '#/components/schemas/Source'}
+    RobotStatus:
+      type: object
+      required: [connected, source]
+      properties:
+        connected: {type: boolean}
+        lastHeartbeat: {type: [string, 'null'], format: date-time}
+        pose: {oneOf: [{$ref: '#/components/schemas/Pose'}, {type: 'null'}]}
+        poseAt: {type: [string, 'null'], format: date-time}
+        localizationQuality: {type: [number, 'null'], minimum: 0, maximum: 1}
+        batteryPercent: {type: [number, 'null'], minimum: 0, maximum: 100}
+        safetyLevel: {type: [string, 'null'], enum: [OK, SLOW, STOP, IDLE, null]}
+        emergencyStopActive: {type: boolean}
+        plannedPath: {type: array, items: {$ref: '#/components/schemas/Pose'}}
+        source: {$ref: '#/components/schemas/Source'}
+    RobotVitals:
+      type: object
+      properties:
+        batteryPercent: {type: [number, 'null']}
+        batteryMinutesLeft: {type: [number, 'null']}
+        temperaturesC: {type: object, additionalProperties: {type: number}}
+        wifiRssiDbm: {type: [number, 'null']}
+        latencyMs: {type: [number, 'null']}
+        localizationQuality: {type: [number, 'null']}
+        softwareVersions: {type: object, additionalProperties: {type: string}}
+
+    PatrolState:
+      type: string
+      enum: [IDLE, PREFLIGHT, STARTING, RUNNING, PAUSED, RETURNING, COMPLETED, ABORTED, EMERGENCY_STOPPED, ERROR]
+      description: |
+        Erlaubte Übergänge: IDLE→PREFLIGHT→STARTING→RUNNING⇄PAUSED; RUNNING/PAUSED→RETURNING→COMPLETED;
+        PREFLIGHT/STARTING/RUNNING/PAUSED/RETURNING→ABORTED; jeder Zustand→EMERGENCY_STOPPED;
+        jeder aktive Zustand→ERROR; COMPLETED/ABORTED/EMERGENCY_STOPPED/ERROR→IDLE (nach Quittierung).
+    PatrolRequest:
+      type: object
+      required: [scope, confirmedAreaClear]
+      additionalProperties: false
+      properties:
+        scope:
+          type: object
+          required: [kind]
+          additionalProperties: false
+          properties:
+            kind: {type: string, enum: [all, zone, ladder]}
+            zoneId: {type: string}
+            ladderId: {type: string}
+        confirmedAreaClear: {type: boolean, const: true, description: 'Zweite Bestätigung "Bereich frei"'}
+    Preflight:
+      type: object
+      properties:
+        ok: {type: boolean}
+        checks:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: string, enum: [ROBOT_CONNECTED, LOCALIZED, BATTERY, ESTOP_RELEASED, NO_ACTIVE_PATROL, MAP_LOADED]}
+              ok: {type: boolean}
+              detail: {type: string}
+    Patrol:
+      type: object
+      required: [id, state, source]
+      properties:
+        id: {type: string}
+        state: {$ref: '#/components/schemas/PatrolState'}
+        phase: {type: [string, 'null'], enum: [START, SEARCH, APPROACH, INSPECT, RETURN, null]}
+        scope: {type: object}
+        startedAt: {type: [string, 'null'], format: date-time}
+        endedAt: {type: [string, 'null'], format: date-time}
+        startedBy: {type: [string, 'null']}
+        laddersFound: {type: integer}
+        laddersInspected: {type: integer}
+        currentLadderId: {type: [string, 'null']}
+        etaSeconds: {type: [integer, 'null']}
+        track: {type: array, items: {$ref: '#/components/schemas/Pose'}}
+        uncoveredAreas: {type: array, items: {$ref: '#/components/schemas/Polygon'}, description: Nicht erreichte Bereiche (Vollständigkeit)}
+        source: {$ref: '#/components/schemas/Source'}
+
+    Camera:
+      type: object
+      required: [id, name, type, available]
+      properties:
+        id: {type: string, example: front_rgb}
+        name: {type: string}
+        type: {type: string, enum: [rgb, depth, other]}
+        available: {type: boolean}
+        simulated: {type: boolean}
+    CameraSession:
+      type: object
+      required: [id, url, kind, expiresAt]
+      properties:
+        id: {type: string}
+        url: {type: string, description: 'z. B. /api/cameras/sessions/{id}/stream?token=…'}
+        snapshotUrl: {type: string, description: Standbild-Fallback (Polling 1–2 s)}
+        kind: {type: string, enum: [mjpeg, webrtc, still]}
+        width: {type: integer}
+        height: {type: integer}
+        fps: {type: integer}
+        expiresAt: {type: string, format: date-time}
+        simulated: {type: boolean}
+    PerceptionDetections:
+      type: object
+      required: [frameTimestamp, cameraId, imageSize, boxes]
+      properties:
+        frameTimestamp: {type: string, format: date-time}
+        cameraId: {type: string}
+        imageSize: {type: object, properties: {w: {type: integer}, h: {type: integer}}}
+        boxes: {type: array, items: {$ref: '#/components/schemas/Box'}}
+        labelRoi: {oneOf: [{$ref: '#/components/schemas/Box'}, {type: 'null'}]}
+        phase: {type: [string, 'null'], enum: [LADDER_DETECTED, READING_LABEL, RESULT_PENDING, null]}
+
+    Polygon:
+      type: array
+      minItems: 3
+      items: {type: array, minItems: 2, maxItems: 2, items: {type: number}}
+      description: '[[x, y], …] in Meter, Frame map'
+    ZoneList:
+      type: object
+      required: [zones]
+      properties:
+        zones:
+          type: array
+          items:
+            type: object
+            required: [id, name, kind, polygon]
+            properties:
+              id: {type: string, pattern: '^[a-z0-9-]{1,40}$'}
+              name: {type: string, maxLength: 60}
+              kind: {type: string, enum: [area, no_go]}
+              polygon: {$ref: '#/components/schemas/Polygon'}
+    Schedule:
+      type: object
+      required: [id, cron, scope, enabled]
+      properties:
+        id: {type: string}
+        cron: {type: string, example: '0 0 7 * * *'}
+        scope: {$ref: '#/components/schemas/PatrolRequest/properties/scope'}
+        enabled: {type: boolean}
+        lastRun: {type: [string, 'null'], format: date-time}
+        lastOutcome: {type: [string, 'null'], description: 'z. B. SKIPPED_PREFLIGHT (wird gemeldet, nie still übersprungen)'}
+    Action:
+      type: object
+      required: [id, ladderId, status]
+      properties:
+        id: {type: string}
+        ladderId: {type: string}
+        inspectionId: {type: string}
+        status: {type: string, enum: [OPEN, IN_PROGRESS, DONE]}
+        assignee: {type: [string, 'null']}
+        dueDate: {type: [string, 'null'], format: date}
+        comment: {type: [string, 'null']}
+        closedBy: {type: [string, 'null']}
+        closedReason: {type: [string, 'null'], description: 'RECHECK_OK (Inspektions-ID) oder manuelle Freigabe mit Begründung'}
+    ActionPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        status: {type: string, enum: [OPEN, IN_PROGRESS, DONE]}
+        assignee: {type: string, maxLength: 60}
+        dueDate: {type: string, format: date}
+        comment: {type: string, maxLength: 1000}
+        manualReleaseReason: {type: string, minLength: 10, maxLength: 500, description: 'Pflicht für DONE ohne erneute OK-Prüfung'}
+    ShareLink:
+      type: object
+      properties:
+        id: {type: string}
+        url: {type: string}
+        expiresAt: {type: string, format: date-time}
+        createdBy: {type: string}
+
+    User:
+      type: object
+      properties:
+        name: {type: string}
+        role: {type: string, enum: [VIEWER, MANAGER]}
+
+    Health:
+      type: object
+      properties:
+        backend: {type: string, enum: [UP, DEGRADED]}
+        robot: {type: string, enum: [UP, DOWN, SIMULATED]}
+        camera: {type: string, enum: [UP, DOWN, SIMULATED, DISABLED]}
+        telegram: {type: string, enum: [CONFIGURED, NOT_CONFIGURED, FAILING]}
+        demoMode: {type: boolean}
+        version: {type: string}
+
+    StateSnapshot:
+      type: object
+      required: [lastEventId, demoMode, robot, patrol, ladders, counts]
+      properties:
+        lastEventId: {type: integer}
+        demoMode: {type: boolean}
+        robot: {$ref: '#/components/schemas/RobotStatus'}
+        patrol: {oneOf: [{$ref: '#/components/schemas/Patrol'}, {type: 'null'}]}
+        lastCompletedPatrol: {oneOf: [{$ref: '#/components/schemas/Patrol'}, {type: 'null'}]}
+        ladders: {type: array, items: {$ref: '#/components/schemas/LadderSummary'}}
+        counts:
+          type: object
+          properties:
+            total: {type: integer}
+            ok: {type: integer}
+            pleaseCheck: {type: integer}
+            notOk: {type: integer}
+            notInspected: {type: integer}
+        user: {oneOf: [{$ref: '#/components/schemas/User'}, {type: 'null'}]}
+
+    EventType:
+      type: string
+      enum: [robot.pose, robot.status, robot.vitals, patrol.state, patrol.progress, ladder.detected,
+             inspection.started, inspection.completed, alert.raised, connection.lost, connection.restored,
+             perception.detections, audit.created, snapshot.required]
+    EventEnvelope:
+      type: object
+      required: [id, type, at, source, data]
+      properties:
+        id: {type: integer}
+        type: {$ref: '#/components/schemas/EventType'}
+        at: {type: string, format: date-time}
+        source: {$ref: '#/components/schemas/Source'}
+        data:
+          description: Payload je Typ (welches Schema gilt, sagt `type`)
+          anyOf:
+            - {$ref: '#/components/schemas/Pose'}
+            - {$ref: '#/components/schemas/RobotStatus'}
+            - {$ref: '#/components/schemas/RobotVitals'}
+            - {$ref: '#/components/schemas/Patrol'}
+            - {$ref: '#/components/schemas/LadderSummary'}
+            - {$ref: '#/components/schemas/Inspection'}
+            - {$ref: '#/components/schemas/PerceptionDetections'}
+            - {$ref: '#/components/schemas/AuditEntry'}
+            - type: object
+              description: alert.raised / connection.*
+              properties:
+                severity: {type: string, enum: [info, warning, critical]}
+                message: {type: string}

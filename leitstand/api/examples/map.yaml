@@ -1,0 +1,7 @@
+# Beispiel map.yaml (ROS map_server), vom Mapping-Team geliefert zusammen mit map.png
+image: map.png
+resolution: 0.05          # Meter pro Pixel
+origin: [-1.0, -1.0, 0.0] # Pose der linken unteren Bildecke im Frame map
+negate: 0
+occupied_thresh: 0.65
+free_thresh: 0.25
