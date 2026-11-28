@@ -21,7 +21,15 @@ class LabelCommandTest {
     private final ByteArrayOutputStream stdout = new ByteArrayOutputStream();
     private final ByteArrayOutputStream stderr = new ByteArrayOutputStream();
 
+    /** Never writes learned models into the working directory. */
     private int run(Map<String, String> env, LabelTestData.FakeClient client, String... args) {
+        String[] all = java.util.Arrays.copyOf(args, args.length + 2);
+        all[args.length] = "--learned";
+        all[args.length + 1] = dir.resolve("learned.json").toString();
+        return runRaw(env, client, args.length == 0 || args[0].equals("--help") ? args : all);
+    }
+
+    private int runRaw(Map<String, String> env, LabelTestData.FakeClient client, String... args) {
         return LabelCommand.run(args, env,
                 new PrintStream(stdout, true, StandardCharsets.UTF_8),
                 new PrintStream(stderr, true, StandardCharsets.UTF_8),
@@ -46,7 +54,7 @@ class LabelCommandTest {
             client.add(LabelTestData.response(LabelTestData.answer()));
         }
         int code = run(Map.of("OPENAI_API_KEY", "sk-test"), client,
-                "--photos", photos(2).toString(), "--output", dir.resolve("out").toString(), "--no-locate");
+                "--photos", photos(2).toString(), "--output", dir.resolve("out").toString(), "--no-locate", "--runs", "2");
         assertEquals(0, code, stderr.toString(StandardCharsets.UTF_8));
         assertTrue(Files.exists(dir.resolve("out/ladder_1.json")));
         assertTrue(Files.exists(dir.resolve("out/ladder_2.json")));
@@ -61,7 +69,7 @@ class LabelCommandTest {
                 .add(LabelTestData.response(LabelTestData.answer()))
                 .add(LabelTestData.response(LabelTestData.answer()));
         int code = run(Map.of("OPENAI_API_KEY", "sk-test"), client,
-                "--photos", photos(1).toString(), "--output", dir.resolve("out").toString());
+                "--photos", photos(1).toString(), "--output", dir.resolve("out").toString(), "--runs", "2");
         assertEquals(0, code, stderr.toString(StandardCharsets.UTF_8));
         assertEquals(3, client.requests.size());
         assertTrue(client.requests.get(0).contains("label_regions"));
@@ -97,9 +105,57 @@ class LabelCommandTest {
     void failedApiCallsGiveExit2ButStillWriteJson() throws IOException {
         var client = new LabelTestData.FakeClient().add(new IOException("down")).add(new IOException("down"));
         int code = run(Map.of("OPENAI_API_KEY", "sk-test"), client,
-                "--photos", photos(1).toString(), "--output", dir.resolve("out").toString(), "--no-locate");
+                "--photos", photos(1).toString(), "--output", dir.resolve("out").toString(), "--no-locate", "--runs", "2");
         assertEquals(2, code);
         assertTrue(Files.exists(dir.resolve("out/ladder_1.json")));
+    }
+
+    @Test
+    void defaultsAreThreeRunsWithGpt55() throws IOException {
+        var client = new LabelTestData.FakeClient();
+        for (int i = 0; i < 3; i++) {
+            client.add(LabelTestData.response(LabelTestData.answer()));
+        }
+        int code = run(Map.of("OPENAI_API_KEY", "sk-test"), client,
+                "--photos", photos(1).toString(), "--output", dir.resolve("out").toString(), "--no-locate");
+        assertEquals(0, code, stderr.toString(StandardCharsets.UTF_8));
+        assertEquals(3, client.requests.size());
+        assertTrue(client.requests.get(0).contains("\"model\":\"gpt-5.5\""), client.requests.get(0));
+        String out = stdout.toString(StandardCharsets.UTF_8);
+        assertTrue(out.contains("Katalog: VERIFIED Layher 1043.010"), out);
+    }
+
+    @Test
+    void unknownModelIsLearnedIntoTheGivenFile() throws IOException {
+        var client = new LabelTestData.FakeClient();
+        for (int i = 0; i < 3; i++) {
+            var a = LabelTestData.answer();
+            a.addProperty("manufacturer", "Hymer");
+            a.addProperty("article_number", "6007");
+            client.add(LabelTestData.response(a));
+        }
+        int code = run(Map.of("OPENAI_API_KEY", "sk-test"), client,
+                "--photos", photos(1).toString(), "--output", dir.resolve("out").toString(), "--no-locate");
+        assertEquals(0, code, stderr.toString(StandardCharsets.UTF_8));
+        String learned = Files.readString(dir.resolve("learned.json"));
+        assertTrue(learned.contains("\"article_number\": \"6007\""), learned);
+        assertTrue(learned.contains("LEARNED"), learned);
+        assertTrue(stdout.toString(StandardCharsets.UTF_8).contains("neu gelernt"));
+    }
+
+    @Test
+    void noLearnWritesNothing() throws IOException {
+        var client = new LabelTestData.FakeClient();
+        for (int i = 0; i < 3; i++) {
+            var a = LabelTestData.answer();
+            a.addProperty("manufacturer", "Hymer");
+            a.addProperty("article_number", "6007");
+            client.add(LabelTestData.response(a));
+        }
+        int code = run(Map.of("OPENAI_API_KEY", "sk-test"), client,
+                "--photos", photos(1).toString(), "--output", dir.resolve("out").toString(), "--no-locate", "--no-learn");
+        assertEquals(0, code, stderr.toString(StandardCharsets.UTF_8));
+        assertTrue(Files.notExists(dir.resolve("learned.json")));
     }
 
     @Test

@@ -19,6 +19,7 @@ import quadcon.protocol.model.TreadType;
  * @param nextMonth        month of next inspection, 1..12
  * @param nextMonthCandidates all months that show a mark in the grid row (empty if not given);
  *                         more than one means the marking is ambiguous
+ * @param ladderIdConfidence confidence of the ID text alone, 0..1; null = use {@code confidence}
  */
 public record LabelData(
         Boolean present,
@@ -37,10 +38,25 @@ public record LabelData(
         Boolean gridEmpty,
         Integer nextYear,
         Integer nextMonth,
-        java.util.List<Integer> nextMonthCandidates) {
+        java.util.List<Integer> nextMonthCandidates,
+        Double ladderIdConfidence) {
 
     public LabelData {
         nextMonthCandidates = nextMonthCandidates == null ? java.util.List.of() : java.util.List.copyOf(nextMonthCandidates);
+    }
+
+    /** Without separate ID confidence. */
+    public LabelData(Boolean present, Boolean readable, Double confidence, Path photo, String ladderIdText,
+                     String ladderIdBarcode, String manufacturer, LadderType type, Material material,
+                     TreadType tread, Integer rungs, Double lengthM, String articleNumber, Boolean gridEmpty,
+                     Integer nextYear, Integer nextMonth, java.util.List<Integer> nextMonthCandidates) {
+        this(present, readable, confidence, photo, ladderIdText, ladderIdBarcode, manufacturer, type, material,
+                tread, rungs, lengthM, articleNumber, gridEmpty, nextYear, nextMonth, nextMonthCandidates, null);
+    }
+
+    /** Confidence that counts for the ID text: its own if given, else the label confidence. */
+    public Double idConfidence() {
+        return ladderIdConfidence != null ? ladderIdConfidence : confidence;
     }
 
     /** Without month candidates. */
@@ -49,6 +65,6 @@ public record LabelData(
                      TreadType tread, Integer rungs, Double lengthM, String articleNumber, Boolean gridEmpty,
                      Integer nextYear, Integer nextMonth) {
         this(present, readable, confidence, photo, ladderIdText, ladderIdBarcode, manufacturer, type, material,
-                tread, rungs, lengthM, articleNumber, gridEmpty, nextYear, nextMonth, java.util.List.of());
+                tread, rungs, lengthM, articleNumber, gridEmpty, nextYear, nextMonth, java.util.List.of(), null);
     }
 }
