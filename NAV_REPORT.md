@@ -274,3 +274,52 @@ ahead: it turns first. `Command.held` says when. Both `CONFIRM`.
 Weak: only the direction of travel is watched; nothing lower than 0.15 m or thinner than
 three LiDAR points stops the robot; the side strips see the robot's own legs or whoever
 walks beside it in 9 % of the bag's scans.
+
+## Step 5. Mission: done
+
+`ssp/mission.py`, `config/nav.yaml`.
+
+```bash
+python -m pytest -q tests/test_mission.py            # 20 tests, 10 of them the rule below
+```
+
+`teach_waypoints`: a waypoint whenever the driven trajectory is 0.5 m or 20 deg away from
+the last one (measured against the last waypoint, so a standing robot's jitter adds none).
+`Mission`: every 0.1 s one scan and the IMU samples since the last go to the localiser, its
+pose, the goal and the scan to the follower, the command to the base. The patrol walks the
+taught waypoints in order and takes a camera frame whenever the view has changed; then, for
+every ladder the pipeline found, it goes to a whole-ladder view in front of the labelled side
+and on to the label reading distance, stands still 1 s before every picture and makes the
+inspection calls of the old simulated mission, in their order. What the mission knows of the
+robot is `RobotIO`: scans, IMU samples, images in; velocity commands out; a clock.
+
+The point that is steered is the body centre, `lidar_forward_m` (0.34 m, `CONFIRM`) behind
+the LiDAR, because the robot turns about its centre.
+
+Every stop is logged with its reason (`Mission.events`). A leg blocked for 5 s is given up;
+so is one on which a motion is commanded for 3 s without the pose changing. Without a valid
+pose for 10 s the patrol ends where the robot stands.
+
+**No truth in steps 1 to 5.** `tests/test_mission.py` parses `ssp/mission.py`, `planner.py`,
+`follow.py`, `localize.py`, `mapping.py`, `motion.py`, `imu.py`, `navconfig.py` and
+`gridmap.py` and fails if one of them imports `sim`, reads `.truth`, `.footprints` or
+`.ground_truth`, or opens `poses.csv` or `ground_truth.json`; and it fails if importing them
+loads a simulator module.
+
+**Closed loop without the simulator.** The same tests run the mission on a point robot in a
+synthetic room (map from a taught drive, then scans in and commands out through the real
+localiser, planner and follower): all taught waypoints reached with the believed pose never
+more than 0.06 m from the true one; a crate that was not there while mapping stops the
+robot, the leg is given up after 5 s, and neither LiDAR nor body centre comes nearer than
+0.28 m; with nonsense from the LiDAR for 3 s it stands and goes on, for 60 s the patrol ends
+after 10 s without a step; a robot that is held stops pushing after 3 s.
+
+Three things differ from the owner's text, each for a reason:
+- The label reading pose uses an arrival distance of 0.08 m instead of 0.15 m. A label is
+  read from within 0.54 m; the pose aimed at is 0.40 m; 0.15 m of slack would often leave
+  the camera too far.
+- A waypoint that was taught while stepping sideways or backwards is walked to nose first
+  and turned to the taught heading afterwards; a short step backwards is not taken at all.
+  In the organisers' bag the robot moved in every direction of its body.
+- The old mission's second label picture was taken after a 4 cm side step made with an
+  open-loop command. Now it is taken 1 s later from the same place.

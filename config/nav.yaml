@@ -10,3 +10,18 @@ localisation:
   # The first fix corrects a start that is wrong by up to 0.5 m and 20 deg and refuses a worse
   # one (ssp/localize.py, Limits; measured in NAV_REPORT.md, step 2).
   start_pose: map-start
+
+robot:
+  # Tape-measure values. The stack steers the body centre and needs to know how far ahead of it
+  # the LiDAR sits; the camera's place relative to the LiDAR puts ladders on the map.
+  lidar_forward_m: 0.34            # LiDAR ahead of the body centre. CONFIRM on the robot
+  camera_ahead_of_lidar_m: 0.08    # photo measurement (CLAUDE.md). CONFIRM
+  camera_left_of_lidar_m: -0.012   # colour sensor 12 mm right of the housing's centre. CONFIRM
+
+planner:
+  robot_half_width_m: 0.23         # Unitree's data sheet: the B2 is 450 mm wide. CONFIRM
+
+# follower: and mission: take their defaults from ssp/follow.py and ssp/mission.py. Any key of
+# FollowerConfig or MissionConfig may be set here, for example
+#   follower:
+#     speed_fraction: 0.5          # of the base's speed limits
