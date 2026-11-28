@@ -70,6 +70,7 @@ def main() -> int:
     import numpy as np
     import rclpy
     from geometry_msgs.msg import PoseStamped, Twist
+    from rclpy.executors import ExternalShutdownException
     from rclpy.node import Node
     from rclpy.qos import QoSProfile, qos_profile_sensor_data
     from sensor_msgs.msg import PointCloud2
@@ -143,18 +144,23 @@ def main() -> int:
                                        + (f"; ZERO because: {cmd.detail or cmd.stop}" if cmd.stop else "")
                                        + (f"; holding translation: {cmd.held}" if cmd.held and not cmd.stop else ""))
 
-    rclpy.init(args=ros_args)
+    core.init_ros(rclpy, ros_args)
     node = FollowNode()
     try:
-        rclpy.spin(node)
-    except KeyboardInterrupt:
+        core.spin(rclpy, node)
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
-        try:
-            node.publish(0.0, 0.0, 0.0)                    # the last word is: stand
-        except Exception:
-            pass
-        print(f"ssp_follow: {node.core.reached} of {len(node.core.route)} waypoints reached; {len(node.core.events)} stops or skips logged", flush=True)
+        try:                                               # the last word is: stand
+            for _ in range(3):                             # more than once: the first may still be on its way when the node goes
+                node.publish(0.0, 0.0, 0.0)
+                time.sleep(0.05)
+            last = "the last command sent was zero"
+        except Exception as e:
+            last = (f"COULD NOT send a last zero command ({type(e).__name__}: {e}): "
+                    "the base has to stop by itself when commands stop coming")
+        print(f"ssp_follow: {last}; {node.core.reached} of {len(node.core.route)} waypoints reached; "
+              f"{len(node.core.events)} stops or skips logged", flush=True)
         node.log_file.close()
         node.destroy_node()
         if rclpy.ok():

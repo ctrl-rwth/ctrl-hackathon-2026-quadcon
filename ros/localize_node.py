@@ -38,6 +38,7 @@ sys.path.insert(0, str(ROOT))
 import numpy as np  # noqa: E402
 import rclpy  # noqa: E402
 from geometry_msgs.msg import PoseStamped, TransformStamped  # noqa: E402
+from rclpy.executors import ExternalShutdownException  # noqa: E402
 from rclpy.node import Node  # noqa: E402
 from rclpy.qos import QoSProfile, qos_profile_sensor_data  # noqa: E402
 from sensor_msgs.msg import Imu, PointCloud2  # noqa: E402
@@ -116,9 +117,15 @@ class LocalizeNode(Node):
             self.tf.sendTransform(tf)
         if self.scans % 50 == 0 or not fix.valid:
             self.log_file.flush()
-            say = self.get_logger().info if fix.valid else self.get_logger().warning
-            say(f"scan {self.scans}: {'valid' if fix.valid else 'INVALID: ' + fix.why}; inliers {fix.inlier_share:.2f}, "
-                f"{fix.runtime_ms:.0f} ms, turn from {fix.rotation_from}; {self.valid} of {self.scans} valid so far")
+            text = (f"scan {self.scans}: {'valid' if fix.valid else 'INVALID: ' + fix.why}; inliers {fix.inlier_share:.2f}, "
+                    f"{fix.runtime_ms:.0f} ms, turn from {fix.rotation_from}; {self.valid} of {self.scans} valid so far")
+            # Two call sites on purpose: rclpy raises "Logger severity cannot be changed between
+            # calls" when one line logs with two severities, and that killed this node at its
+            # first INVALID fix (found by replaying the organisers' bag into it).
+            if fix.valid:
+                self.get_logger().info(text)
+            else:
+                self.get_logger().warning(text)
 
 
 def main() -> int:
@@ -127,11 +134,11 @@ def main() -> int:
     ap.add_argument("--config", help="settings file (default: config/nav.yaml)")
     ap.add_argument("--log", help="where the per-scan lines go (default: ssp_localize_<time>.jsonl)")
     a, ros_args = ap.parse_known_args()
-    rclpy.init(args=ros_args)
+    core.init_ros(rclpy, ros_args)
     node = LocalizeNode(a.map, navconfig.load(a.config), Path(a.log or f"ssp_localize_{time.strftime('%Y%m%d_%H%M%S')}.jsonl"))
     try:
-        rclpy.spin(node)
-    except KeyboardInterrupt:
+        core.spin(rclpy, node)
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         print(f"ssp_localize: {node.valid} of {node.scans} scans gave a valid pose", flush=True)     # the logger may be gone by now

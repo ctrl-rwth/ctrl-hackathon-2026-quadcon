@@ -25,6 +25,35 @@ from ssp.interfaces import SpeedLimits
 DRY_TOPIC = "/ssp/cmd_vel_dry"          # where commands go unless the node is armed. Nothing on the robot listens here
 
 
+def init_ros(rclpy, ros_args: list[str]) -> None:
+    """rclpy.init without rclpy's own signal handlers; SIGINT and SIGTERM become KeyboardInterrupt.
+
+    With rclpy's handlers Ctrl-C shuts the ROS context down BEFORE Python sees it: a node can
+    then publish nothing more, not even a last zero command (tried under Jazzy: the publish in
+    the `finally` block raised and nothing went out). Without them the signal arrives as an
+    ordinary KeyboardInterrupt while the context is still up. Use `spin` below with it."""
+    import signal
+
+    def stop(signum, frame):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGINT, stop)               # set explicitly: a shell that starts the node in the background has it ignored
+    signal.signal(signal.SIGTERM, stop)
+    try:
+        from rclpy.signals import SignalHandlerOptions
+        rclpy.init(args=ros_args, signal_handler_options=SignalHandlerOptions.NO)
+    except (ImportError, TypeError):                 # an rclpy without that option: its handlers stay
+        rclpy.init(args=ros_args)
+
+
+def spin(rclpy, node) -> None:
+    """rclpy.spin in steps of 0.1 s. Python only acts on a signal between two steps: one long
+    wait would not end on Ctrl-C while no message and no timer comes (drivers not running, or a
+    bag that has finished: tried, the nodes could only be killed)."""
+    while rclpy.ok():
+        rclpy.spin_once(node, timeout_sec=0.1)
+
+
 class NotArmed(RuntimeError):
     """--arm was given but the configuration does not allow real output."""
 
