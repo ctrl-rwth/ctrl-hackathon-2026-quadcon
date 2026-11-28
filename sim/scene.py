@@ -116,6 +116,9 @@ def _distractor_xml(d: L.Box) -> str:
 def _ladder_xml(lad: L.Ladder) -> str:
     i = lad.ladder_id
     rows = [f'<body name="ladder_{i}" pos="{_f((*lad.xy, lad.base_height_m))}" euler="0 0 {lad.aisle_yaw_deg:.5g}">']
+    if lad.lying and lad.lying_side:                     # on one rail: the ladder frame turned 90 deg about its length
+        rows = [f'<body name="ladder_{i}_frame" pos="{_f((*lad.xy, lad.base_height_m))}" euler="0 0 {lad.aisle_yaw_deg:.5g}">',
+                f'<body name="ladder_{i}" pos="0 0 {lad.width_m / 2:.4g}" euler="90 0 0">']
     for p in ladders.ladder_parts(lad):
         collide = "" if p.collide else ' contype="0" conaffinity="0"'
         size = p.half_size if p.shape == "box" else (p.half_size[0], p.half_size[2])
@@ -126,6 +129,8 @@ def _ladder_xml(lad: L.Ladder) -> str:
         rows.append(f'<geom name="{i}/{name}" type="box" size="{_f((w / 2, h / 2, 0.001))}" pos="{_f(pos)}" '
                     f'quat="{_quat(rot)}" material="{material}" contype="0" conaffinity="0"/>')
     rows.append("</body>")
+    if lad.lying and lad.lying_side:
+        rows.append("</body>")
     return "\n".join(rows)
 
 

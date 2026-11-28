@@ -16,7 +16,7 @@ _spec = importlib.util.spec_from_file_location("evaluate_tool", ROOT / "tools" /
 evaluate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(evaluate)
 
-NAMED = ("H04", "H05", "H06", "H07", "H08", "H09", "H10", "H11", "H12", "H13")
+NAMED = ("H04", "H05", "H06", "H07", "H08", "H09", "H10", "H11", "H12", "H13", "H14")
 
 
 def test_all_named_sites_exist():
@@ -117,7 +117,7 @@ def test_ok_on_a_please_check_ladder_fails_the_run(tmp_path):
     out2 = tmp_path / "run2"
     _folder(out2 / "bag", [_rec([4.0, 3.5], verdict="PLEASE_CHECK", angle=68.1)], [_row("PLEASE_CHECK")], [], name="H00")
     assert evaluate.write_hardset(out2) == 0
-    assert "68.1 deg on a standing ladder" in (out2 / "hardset.md").read_text()
+    assert "68.1 deg on a ladder that is not leaning" in (out2 / "hardset.md").read_text()
     text = evaluate.compare_hardset(out2, out)
     assert "| bag | H00 | S1 | verdict | PLEASE_CHECK | OK |" in text
 
@@ -187,3 +187,20 @@ def test_half_open_stepladder_and_unsuitable_bases(tmp_path):
     names = [m.geom(i).name for i in range(m.ngeom)]
     assert "base_F2/brick_l" in names and "base_F3/crate" in names
     assert hs.site.ladder("F4").top_gap_m == pytest.approx(0.10)
+
+
+def test_lying_ladders_are_please_check_and_still_segmented_as_ladders(tmp_path):
+    hs = hardset.get("H14")
+    for lad in hs.site.ladders:
+        assert lad.lying and truth.gt_verdict(lad)[0] == "PLEASE_CHECK" and not lad.truth_safe
+    files = textures.write_all(hs.site, tmp_path / "tex")
+    m = mujoco.MjModel.from_xml_string(scene.site_xml(hs.site, files))
+    rail = m.geom("Y2/rail_l").id
+    assert m.body(m.geom_bodyid[rail]).name == "ladder_Y2"           # the segmentation finds ladders by this name
+    d = mujoco.MjData(m)
+    mujoco.mj_forward(m, d)
+    z = [d.geom_xpos[m.geom(f"Y2/rail_{t}").id][2] for t in "lr"]
+    assert abs(z[0] - z[1]) > 0.3                                   # on its side: one rail above the other
+    fallen = hs.site.ladder("Y3")
+    top = d.geom_xpos[m.geom("Y3/rail_l").id][2] * 2                 # rail centre at half its length
+    assert top == pytest.approx(fallen.length_m * math.sin(math.radians(hardset.FALLEN_DEG)), abs=0.05)

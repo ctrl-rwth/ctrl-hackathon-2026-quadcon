@@ -134,6 +134,9 @@ class Ladder:
     base_object: str = ""           # "" | "bricks" | "crate": what the feet stand on (BASE_HEIGHTS)
     top_gap_m: float = 0.0          # leaning ladders: gap between the top and the wall
     half_open: bool = False         # stepladders: rear half only partly opened, spreader slack
+    # --- lying ladders (hard set H14); only with lying=True ---
+    lying_side: bool = False        # lies on one rail (rails one above the other) instead of flat
+    lying_angle_deg: float = 0.0    # fallen against something: rails at this angle, feet on the floor
 
     @property
     def base_height_m(self) -> float:
@@ -289,7 +292,7 @@ class Site:
                 "rung_count": l.rung_count, "length_m": l.length_m, "n_steps": l.n_steps,
                 "two_sided": l.two_sided, "standing_height_m": l.standing_height_m, "outer_width_m": l.width_m,
                 "rung_type": l.tread, "setup_fault": l.setup_fault, "base_object": l.base_object, "top_gap_m": l.top_gap_m,
-                "half_open": l.half_open,
+                "half_open": l.half_open, "lying_side": l.lying_side, "lying_angle_deg": l.lying_angle_deg,
                 "truth_safe": l.truth_safe and overdue is False,
             })
         return rows

@@ -70,6 +70,9 @@ def gt_verdict(lad: L.Ladder) -> tuple[str, str]:
     "OK" means the facts demand nothing; the protocol's verdict then stands."""
     if lad.setup_fault:
         return "NOT_OK", f"set-up fault: {lad.setup_fault}"
+    if lad.lying:                                          # not set up at all: a person must look. CONFIRM (PLEASE_CHECK)
+        how = "on its side" if lad.lying_side else (f"fallen at {lad.lying_angle_deg:.0f} deg" if lad.lying_angle_deg else "flat")
+        return "PLEASE_CHECK", f"lying ({how}), not set up"
     if lad.ladder_type == L.LEANING and not lad.lying:
         lo, hi = L.ANGLE_BAND_DEG[lad.tread]
         if not lo <= lad.angle_deg <= hi:

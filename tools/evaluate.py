@@ -351,7 +351,7 @@ def hardset_folder(folder: Path) -> dict:
             a, ta = rec["angle"].get("value_deg"), row["record"]["angle"].get("value_deg")
             entry["angle_deg"] = a
             entry["angle_error_deg"] = (a - ta) if a is not None and ta is not None else None
-            # A leaning angle on a ladder that stands by itself is a pipeline bug, whatever its value.
+            # A leaning angle on a ladder that is not set up leaning (standing, lying) is a pipeline bug, whatever its value.
             entry["angle_on_standing"] = a is not None and row.get("setup") == "standing"
             b = rec.get("base_height_m")
             entry["base_error_m"] = None if b is None else b - row["base_height_m"]
@@ -379,7 +379,7 @@ def hardset_markdown(results: dict[str, list[dict]]) -> str:
                     lines.append(f"| {s['site']} | {l['ladder_id']} | {l['state']} | {l['kind']} | **no** | - | - | - | - | - ({l['gt_verdict']}) |")
                     continue
                 if l["angle_on_standing"]:
-                    angle = f"**{l['angle_deg']:.1f} deg on a standing ladder**"
+                    angle = f"**{l['angle_deg']:.1f} deg on a ladder that is not leaning**"
                 elif l["angle_error_deg"] is not None:
                     angle = f"{l['angle_error_deg']:+.1f} deg"
                 else:

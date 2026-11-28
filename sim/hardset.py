@@ -13,6 +13,7 @@
     H12  distractors_beside_ladders                       each one 0.1-0.5 m beside a ladder
     H13  set_up_faults                                    closed stepladder leaning, bricks, crate, top off the wall,
                                                           half open with a slack spreader, Stufenanlegeleiter at 72 deg
+    H14  lying_ladders                                    flat, on one rail, fallen onto a big bag (truth PLEASE_CHECK)
     REG01-REG03                                           the standard sites default, s1, s2 (regression)
 
 `run_site` drives no robot: the camera is put at each pose of the site's passes (the robot
@@ -342,6 +343,31 @@ def h13() -> HardSite:
                     tuple(front_pass(l) for l in ladders_))
 
 
+# A ladder fallen onto a big bag: feet on the floor, rails resting on the bag's near top edge.
+FALLEN_DEG = 25.0             # CONFIRM
+BIGBAG_H = 0.95
+
+
+def h14() -> HardSite:
+    """Lying ladders: flat, on one rail, fallen onto a big bag. Ground truth PLEASE_CHECK (CONFIRM)."""
+    length = 3.0
+    flat = L.Ladder("Y1", 36, L.LEANING, "lying flat", "hardset", (5.0, 1.4), 0.0, length, lying=True, kind="leaning",
+                    sticker=OK_LABEL, label_height=0.8)
+    side = L.Ladder("Y2", 37, L.LEANING, "lying on its side", "hardset", (5.0, 3.6), 0.0, length, lying=True, lying_side=True,
+                    kind="leaning", sticker=OK_LABEL, label_height=0.8)
+    fallen = L.Ladder("Y3", 38, L.LEANING, "fallen onto a big bag", "hardset", (5.0, 5.8), 0.0, length, lying=True,
+                      lying_angle_deg=FALLEN_DEG, kind="leaning", sticker=OK_LABEL, label_height=0.8)
+    edge = BIGBAG_H / math.tan(math.radians(FALLEN_DEG))           # horizontal distance foot -> bag edge
+    bag = L.Box("bigbag_1", "bigbag", (5.0 - edge - 0.45, 5.8), (0.9, 0.9, BIGBAG_H))
+    ladders_ = (flat, side, fallen)
+    s = site("H14 lying_ladders", 9.0, 7.5, ladders=ladders_, boxes=(bag,), start=(8.0, 0.8, math.pi))
+    passes = tuple(p for l in ladders_ for p in (Pass(l.footprint()[0], 0.0, note=f"{l.ladder_id} from its feet"),
+                                                  Pass(l.footprint()[0], 60.0 if l is flat else -60.0,       # into the room
+                                                       note=f"{l.ladder_id} from the side", far=3.4)))
+    return HardSite("H14", "lying_ladders", "lying ladders: flat, on one rail, fallen onto a big bag (REG02 L5 lying flat was missed)",
+                    s, passes)
+
+
 def regression(name: str) -> HardSite:
     from . import generate
     base = generate.get_site(REG_SITES[name])
@@ -349,7 +375,7 @@ def regression(name: str) -> HardSite:
     return HardSite(name, f"copy of {REG_SITES[name]}", "regression: today's standard site", base, tuple(passes))
 
 
-BUILDERS = {"H04": h04, "H05": h05, "H06": h06, "H07": h07, "H08": h08, "H09": h09, "H10": h10, "H11": h11, "H12": h12, "H13": h13,
+BUILDERS = {"H04": h04, "H05": h05, "H06": h06, "H07": h07, "H08": h08, "H09": h09, "H10": h10, "H11": h11, "H12": h12, "H13": h13, "H14": h14,
             **{k: (lambda k=k: regression(k)) for k in REG_SITES}}
 NAMES = tuple(BUILDERS)
 

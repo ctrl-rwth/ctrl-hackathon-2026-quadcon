@@ -66,7 +66,7 @@ def _rail_dirs(angle_deg: float) -> tuple[np.ndarray, np.ndarray]:
 
 def _build_angle(ladder: L.Ladder) -> float:
     """Angle the rails are built at: a ladder lying on the floor is a leaning ladder at 0 deg."""
-    return 0.0 if ladder.lying else ladder.rail_angle_deg
+    return ladder.lying_angle_deg if ladder.lying else ladder.rail_angle_deg
 
 
 def front_rail(ladder: L.Ladder, side: int = 1) -> tuple[np.ndarray, float, float]:
@@ -74,7 +74,8 @@ def front_rail(ladder: L.Ladder, side: int = 1) -> tuple[np.ndarray, float, floa
     depth, face = ladder.rail_size
     y = side * (ladder.width_m / 2 - face / 2)
     if ladder.ladder_type == L.LEANING:
-        z0 = depth / 2 + 0.002 if ladder.lying else 0.0
+        flat = ladder.lying and not ladder.lying_side and ladder.lying_angle_deg == 0.0
+        z0 = depth / 2 + 0.002 if flat else 0.0
         return np.array([0.0, y, z0]), _build_angle(ladder), ladder.length_m
     x_front = L.step_half_depth(ladder.length_m)
     return np.array([x_front, y, 0.0]), L.STEP_FRONT_DEG, ladder.length_m / math.sin(math.radians(L.STEP_FRONT_DEG))
