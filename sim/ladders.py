@@ -7,6 +7,10 @@ leans back, towards -x.
 A rail at angle theta to the horizontal has direction u = (-cos theta, 0, sin theta) and its
 aisle-side face has normal n = (sin theta, 0, cos theta). A sticker at height h above the
 feet therefore sits at distance h / sin(theta) along the rail.
+
+Two builders make all the types: the leaning family (Anlegeleiter, Schiebeleiter, Steckleiter)
+and the standing family (Stehleiter one- or two-sided, Mehrzweckleiter, Podestleiter, Tritt).
+The shapes are generic; they do not copy any manufacturer's product.
 """
 from __future__ import annotations
 
@@ -20,6 +24,13 @@ from . import layout as L
 ALU = "alu"
 RED = "red"
 STRAP = "strap"
+RUST = "rust"
+# Scene material of the rails for each ladder material; rungs of a GFK ladder are aluminium.
+RAIL_MATERIAL = {"aluminium": "alu", "steel": "steel", "wood": "wood_rail", "plastic": "gfk"}
+RUNG_MATERIAL = {"aluminium": "alu", "steel": "steel", "wood": "wood_rail", "plastic": "alu"}
+PICTOGRAM_SIZE = (0.06, 0.20)
+BENT_DEG = 9.0            # kink of a bent rail
+MISSING_RUNG_INDEX = 3
 
 
 @dataclass
@@ -51,98 +62,182 @@ def _rail_dirs(angle_deg: float) -> tuple[np.ndarray, np.ndarray]:
     return np.array([-math.cos(a), 0.0, math.sin(a)]), np.array([math.sin(a), 0.0, math.cos(a)])
 
 
-def front_rail(ladder: L.Ladder) -> tuple[np.ndarray, float, float]:
-    """(foot of the labelled rail, rail angle in degrees, rail length), ladder frame."""
-    y = ladder.width_m / 2 - L.RAIL_W / 2
+def _build_angle(ladder: L.Ladder) -> float:
+    """Angle the rails are built at: a ladder lying on the floor is a leaning ladder at 0 deg."""
+    return 0.0 if ladder.lying else ladder.rail_angle_deg
+
+
+def front_rail(ladder: L.Ladder, side: int = 1) -> tuple[np.ndarray, float, float]:
+    """(foot of the rail on that side, rail angle in degrees, rail length), ladder frame."""
+    y = side * (ladder.width_m / 2 - L.RAIL_W / 2)
     if ladder.ladder_type == L.LEANING:
-        return np.array([0.0, y, 0.0]), ladder.angle_deg, ladder.length_m
+        z0 = L.RAIL_D / 2 + 0.002 if ladder.lying else 0.0
+        return np.array([0.0, y, z0]), _build_angle(ladder), ladder.length_m
     x_front = L.step_half_depth(ladder.length_m)
     return np.array([x_front, y, 0.0]), L.STEP_FRONT_DEG, ladder.length_m / math.sin(math.radians(L.STEP_FRONT_DEG))
 
 
-def sticker_pose(ladder: L.Ladder, height_m: float) -> tuple[np.ndarray, np.ndarray]:
-    """Centre and rotation of a sticker on the labelled rail, `height_m` above the feet.
+def sticker_pose(ladder: L.Ladder, height_m: float, side: int = 1, back: bool = False) -> tuple[np.ndarray, np.ndarray]:
+    """Centre and rotation of a sticker on a rail, `height_m` above the feet (for a ladder that
+    lies on the floor: that far along the rail).
 
-    Rotation columns: sticker x = ladder y (to the right when seen from the aisle),
-    sticker y = up along the rail, sticker z = out of the rail towards the aisle.
-    """
-    foot, angle, _ = front_rail(ladder)
+    Rotation columns: sticker x (to the right for someone reading it), sticker y (up along the
+    rail), sticker z (out of the rail towards the reader). `back` puts it on the wall side."""
+    foot, angle, _ = front_rail(ladder, side)
     u, n = _rail_dirs(angle)
     off = L.RAIL_D / 2 + 0.0015                      # rail centre line -> sticker centre, along n
-    # The face is tilted, so stepping out along n also raises the point by off * n_z: take that off.
-    pos = foot + u * ((height_m - off * n[2]) / math.sin(math.radians(angle))) + n * off
-    return pos, np.column_stack([np.array([0.0, 1.0, 0.0]), u, n])
+    if ladder.lying:
+        along = height_m
+    else:
+        # The face is tilted, so stepping out along n also raises the point by off * n_z: take that off.
+        along = (height_m - (-off if back else off) * n[2]) / math.sin(math.radians(angle))
+    if back:
+        return foot + u * along - n * off, np.column_stack([np.array([0.0, -1.0, 0.0]), u, -n])
+    return foot + u * along + n * off, np.column_stack([np.array([0.0, 1.0, 0.0]), u, n])
 
 
 def label_height(ladder: L.Ladder) -> float:
-    """Height of the inspection label's centre: it sits directly above the tag on the rail."""
+    """Height of the inspection label's centre. Default: directly above the tag on the rail."""
+    if ladder.label_height is not None:
+        return ladder.label_height
     _, angle, _ = front_rail(ladder)
     along = L.TAG_SIZE / 2 + 0.01 + L.LABEL_SIZE[1] / 2
-    return L.TAG_HEIGHT + along * math.sin(math.radians(angle))
+    return L.TAG_HEIGHT + along * (math.sin(math.radians(angle)) if not ladder.lying else 1.0)
+
+
+def stickers(ladder: L.Ladder) -> list[tuple[str, tuple[float, float], np.ndarray, np.ndarray]]:
+    """(name, (width, height), position, rotation) of every sticker on the ladder: the ArUco tag
+    (ground-truth aid only), the inspection label unless it is missing, the pictogram strip
+    unless that is the anomaly."""
+    out = [("tag", (L.TAG_SIZE, L.TAG_SIZE), *sticker_pose(ladder, L.TAG_HEIGHT))]
+    if not ladder.sticker.missing:
+        out.append(("label", L.LABEL_SIZE, *sticker_pose(ladder, label_height(ladder), ladder.label_side,
+                                                         back=ladder.sticker.facing_wall)))
+    if "no_pictograms" not in ladder.anomalies and ladder.kind:      # hand-made site: none, as before
+        _, angle, rail_len = front_rail(ladder)
+        top = rail_len * (math.sin(math.radians(angle)) if not ladder.lying else 1.0)
+        h = min(1.15, 0.72 * top)
+        out.append(("pictogram", PICTOGRAM_SIZE, *sticker_pose(ladder, h, -ladder.label_side)))
+    return out
 
 
 def _foot_cap(name: str, foot: np.ndarray, u: np.ndarray) -> Part:
     return _beam(name, foot - u * 0.005, foot + u * 0.06, L.RAIL_D / 2 + 0.004, L.RAIL_W / 2 + 0.004, RED)
 
 
+def _rail(name: str, foot: np.ndarray, u: np.ndarray, n: np.ndarray, length: float, material: str,
+          bent: bool, half_x: float = L.RAIL_D / 2, half_y: float = L.RAIL_W / 2) -> list[Part]:
+    """One rail; a bent one has a kink towards the aisle at 40 % of its length."""
+    if not bent:
+        return [_beam(name, foot, foot + u * length, half_x, half_y, material)]
+    k = math.radians(BENT_DEG)
+    u2 = u * math.cos(k) + n * math.sin(k)
+    mid = foot + u * 0.4 * length
+    return [_beam(name, foot, mid, half_x, half_y, material),
+            _beam(name + "_bent", mid, mid + u2 * 0.6 * length, half_x, half_y, material)]
+
+
 def _leaning_parts(ladder: L.Ladder) -> list[Part]:
-    u, _ = _rail_dirs(ladder.angle_deg)
+    kind = ladder.checklist_type
+    u, n = _rail_dirs(_build_angle(ladder))
     y = ladder.width_m / 2 - L.RAIL_W / 2
+    rail_mat, rung_mat = RAIL_MATERIAL[ladder.material], RUNG_MATERIAL[ladder.material]
+    length = ladder.length_m
+    lower = 0.58 * length if kind == "extension" else length       # the upper section starts before the lower ends
     parts = []
     for side, tag in ((+1, "l"), (-1, "r")):
-        foot = np.array([0.0, side * y, 0.0])
-        parts.append(_beam(f"rail_{tag}", foot, foot + u * ladder.length_m, L.RAIL_D / 2, L.RAIL_W / 2))
-        parts.append(_foot_cap(f"foot_{tag}", foot, u))
+        foot, _, _ = front_rail(ladder, side)
+        parts += _rail(f"rail_{tag}", foot, u, n, lower, rail_mat, bent=side > 0 and "bent_rail" in ladder.anomalies)
+        if not ("missing_foot_cap" in ladder.anomalies and side < 0):
+            parts.append(_foot_cap(f"foot_{tag}", foot, u))
+        if kind == "extension":                          # second section, in front of the first, a little narrower
+            start = foot + u * 0.42 * length + n * 0.035 + np.array([0, -side * 0.04, 0])
+            parts.append(_beam(f"rail2_{tag}", start, start + u * 0.58 * length, L.RAIL_D / 2, L.RAIL_W / 2, rail_mat))
+            hook = RUST if "rust" in ladder.anomalies else "steel"
+            parts.append(_beam(f"hook_{tag}", foot + u * 0.42 * length + n * 0.02, foot + u * (0.42 * length + 0.12) + n * 0.02,
+                               0.03, 0.02, hook, collide=False))
+        if kind == "sectional":                          # plugged sections: a sleeve at the joint
+            joint = foot + u * 0.5 * length
+            sleeve = RUST if "rust" in ladder.anomalies else rail_mat
+            parts.append(_beam(f"sleeve_{tag}", joint - u * 0.07, joint + u * 0.07, L.RAIL_D / 2 + 0.006, L.RAIL_W / 2 + 0.006, sleeve))
+    base = front_rail(ladder, 1)[0] * [1, 0, 1]          # centre line: x and z of the feet, y = 0
     s, k = 0.28, 0
-    while s < ladder.length_m - 0.15:
-        c = u * s
-        parts.append(_beam(f"rung_{k}", c + [0, -y, 0], c + [0, y, 0], 0.015, 0.015))
+    while s < length - 0.15:
+        if not ("missing_rung" in ladder.anomalies and k == MISSING_RUNG_INDEX):
+            c = base + u * s + (n * 0.035 if kind == "extension" and s > 0.6 * length else 0)
+            yy = y - (0.04 if kind == "extension" and s > 0.6 * length else 0)
+            parts.append(_beam(f"rung_{k}", c + [0, -yy, 0], c + [0, yy, 0], 0.015, 0.015, rung_mat))
         s, k = s + 0.28, k + 1
     return parts
 
 
 def _step_parts(ladder: L.Ladder) -> list[Part]:
+    kind = ladder.checklist_type
     h = ladder.length_m                                  # hinge height
     half = L.step_half_depth(h)
-    uf, _ = _rail_dirs(L.STEP_FRONT_DEG)
+    uf, nf = _rail_dirs(L.STEP_FRONT_DEG)
     y = ladder.width_m / 2 - L.RAIL_W / 2
     yr = y - 0.03                                        # rear frame is a little narrower
     top_x = half - h / math.tan(math.radians(L.STEP_FRONT_DEG))
     front_len = h / math.sin(math.radians(L.STEP_FRONT_DEG))
+    rail_mat, rung_mat = RAIL_MATERIAL[ladder.material], RUNG_MATERIAL[ladder.material]
+    rung_like = kind == "multipurpose"                   # rungs instead of flat treads, on both halves
+    both_sides = ladder.two_sided or rung_like
+    has_spreader = kind in ("step", "multipurpose", "platform") and "spreader_missing" not in ladder.anomalies
+    loose = ladder.spreader_loose or "spreader_loose" in ladder.anomalies
+    fitting = RUST if "rust" in ladder.anomalies else "steel"
     parts = []
     for side, tag in ((+1, "l"), (-1, "r")):
         f_foot = np.array([half, side * y, 0.0])
         r_foot = np.array([-half, side * yr, 0.0])
         r_top = np.array([top_x - 0.02, side * yr, h - 0.04])
-        parts.append(_beam(f"front_rail_{tag}", f_foot, f_foot + uf * front_len, L.RAIL_D / 2, L.RAIL_W / 2))
-        parts.append(_beam(f"rear_rail_{tag}", r_foot, r_top, 0.012, 0.02))
-        parts.append(_foot_cap(f"front_foot_{tag}", f_foot, uf))
+        parts += _rail(f"front_rail_{tag}", f_foot, uf, nf, front_len, rail_mat,
+                       bent=side > 0 and "bent_rail" in ladder.anomalies)
+        rear_half = (L.RAIL_D / 2, L.RAIL_W / 2) if both_sides else (0.012, 0.02)
+        parts.append(_beam(f"rear_rail_{tag}", r_foot, r_top, *rear_half, rail_mat))
+        if not ("missing_foot_cap" in ladder.anomalies and side < 0):
+            parts.append(_foot_cap(f"front_foot_{tag}", f_foot, uf))
         r_dir = (r_top - r_foot) / np.linalg.norm(r_top - r_foot)
         parts.append(_beam(f"rear_foot_{tag}", r_foot - r_dir * 0.005, r_foot + r_dir * 0.06, 0.016, 0.024, RED))
+        parts.append(_beam(f"hinge_{tag}", [top_x - 0.03, side * (y + 0.005), h - 0.07], [top_x + 0.03, side * (y + 0.005), h - 0.01],
+                           0.012, 0.02, fitting, collide=False))
+        if has_spreader and h > 1.1:                     # strap between the two halves
+            z = min(0.85, 0.5 * h)
+            a = f_foot + uf * (z / math.sin(math.radians(L.STEP_FRONT_DEG))) + [0, -side * 0.04, 0]
+            b = r_foot + r_dir * (z / r_dir[2])
+            if not loose:
+                parts.append(_beam(f"strap_{tag}", a, b, 0.0125, 0.002, STRAP, collide=False))
+            elif side > 0:                               # slack: hangs in a V
+                mid = (a + b) / 2 - [0, 0, 0.28]
+                parts.append(_beam(f"strap_{tag}_a", a, mid, 0.0125, 0.002, STRAP, collide=False))
+                parts.append(_beam(f"strap_{tag}_b", mid, b, 0.0125, 0.002, STRAP, collide=False))
+            else:                                        # unhooked at the rear: hangs straight down
+                parts.append(_beam(f"strap_{tag}", a, a - [0.02, 0, 0.55], 0.0125, 0.002, STRAP, collide=False))
 
-        # Spreader strap between the two halves at 0.85 m.
-        z = 0.85
-        a = f_foot + uf * (z / math.sin(math.radians(L.STEP_FRONT_DEG))) + [0, -side * 0.04, 0]
-        b = r_foot + r_dir * (z / r_dir[2])
-        if not ladder.spreader_loose:
-            parts.append(_beam(f"strap_{tag}", a, b, 0.0125, 0.002, STRAP, collide=False))
-        elif side > 0:                                   # slack: hangs in a V
-            mid = (a + b) / 2 - [0, 0, 0.28]
-            parts.append(_beam(f"strap_{tag}_a", a, mid, 0.0125, 0.002, STRAP, collide=False))
-            parts.append(_beam(f"strap_{tag}_b", mid, b, 0.0125, 0.002, STRAP, collide=False))
-        else:                                            # unhooked at the rear: hangs straight down
-            parts.append(_beam(f"strap_{tag}", a, a - [0.02, 0, 0.55], 0.0125, 0.002, STRAP, collide=False))
-
-    z, k = 0.25, 0
-    while z < h - 0.2:                                   # treads, horizontal
-        c = np.array([half, 0.0, 0.0]) + uf * (z / math.sin(math.radians(L.STEP_FRONT_DEG)))
-        parts.append(_beam(f"step_{k}", c + [0, -y, 0], c + [0, y, 0], 0.04, 0.012))
-        z, k = z + 0.25, k + 1
-    parts.append(_beam("platform", [top_x - 0.02, -y, h - 0.02], [top_x - 0.02, y, h - 0.02], 0.12, 0.015))
-    for k, z in enumerate((0.35, 0.9, 1.45)):            # rear cross braces
-        if z < h - 0.2:
+    spacing = 0.28 if rung_like else 0.25
+    z, k = spacing, 0
+    while z < h - 0.2:
+        if not ("missing_rung" in ladder.anomalies and k == min(MISSING_RUNG_INDEX, 1 if h < 1.0 else MISSING_RUNG_INDEX)):
+            c = np.array([half, 0.0, 0.0]) + uf * (z / math.sin(math.radians(L.STEP_FRONT_DEG)))
+            tread = (0.015, 0.015) if rung_like else (0.04, 0.012)
+            parts.append(_beam(f"step_{k}", c + [0, -y, 0], c + [0, y, 0], *tread, rung_mat))
+        if both_sides:
             x = -half + (top_x - 0.02 + half) * z / (h - 0.04)
-            parts.append(_beam(f"brace_{k}", [x, -yr, z], [x, yr, z], 0.01, 0.015))
+            tread = (0.015, 0.015) if rung_like else (0.035, 0.012)
+            parts.append(_beam(f"rear_step_{k}", [x, -yr, z], [x, yr, z], *tread, rung_mat))
+        z, k = z + spacing, k + 1
+    if not rung_like:
+        depth = 0.25 if kind == "platform" else 0.12
+        parts.append(_beam("platform", [top_x - 0.02, -y, h - 0.02], [top_x - 0.02, y, h - 0.02], depth, 0.015, rung_mat))
+    if kind == "platform":                               # guard rail above the platform
+        for side, tag in ((+1, "l"), (-1, "r")):
+            parts.append(_beam(f"guard_post_{tag}", [top_x - 0.02, side * y, h], [top_x - 0.02, side * y, h + 0.95], 0.012, 0.012, rail_mat))
+        parts.append(_beam("guard_bar", [top_x - 0.02, -y, h + 0.95], [top_x - 0.02, y, h + 0.95], 0.012, 0.012, rail_mat))
+    if not both_sides:
+        for k, z in enumerate((0.35, 0.9, 1.45)):        # rear cross braces
+            if z < h - 0.2:
+                x = -half + (top_x - 0.02 + half) * z / (h - 0.04)
+                parts.append(_beam(f"brace_{k}", [x, -yr, z], [x, yr, z], 0.01, 0.015, rail_mat))
     return parts
 
 

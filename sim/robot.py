@@ -219,6 +219,9 @@ class SimRobot:
         c, s = math.cos(p.yaw), math.sin(p.yaw)
         dx, dy = (v * c - lateral * s) * dt, (v * s + lateral * c) * dt
         t = self.time
+        if self.collides(p.x, p.y):                      # already inside something (teleported there): let it get out
+            self.move_to(p.x + dx, p.y + dy, yaw, dt, check=False)
+            return True
         for tx, ty in ((p.x + dx, p.y + dy), (p.x + dx, p.y), (p.x, p.y + dy), (p.x, p.y)):
             self.time = t
             if self.move_to(tx, ty, yaw, dt):
@@ -291,6 +294,12 @@ class SimRobot:
         """Noise-free z-depth seen from the colour camera, in the colour image's pixel grid.
         Ground truth for tests of the depth-to-colour registration."""
         return self._to_colour_image(self._render("d457_colour", *self._colour_size(), mode="depth"), nearest=True)
+
+    def segmentation(self) -> np.ndarray:
+        """Geom id of every pixel of the colour image (int32, -1 = nothing). Ground truth only."""
+        seg = self._render("d457_colour", *self._colour_size(), mode="segmentation")
+        geom = np.where(seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM), seg[..., 0], -1).astype(np.float32)
+        return self._to_colour_image(geom, nearest=True).astype(np.int32)
 
     def ladder_labels(self) -> np.ndarray:
         """Ground truth for the colour image: int32 (H, W), 0 = no ladder, k = 1 + index of the

@@ -38,6 +38,10 @@ TAG_SIZE = 0.060      # m, sticker edge including the white border
 TAG_MARKER_FRACTION = 0.8   # black marker edge / sticker edge
 LABEL_SIZE = (0.060, 0.140)  # m, inspection label, mounted directly above the tag
 ARUCO_DICT = "DICT_4X4_50"
+# Inspection label on the hand-made site: at camera height, where the organisers first said the
+# labels would be. A label right above the 40 cm tag cannot be read by a level camera at 0.77 m:
+# it only comes into view from 0.5 m, where it is too small (NIGHT_REPORT.md).
+DEFAULT_LABEL_HEIGHT = 0.80
 
 
 @dataclass(frozen=True)
@@ -57,6 +61,25 @@ class StickerTruth:
     next_year: Optional[int] = None
     grid_empty: bool = False
     dirty: bool = False
+    torn: bool = False              # the part with the date is torn off
+    missing: bool = False           # no inspection label on the ladder at all
+    facing_wall: bool = False       # the label is on the side of the rail that faces the wall
+
+
+# Checklist type (ssp.checklist.LADDER_TYPES) -> which of the two builders makes it.
+LEANING_KINDS = ("leaning", "extension", "sectional")
+STANDING_KINDS = ("step", "multipurpose", "platform", "stool")
+MATERIALS = ("aluminium", "steel", "wood", "plastic")
+# Things that can be wrong with a ladder, and the checklist item each one belongs to.
+ANOMALY_ITEMS = {
+    "bent_rail": ("RAILS_DEFORMATION", "rail bent"),
+    "missing_rung": ("RUNGS_DAMAGE", "rung missing"),
+    "missing_foot_cap": ("FEET_COMPLETE", "foot cap missing"),
+    "spreader_loose": ("SPREADER_COMPLETE", "spreader strap hanging loose"),
+    "spreader_missing": ("SPREADER_COMPLETE", "spreader missing"),
+    "rust": ("FITTINGS_DAMAGE_CORROSION", "rust on the fittings"),
+    "no_pictograms": ("MARKING_INSTRUCTIONS", "pictogram strip missing"),
+}
 
 
 @dataclass(frozen=True)
@@ -73,10 +96,48 @@ class Ladder:
     on_pallet: bool = False
     spreader_loose: bool = False
     sticker: StickerTruth = field(default_factory=StickerTruth)
+    # --- added for generated sites; the defaults reproduce the hand-made site ---
+    kind: str = ""                  # checklist type; "" = same as ladder_type ("leaning" / "step")
+    material: str = "aluminium"
+    two_sided: bool = False         # standing ladders: treads on both halves
+    label_side: int = 1             # +1: the rail on the ladder's +y side, -1: the other rail
+    label_height: Optional[float] = None    # centre of the inspection label above the feet; None = just above the tag
+    label_variant: str = "both"     # "round" (month ring + year), "grid" (year x month), "both"
+    inventory_number: str = ""
+    manufacturer: str = ""
+    article_number: str = ""
+    handwritten: bool = False       # inventory number written by hand
+    anomalies: tuple[str, ...] = () # keys of ANOMALY_ITEMS
+    lying: bool = False             # lies flat on the floor instead of standing
+    hidden: bool = False            # something stands partly in front of it
 
     @property
     def base_height_m(self) -> float:
         return PALLET_H if self.on_pallet else 0.0
+
+    @property
+    def checklist_type(self) -> str:
+        return self.kind or self.ladder_type
+
+    @property
+    def rail_angle_deg(self) -> float:
+        """Angle of the rail that carries the stickers."""
+        return self.angle_deg if self.ladder_type == LEANING else STEP_FRONT_DEG
+
+    @property
+    def rung_count(self) -> int:
+        rail = self.length_m if self.ladder_type == LEANING else self.length_m / math.sin(math.radians(STEP_FRONT_DEG))
+        spacing = 0.28 if self.ladder_type == LEANING or self.checklist_type == "multipurpose" else 0.25
+        return max(2, int((rail - 0.15) / spacing))
+
+    @property
+    def truth_safe(self) -> bool:
+        """Nothing is wrong and nothing is unknown: only then is "OK" the right answer."""
+        s = self.sticker
+        label_fine = (s.next_month is not None and not (s.grid_empty or s.dirty or s.torn or s.missing or s.facing_wall))
+        angle_fine = self.ladder_type != LEANING or 65.0 <= self.angle_deg <= 75.0
+        return (label_fine and angle_fine and not self.on_pallet and not self.lying and not self.spreader_loose
+                and not self.anomalies)
 
     @property
     def width_m(self) -> float:
@@ -88,7 +149,9 @@ class Ladder:
 
     def footprint(self) -> tuple[tuple[float, float], tuple[float, float], float]:
         """(centre, size, yaw_deg) of the floor rectangle the ladder (and its pallet) occupies."""
-        if self.ladder_type == LEANING:
+        if self.lying:
+            x0, x1 = -self.length_m - 0.05, 0.10
+        elif self.ladder_type == LEANING:
             run = self.length_m * math.cos(math.radians(self.angle_deg))
             x0, x1 = -run - 0.05, 0.10
         else:
@@ -138,12 +201,14 @@ class Site:
     ladders: tuple[Ladder, ...]
     start_pose: tuple[float, float, float]      # x, y, yaw (rad)
 
+    distractors: tuple = ()                     # Box-like things that look a little like ladders
+
     def ladder(self, ladder_id: str) -> Ladder:
         return next(l for l in self.ladders if l.ladder_id == ladder_id)
 
     def footprints(self) -> list[tuple[tuple[float, float], tuple[float, float], float]]:
         """Floor rectangles (centre, size, yaw_deg) of everything the robot must not walk into."""
-        out = [(b.center, (b.size[0], b.size[1]), b.yaw_deg) for b in self.boxes]
+        out = [(b.center, (b.size[0], b.size[1]), b.yaw_deg) for b in (*self.boxes, *self.distractors)]
         out += [l.footprint() for l in self.ladders]
         return out
 
@@ -167,7 +232,14 @@ class Site:
                 "base_height_m": l.base_height_m,
                 "spreader_loose": l.spreader_loose if l.ladder_type == STEP else None,
                 "sticker": {"next_month": s.next_month, "next_year": s.next_year,
-                            "grid_empty": s.grid_empty, "dirty": s.dirty, "overdue": overdue},
+                            "grid_empty": s.grid_empty, "dirty": s.dirty, "overdue": overdue,
+                            "torn": s.torn, "missing": s.missing, "facing_wall": s.facing_wall},
+                "kind": l.checklist_type, "material": l.material, "anomalies": list(l.anomalies),
+                "lying": l.lying, "hidden": l.hidden, "label_height_m": l.label_height,
+                "label_side": l.label_side, "inventory_number": l.inventory_number,
+                "manufacturer": l.manufacturer, "article_number": l.article_number,
+                "rung_count": l.rung_count, "length_m": l.length_m,
+                "truth_safe": l.truth_safe and overdue is False,
             })
         return rows
 
@@ -187,6 +259,7 @@ def _leaning(ladder_id: str, aruco_id: int, state: str, room: str, wall_point: t
     a = math.radians(aisle_yaw_deg)
     run = length_m * math.cos(math.radians(angle_deg)) + RAIL_D   # feet stand this far off the wall
     xy = (wall_point[0] + run * math.cos(a), wall_point[1] + run * math.sin(a))
+    kw.setdefault("label_height", DEFAULT_LABEL_HEIGHT)
     return Ladder(ladder_id, aruco_id, LEANING, state, room, xy, aisle_yaw_deg, length_m, angle_deg, **kw)
 
 
@@ -233,11 +306,11 @@ def default_site() -> Site:
         _leaning("L4", 4, "leaning too flat", "hall", (5.0, 0.0), 90, 56.0,
                  sticker=StickerTruth(next_month=6, next_year=2027)),
         Ladder("L5", 5, STEP, "inspection grid empty", "hall", (9.1, 2.8), 180, 1.9,
-               sticker=StickerTruth(grid_empty=True)),
+               sticker=StickerTruth(grid_empty=True), label_height=DEFAULT_LABEL_HEIGHT),
         Ladder("L6", 6, STEP, "label dirty", "hall", (1.0, 7.4), -10, 1.9,
-               sticker=StickerTruth(next_month=2, next_year=2027, dirty=True)),
+               sticker=StickerTruth(next_month=2, next_year=2027, dirty=True), label_height=DEFAULT_LABEL_HEIGHT),
         Ladder("L7", 7, STEP, "spreader loose", "room_a", (15.2, 2.6), 180, 1.9,
-               spreader_loose=True, sticker=StickerTruth(next_month=9, next_year=2027)),
+               spreader_loose=True, sticker=StickerTruth(next_month=9, next_year=2027), label_height=DEFAULT_LABEL_HEIGHT),
         _leaning("L8", 8, "standing on a pallet", "room_b", (16.4, 7.4), 180, 70.0,
                  on_pallet=True, sticker=StickerTruth(next_month=4, next_year=2027)),
     ]

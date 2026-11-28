@@ -58,8 +58,9 @@ class Recorder:
             "truth_camera_in_lidar_xyz_m": [s.camera_ahead_of_lidar_m, s.colour_lateral_m, s.camera_height_m - s.lidar_height_m],
         }
         self._meta = meta
+        from .truth import truth_rows
         (self.out / "ground_truth.json").write_text(
-            json.dumps(robot.site.ground_truth(), indent=2, ensure_ascii=False), encoding="utf-8")
+            json.dumps(truth_rows(robot.site), indent=2, ensure_ascii=False), encoding="utf-8")
 
     def tick(self, note: str = "", camera: bool = True, lidar: bool = True) -> None:
         """Call once after every move of the robot. Records the IMU for the interval, optionally

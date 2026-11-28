@@ -30,7 +30,7 @@ COLOUR_PAD = 24             # px rendered around the colour image so that lens d
 STAND_POSE = np.array([0.0, 0.67, -1.3] * 4)
 
 _KIND_MATERIAL = {"wall": "wall", "column": "wall", "partition": "plasterboard", "bigbag": "bigbag",
-                  "pallet": "wood", "timber": "wood", "barrier": "barrier"}
+                  "pallet": "wood", "timber": "wood", "barrier": "barrier", "board": "wood"}
 
 _PROXY_ROBOT = """
 <mujoco model="b2_proxy">
@@ -84,6 +84,31 @@ def _box_xml(b: L.Box) -> str:
     return "\n".join(rows)
 
 
+def _distractor_xml(d: L.Box) -> str:
+    """Things with rails and cross bars that are not ladders: a shelf, a scaffold frame, a railing."""
+    sx, sy, sz = d.size
+    rows = [f'<body name="{d.name}" pos="{_f((*d.center, d.z0))}" euler="0 0 {d.yaw_deg:.5g}">']
+
+    def bar(name, p0, p1, r=0.02):
+        c = [(a + b) / 2 for a, b in zip(p0, p1)]
+        half = [max(abs(b - a) / 2, r) for a, b in zip(p0, p1)]
+        rows.append(f'<geom name="{d.name}/{name}" type="box" size="{_f(half)}" pos="{_f(c)}" material="shelf"/>')
+
+    for i, x in enumerate((-sx / 2, sx / 2)):
+        for j, y in enumerate((-sy / 2, sy / 2)):
+            bar(f"post{i}{j}", (x, y, 0), (x, y, sz))
+    levels = {"shelf": 4, "scaffold": 2, "railing": 2}[d.kind]
+    for k in range(levels):
+        z = sz * (k + 1) / levels
+        for j, y in enumerate((-sy / 2, sy / 2)):
+            bar(f"bar{k}{j}", (-sx / 2, y, z), (sx / 2, y, z))
+        if d.kind == "shelf":
+            rows.append(f'<geom name="{d.name}/board{k}" type="box" size="{_f((sx / 2, sy / 2, 0.012))}" '
+                        f'pos="0 0 {z - 0.03:.4g}" material="wood"/>')
+    rows.append("</body>")
+    return "\n".join(rows)
+
+
 def _ladder_xml(lad: L.Ladder) -> str:
     i = lad.ladder_id
     rows = [f'<body name="ladder_{i}" pos="{_f((*lad.xy, lad.base_height_m))}" euler="0 0 {lad.aisle_yaw_deg:.5g}">']
@@ -91,11 +116,10 @@ def _ladder_xml(lad: L.Ladder) -> str:
         collide = "" if p.collide else ' contype="0" conaffinity="0"'
         rows.append(f'<geom name="{i}/{p.name}" type="box" size="{_f(p.half_size)}" pos="{_f(p.pos)}" '
                     f'quat="{_quat(p.rot)}" material="{p.material}"{collide}/>')
-    for name, height, (w, h) in (("tag", L.TAG_HEIGHT, (L.TAG_SIZE, L.TAG_SIZE)),
-                                 ("label", ladders.label_height(lad), L.LABEL_SIZE)):
-        pos, rot = ladders.sticker_pose(lad, height)
+    for name, (w, h), pos, rot in ladders.stickers(lad):
+        material = "pictogram" if name == "pictogram" else f"{name}_{i}"
         rows.append(f'<geom name="{i}/{name}" type="box" size="{_f((w / 2, h / 2, 0.001))}" pos="{_f(pos)}" '
-                    f'quat="{_quat(rot)}" material="{name}_{i}" contype="0" conaffinity="0"/>')
+                    f'quat="{_quat(rot)}" material="{material}" contype="0" conaffinity="0"/>')
     rows.append("</body>")
     return "\n".join(rows)
 
@@ -107,9 +131,11 @@ def site_xml(site: L.Site, texture_files: dict[str, Path]) -> str:
     tex = "\n".join(f'<texture name="{k}" type="2d" file="{v}"/>' for k, v in texture_files.items())
     sticker_mats = "\n".join(
         f'<material name="{kind}_{l.ladder_id}" texture="{kind}_{l.ladder_id}" specular="0.05" shininess="0.1"/>'
-        for l in site.ladders for kind in ("tag", "label"))
-    pallets = [L.Box(f"pallet_{l.ladder_id}", "pallet", l.xy, (*L.PALLET_SIZE, L.PALLET_H), l.aisle_yaw_deg + 90)
-               for l in site.ladders if l.on_pallet]
+        for l in site.ladders for kind in ("tag", "label") if f"{kind}_{l.ladder_id}" in texture_files)
+    sticker_mats += '\n<material name="pictogram" texture="pictogram" specular="0.05" shininess="0.1"/>'
+    # A leaning ladder stands across the pallet's long side; a standing ladder needs the long side for its depth.
+    pallets = [L.Box(f"pallet_{l.ladder_id}", "pallet", l.xy, (*L.PALLET_SIZE, L.PALLET_H),
+                     l.aisle_yaw_deg + (90 if l.ladder_type == L.LEANING else 0)) for l in site.ladders if l.on_pallet]
     lamps = "\n".join(
         f'<light name="lamp_{k}" pos="{_f((x, y, L.WALL_H + 0.6))}" dir="0 0 -1" diffuse="0.5 0.5 0.48" '
         f'specular="0.1 0.1 0.1" castshadow="{"true" if k < 3 else "false"}" cutoff="80" attenuation="1 0 0.012"/>'
@@ -136,6 +162,11 @@ def site_xml(site: L.Site, texture_files: dict[str, Path]) -> str:
     <material name="wood" rgba="0.80 0.66 0.45 1"/>
     <material name="barrier" rgba="0.85 0.2 0.12 1"/>
     <material name="alu" rgba="0.78 0.79 0.80 1" specular="0.6" shininess="0.6"/>
+    <material name="steel" rgba="0.42 0.44 0.47 1" specular="0.4" shininess="0.4"/>
+    <material name="wood_rail" rgba="0.72 0.55 0.33 1"/>
+    <material name="gfk" rgba="0.93 0.72 0.12 1"/>
+    <material name="rust" rgba="0.55 0.27 0.12 1"/>
+    <material name="shelf" rgba="0.55 0.57 0.6 1"/>
     <material name="red" rgba="0.8 0.12 0.1 1"/>
     <material name="strap" rgba="0.85 0.1 0.08 1"/>
     {sticker_mats}
@@ -145,6 +176,7 @@ def site_xml(site: L.Site, texture_files: dict[str, Path]) -> str:
     {lamps}
     <camera name="overview" pos="{cx:.4g} {cy - 1.5:.4g} 19" xyaxes="1 0 0 0 1 0" fovy="50"/>
     {chr(10).join(_box_xml(b) for b in (*site.boxes, *pallets))}
+    {chr(10).join(_distractor_xml(d) for d in site.distractors)}
     {chr(10).join(_ladder_xml(l) for l in site.ladders)}
   </worldbody>
 </mujoco>
