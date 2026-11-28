@@ -25,3 +25,14 @@ planner:
 # FollowerConfig or MissionConfig may be set here, for example
 #   follower:
 #     speed_fraction: 0.5          # of the base's speed limits
+
+ros:
+  # For ros/localize_node.py and ros/follow_node.py. The topic and frame names are those of the
+  # organisers' bag (config/bag.yaml).
+  scan_topic: /scan_cloud          # sensor_msgs/PointCloud2 with a time per point
+  imu_topic: /imu/data             # sensor_msgs/Imu
+  lidar_frame: lidar_link
+  # The topic the robot takes velocity commands from (geometry_msgs/Twist). EMPTY ON PURPOSE:
+  # `follow_node --arm` refuses to start until the supervisor has written the name here.
+  # Without --arm the node only publishes to /ssp/cmd_vel_dry, whatever stands here.
+  command_topic:

@@ -1,0 +1,7 @@
+# Unitree topics to record next to ours (ros/record.sh), one per line.
+# The organisers' bag holds no Unitree topic, so these names are NOT confirmed: they are the
+# state topics Unitree's unitree_ros2 documentation lists. Run `ros2 topic list` on the robot
+# and correct this file. A name that does not exist is simply not recorded.
+/sportmodestate
+/lowstate
+/wirelesscontroller
