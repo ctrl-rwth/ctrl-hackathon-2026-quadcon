@@ -12,7 +12,7 @@ To continue after a switch-off: start from the first item below that is not `don
 | # | Item | State |
 |---|---|---|
 | 1 | Label test set with ground truth (`data/label_truth.json`) | done |
-| 2 | Find, crop and straighten the label (`ssp/label_crop.py`) | not started |
+| 2 | Find, crop and straighten the label (`ssp/label_crop.py`) | done |
 | 3 | Label reading accuracy, crops against uncropped photos | not started |
 | 4 | PDF filled from the images; L4 overdue, "DO NOT USE" block | not started |
 | 5 | Dirty is not defective: the question sent to the visual checker | not started |
@@ -42,3 +42,36 @@ To continue after a switch-off: start from the first item below that is not `don
   legible; they are kept apart so the accuracy table can be read with and without them.
 - Not decided, left null: L6 article number (…275050006, first digit 6 or 8), L6 weight (15,5 or 15,6),
   L2 months 06 and 12 (hidden by the second rail), so L2 "grid empty" is not scored.
+
+### Item 2 — label crop (done 01:05, no paid call)
+
+`ssp/label_crop.py` (`find_labels`, `best_label`, CLI `python -m ssp.label_crop <images> --out <dir>`),
+tests in `tests/test_label_crop.py` (11 pass). How it finds the label: (1) HSV colour, hue 8..14 with
+saturation >= 150; measured on the photos the label has hue 11..14, wood and the orange "Layher" print on the
+rail 15..18, so hue separates them and saturation removes most of the rest; (2) connected region ->
+minimum-area rotated rectangle, kept if elongated (1.5..9) and at least 55 % filled; (3) the rectangle is
+extended along its long axis over rows that are black or label orange (header, article bar, table);
+(4) regions with no black band near an end are dropped; (5) warp to an upright rectangle, black header on
+top; (6) crops shorter than 1280 px are enlarged. All numbers are marked CONFIRM in the code.
+
+**20 phone photos** (crops: `out/label_test/crops_photos/pNN_crop.jpg`, overview
+`out/label_test/sheets/crops_all.jpg`, numbers `out/label_test/crops_photos.json`):
+
+| Result | Count | Photos |
+|---|---|---|
+| Label visible, found, upright, whole label | 13 | p01 p02 p03 p04 p05 p07 p08 p09 p13 p16 p17 p19 p20 |
+| Label visible, found, turned upright from 90 degrees; right edge missing because the second rail hides it in the photo; crop is wider than the label (wood of the same hue joined the region) | 3 | p10 p11 p12 |
+| Label visible, **missed** | 2 | p15 p18 |
+| No label in the photo, none reported (correct) | 1 | p06 |
+| No label in the photo, **wrong crop** (a strip of wood) | 1 | p14 |
+
+So of 18 photos with a visible label: 16 found, 2 missed; 1 wrong crop in 2 photos without a label.
+Why the misses: in p15 and p18 the label, the orange holder cap above it and part of the rail print form one
+region that is only 52-53 % filled, under the 55 % limit. I did not lower the limit to get them. The label
+length in the photo ranged from 202 px (p20) to 1565 px (p11).
+
+**Robot images** (`out/walkby/*/ladder_*/photos/*_label.jpg` and `*_full.jpg`, 9 files, 1280 x 720): 0 labels
+found, 0 wrong crops. Looking at the nine images (`out/label_test/sheets/walkby.jpg`): none shows an
+inspection label at a size where a rectangle with a header can be seen. The two `*_label.jpg` images are
+close views of a bare rail. In `conf_send/ladder_01/000174_full` the Layher rail shows small orange patches
+only. So on the robot images the cropper has had nothing to find yet; it is untested there.
