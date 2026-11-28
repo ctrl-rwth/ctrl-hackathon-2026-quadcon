@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import math
+import zlib
 from dataclasses import dataclass
 
 import numpy as np
@@ -72,7 +73,9 @@ def fixture_xml(f: Fixture) -> str:
         g("notice", "box", (0.004, 0.15, 0.21), (0.004, 0.45, 1.35), "0.96 0.96 0.92 1", flat)
         g("notice_head", "box", (0.005, 0.15, 0.03), (0.005, 0.45, 1.52), "0.05 0.55 0.25 1", flat)
     elif f.kind == "waste_pile":
-        rng = np.random.default_rng(abs(hash(f.name)) % 2 ** 32)
+        # Not hash(f.name): Python salts the hash of a string anew in every process, and the pile
+        # was a different one in the mapping drive and in the patrol, and in every repeat of a run.
+        rng = np.random.default_rng(zlib.crc32(f.name.encode()))
         for k in range(9):
             s = rng.uniform(0.08, 0.28, 3)
             p = (rng.uniform(-0.45, 0.45), rng.uniform(-0.45, 0.45), s[2] + (0.0 if k < 6 else 0.25))

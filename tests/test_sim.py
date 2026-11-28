@@ -303,3 +303,20 @@ def test_the_accelerometer_feels_the_robot_speeding_up(tmp_path_factory):
     assert felt[:2] @ ahead[:2] == pytest.approx(5.0 * math.cos(start[2]), abs=0.1)     # ... along the direction of travel (world x), seen from the body
     assert math.hypot(*in_body(steady).mean(axis=0)[:2]) < 0.05
     r.close()
+
+
+def test_the_scene_is_the_same_in_every_process():
+    """The waste pile's boxes were placed with a generator seeded by hash(name), and Python salts
+    the hash of a string anew in every process: the mapping drive and the patrol saw two different
+    piles, and two runs of the same patrol drifted apart (found with the viewer comparison of step 9)."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    code = ("import hashlib; from sim import fixtures, generate; "
+            "print(hashlib.md5(''.join(fixtures.fixture_xml(f) for n in ('default', 's2') "
+            "for f in generate.get_site(n).fixtures).encode()).hexdigest())")
+    root = Path(__file__).resolve().parent.parent
+    seen = {subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True, check=True,
+                           env={**os.environ, "PYTHONHASHSEED": seed}).stdout.strip() for seed in ("1", "2", "3")}
+    assert len(seen) == 1 and len(next(iter(seen))) == 32
