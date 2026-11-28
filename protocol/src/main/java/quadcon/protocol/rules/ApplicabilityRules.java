@@ -34,6 +34,20 @@ public final class ApplicabilityRules {
     }
 
     public static Applicability of(CheckItem item, LadderProfile p) {
+        Applicability a = fromProfile(item, p);
+        if (a != NOT_APPLICABLE) {
+            return a;
+        }
+        // Only a value read from the label may remove an item; a type or material guessed from a
+        // photo can be wrong (stepladder seen as leaning ladder), so the item stays open.
+        return switch (item.applies()) {
+            case WOOD_ONLY -> p.materialFromLabel() ? NOT_APPLICABLE : UNKNOWN;
+            case SPREADER_TYPES, FITTINGS_TYPES, LEANING_TYPES -> p.typeFromLabel() ? NOT_APPLICABLE : UNKNOWN;
+            default -> NOT_APPLICABLE;
+        };
+    }
+
+    private static Applicability fromProfile(CheckItem item, LadderProfile p) {
         LadderType type = p.type();
         boolean typeKnown = type != null && type != LadderType.OTHER;
         return switch (item.applies()) {

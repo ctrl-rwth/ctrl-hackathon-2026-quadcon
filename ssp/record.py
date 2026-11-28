@@ -125,6 +125,10 @@ class LadderRecord:
     # Pages 2-3: one Check per sub-item, keyed by checklist.ITEMS ids ("RAILS_DEFORMATION", ...).
     # Empty = an older, group-level record: the protocol then knows no item (never OK).
     items: dict[str, Check] = field(default_factory=dict)
+    # "Do not use" tag (ssp/tag_detector.py, item A1 of the Java protocol). None = not looked for.
+    # confidence: highest score of a tag box on the ladder's photo, 0.0 = looked, no box at all.
+    out_of_service_tag_confidence: Optional[float] = None
+    out_of_service_tag_photo: Optional[str] = None       # photo file with the boxes drawn
     # Section 8, filled from the Java protocol's result
     result: Optional[str] = None                          # "ok" | "discard" | None (PLEASE_CHECK: no box ticked)
     remarks: list[str] = field(default_factory=list)      # Bemerkungen

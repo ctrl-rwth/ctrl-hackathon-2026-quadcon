@@ -147,7 +147,7 @@ class InspectorScenarioTest {
     void readerIssueForcesPleaseCheck() {
         LadderInput p = TestData.perfectStepladder();
         LadderInput in = new LadderInput(p.sourceFile(), p.inspectedAt(), p.overviewPhoto(), p.label(),
-                p.detection(), p.placement(), p.observations(), List.of("Feld x: Zahl erwartet"));
+                p.detection(), p.placement(), p.tag(), p.observations(), List.of("Feld x: Zahl erwartet"));
         assertEquals(Verdict.PLEASE_CHECK, run(in).verdict());
     }
 
@@ -217,7 +217,7 @@ class InspectorScenarioTest {
         LadderInput p = TestData.perfectStepladder();
         LadderInput future = new LadderInput(p.sourceFile(),
                 p.inspectedAt().plusYears(1), p.overviewPhoto(), p.label(), p.detection(), p.placement(),
-                p.observations(), List.of());
+                p.tag(), p.observations(), List.of());
         // label valid until 04/2027, inspection in 11/2027 -> overdue
         assertEquals(Verdict.NOT_OK, run(future).verdict());
     }

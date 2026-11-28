@@ -91,7 +91,11 @@ public enum CheckItem {
     PLACEMENT_ANGLE("S1", Section.PLACEMENT, HARD, Applies.LEANING_TYPES, Origin.PLACEMENT,
             "Anstellwinkel"),
     PLACEMENT_GROUND("S2", Section.PLACEMENT, HARD, Applies.ALWAYS, Origin.PLACEMENT,
-            "Aufstellfläche (nicht auf Palette)");
+            "Aufstellfläche (nicht auf Palette)"),
+    // Außerbetriebnahme (not on the form): a ladder someone already took out of service with a
+    // "do not use" tag. A tag found makes the ladder NOT_OK and its damage check is skipped.
+    OUT_OF_SERVICE_TAG("A1", Section.OUT_OF_SERVICE, HARD, Applies.ALWAYS, Origin.TAG,
+            "Keine Sperrkennzeichnung");
 
     private final String number;
     private final Section section;

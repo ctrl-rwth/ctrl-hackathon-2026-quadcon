@@ -138,6 +138,13 @@ def to_ladder_json(rec: LadderRecord, inspected_at: dt.datetime, photo_dir: Opti
             placement["photo"] = p
         doc["placement"] = placement
 
+    if rec.out_of_service_tag_confidence is not None:
+        tag = {"confidence": round(float(rec.out_of_service_tag_confidence), 3)}
+        p = photo(rec.out_of_service_tag_photo)
+        if p:
+            tag["photo"] = p
+        doc["out_of_service_tag"] = tag
+
     items = []
     for item_id, chk in rec.items.items():
         finding = STATUS_TO_JAVA.get(chk.status)

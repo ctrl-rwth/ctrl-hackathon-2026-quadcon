@@ -32,6 +32,7 @@ import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 import quadcon.protocol.model.Status;
 import quadcon.protocol.model.Verdict;
+import quadcon.protocol.rules.Fmt;
 import quadcon.protocol.rules.ItemResult;
 import quadcon.protocol.rules.LadderResult;
 
@@ -74,10 +75,7 @@ public final class TelegramNotifier implements AutoCloseable {
     static final long MAX_DOCUMENT_BYTES = 50L * 1024 * 1024;
     /** Shrunk photos get at most this many pixels on the long side (plenty for a phone). */
     static final int SHRINK_LONG_SIDE = 2560;
-    /** Unsure items listed in the message; the PDF has all of them. */
-    static final int MAX_LISTED = 12;
 
-    static final String GREETING = "Pleasant Day Boss 👋";
     static final ZoneId ZONE = ZoneId.of("Europe/Berlin");
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("dd.MM.yyyy, HH:mm");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
@@ -248,103 +246,50 @@ public final class TelegramNotifier implements AutoCloseable {
     // ------------------------------------------------------------------ texts (HTML)
 
     /**
-     * The text message to the boss, e.g.
+     * The text message: at most four short lines, German, no model texts (those are in the PDF), e.g.
      * <pre>
-     * Pleasant Day Boss 👋
-     *
-     * ❌ Leiterprüfung: NOT OK
-     * Leiter: L-017
-     * Ort: Halle 2
-     * Zeitpunkt: 28.11.2026, 14:32
-     *
-     * Festgestellte Mängel:
-     * • 3.2 Spreizsicherung: Funktionsfähigkeit – beschädigt
-     *
-     * Die Leiter sollte bis zur Freigabe nicht benutzt werden.
-     * Prüfprotokoll (PDF) und Fotos folgen.
+     * ❌ Leiter L-017: NICHT OK – sofort aussondern
+     * Halle 2 · 28.11.2026, 14:32
+     * Mangel: 3.1 Spreizsicherung (+1 weiterer)
+     * Details im Prüfprotokoll (PDF).
      * </pre>
      *
      * @param now used if the ladder JSON has no inspection time
      */
     static String message(LadderResult r, String location, OffsetDateTime now) {
         List<String> lines = new ArrayList<>();
-        lines.add(GREETING);
-        lines.add("");
-        lines.add(switch (r.verdict()) {
-            case OK -> "✅ <b>Leiterprüfung: OK</b>";
-            case PLEASE_CHECK -> "⚠️ <b>Leiterprüfung: PLEASE CHECK</b>";
-            case NOT_OK -> "❌ <b>Leiterprüfung: NOT OK</b>";
-        });
-        lines.add("Leiter: " + html(r.ladderId()));
-        lines.add("Ort: " + html(location == null || location.isBlank() ? "nicht angegeben" : location.strip()));
+        String id = html(r.ladderId());
+        lines.add(r.outOfService() ? "🚫 <b>Leiter " + id + ": GESPERRT</b> – „Nicht benutzen“-Schild"
+                : switch (r.verdict()) {
+                    case OK -> "✅ <b>Leiter " + id + ": OK</b> – kein Mangel erkannt";
+                    case PLEASE_CHECK -> "⚠️ <b>Leiter " + id + ": BITTE PRÜFEN</b>";
+                    case NOT_OK -> "❌ <b>Leiter " + id + ": NICHT OK</b> – sofort aussondern";
+                });
         OffsetDateTime when = r.inspectedAt() != null ? r.inspectedAt() : now;
-        lines.add("Zeitpunkt: " + WHEN.format(when.atZoneSameInstant(ZONE)));
-        lines.add("");
+        lines.add(html(location == null || location.isBlank() ? "Ort nicht angegeben" : location.strip())
+                + " · " + WHEN.format(when.atZoneSameInstant(ZONE)));
 
-        List<String> defects = new ArrayList<>();
-        r.reasons().forEach(i -> defects.add(item(i)));
-        r.openItems().stream().filter(i -> i.status() == Status.DEFECT).forEach(i -> defects.add(item(i)));
-        List<String> unsure = new ArrayList<>();
-        r.openItems().stream().filter(i -> i.status() != Status.DEFECT).forEach(i -> unsure.add(item(i)));
-        r.issues().forEach(issue -> unsure.add(html(issue)));
-
-        switch (r.verdict()) {
-            case OK -> {
-                lines.add("Keine Mängel festgestellt.");
-                lines.add("");
-                lines.add("Prüfprotokoll (PDF) und Fotos folgen.");
-            }
-            case NOT_OK -> {
-                lines.add("<b>Festgestellte Mängel:</b>");
-                bullets(lines, defects);
-                if (!unsure.isEmpty()) {
-                    lines.add("");
-                    lines.add("Außerdem " + unsure.size() + (unsure.size() == 1 ? " Punkt" : " Punkte")
-                            + " nicht sicher geprüft (siehe PDF).");
-                }
-                lines.add("");
-                lines.add("Die Leiter sollte bis zur Freigabe nicht benutzt werden.");
-                lines.add("Prüfprotokoll (PDF) und Fotos folgen.");
-            }
-            case PLEASE_CHECK -> {
-                if (!defects.isEmpty()) {
-                    lines.add("<b>Festgestellte Mängel:</b>");
-                    bullets(lines, defects);
-                    lines.add("");
-                }
-                lines.add("<b>Unsichere Punkte:</b>");
-                bullets(lines, unsure);
-                lines.add("");
-                lines.add("<b>Bitte manuell prüfen.</b>");
-                lines.add("Prüfprotokoll (PDF) und Fotos folgen.");
-            }
+        List<ItemResult> defects = new ArrayList<>(r.reasons());
+        r.openItems().stream().filter(i -> i.status() == Status.DEFECT).forEach(defects::add);
+        defects.removeIf(i -> i.item() == quadcon.protocol.model.CheckItem.OUT_OF_SERVICE_TAG);
+        long open = r.openItems().stream().filter(i -> i.status() != Status.DEFECT).count() + r.issues().size();
+        if (r.outOfService()) {
+            lines.add("Außer Betrieb, keine Schadensprüfung." + (defects.isEmpty() ? "" : " " + mangel(defects)));
+        } else if (!defects.isEmpty()) {
+            lines.add(mangel(defects) + (open == 0 ? "" : "; " + open + " Punkte offen"));
+        } else if (r.verdict() == Verdict.PLEASE_CHECK) {
+            lines.add(open + (open == 1 ? " Punkt" : " Punkte") + " offen, Prüfung vor Ort erforderlich.");
         }
-        lines.add("");
-        lines.add("<i>" + html(Texts.DISCLAIMER) + "</i>");
+        lines.add("Details im Prüfprotokoll (PDF).");
         return joinWithin(lines, MAX_MESSAGE);
     }
 
-    private static void bullets(List<String> lines, List<String> items) {
-        int shown = Math.min(items.size(), MAX_LISTED);
-        for (int i = 0; i < shown; i++) {
-            lines.add("• " + items.get(i));
-        }
-        if (items.size() > shown) {
-            lines.add("• … und " + (items.size() - shown) + " weitere (siehe PDF)");
-        }
-        if (items.isEmpty()) {
-            lines.add("• (siehe PDF)");
-        }
-    }
-
-    /** "3.2 Spreizsicherung: Funktionsfähigkeit – Spreizgurt lose", HTML-escaped. */
-    private static String item(ItemResult i) {
-        StringBuilder sb = new StringBuilder();
-        sb.append(i.item().number()).append(' ').append(i.item().section().label()).append(": ").append(i.item().label());
-        if (i.remark() != null && !i.remark().isBlank()) {
-            sb.append(" – ").append(i.remark().strip());
-        }
-        return html(sb.toString());
+    /** "Mangel: 3.1 Spreizsicherung (+1 weiterer)". */
+    private static String mangel(List<ItemResult> defects) {
+        ItemResult first = defects.get(0);
+        int more = defects.size() - 1;
+        return "Mangel: " + html(first.item().number() + " " + first.item().section().label())
+                + (more == 0 ? "" : " (+" + more + (more == 1 ? " weiterer)" : " weitere)"));
     }
 
     private static String photoCaption(LadderResult r, Path photo, int index, int count) {
@@ -377,10 +322,12 @@ public final class TelegramNotifier implements AutoCloseable {
         List<String> lines = new ArrayList<>();
         lines.add("📋 <b>Leiter-Screening " + DATE.format(date) + ": " + results.size()
                 + (results.size() == 1 ? " Leiter" : " Leitern") + "</b>");
-        lines.add("✅ " + ok + " OK   ⚠️ " + check + " PLEASE CHECK   ❌ " + notOk + " NOT OK");
+        long tagged = results.stream().filter(LadderResult::outOfService).count();
+        lines.add("✅ " + ok + " OK   ⚠️ " + check + " PLEASE CHECK   ❌ " + notOk + " NOT OK"
+                + (tagged == 0 ? "" : "   (davon 🚫 " + tagged + " bereits gesperrt)"));
         lines.add("");
         for (LadderResult r : results) {
-            String icon = switch (r.verdict()) {
+            String icon = r.outOfService() ? "🚫" : switch (r.verdict()) {
                 case OK -> "✅";
                 case NOT_OK -> "❌";
                 case PLEASE_CHECK -> "⚠️";

@@ -60,6 +60,7 @@ class CheckItemTest {
             Origin expected = switch (item.section()) {
                 case LABEL -> Origin.LABEL;
                 case PLACEMENT -> Origin.PLACEMENT;
+                case OUT_OF_SERVICE -> Origin.TAG;
                 default -> Origin.DETECTION;
             };
             assertEquals(expected, item.origin(), item.name());

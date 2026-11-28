@@ -60,17 +60,18 @@ class MainTest {
                 "LE100006", "NOT_OK",        // 06 too steep
                 "LE100007", "NOT_OK",        // 07 too flat
                 "LE100008", "NOT_OK",        // 08 on a pallet
-                "UNIDENTIFIED-2", "PLEASE_CHECK" // 09 broken JSON
+                "UNIDENTIFIED-2", "PLEASE_CHECK", // 09 broken JSON
+                "LE100010", "NOT_OK"         // 10 tagged "do not use"
         ), v);
 
         try (var pdfs = Files.list(out.resolve("pdf"))) {
             List<String> names = pdfs.map(p -> p.getFileName().toString()).sorted().toList();
-            assertEquals(9, names.size(), names.toString());
+            assertEquals(10, names.size(), names.toString());
             assertEquals("01_LE100001.pdf", names.get(0));
             assertEquals("09_UNIDENTIFIED-2.pdf", names.get(8));
         }
         String console = stdout.toString(StandardCharsets.UTF_8);
-        assertTrue(console.contains("9 Leitern: 1 OK, 6 NICHT OK, 2 BITTE PRÜFEN"), console);
+        assertTrue(console.contains("10 Leitern: 1 OK, 7 NICHT OK, 2 BITTE PRÜFEN"), console);
     }
 
     @Test
@@ -98,7 +99,9 @@ class MainTest {
         assertEquals(Main.EXIT_OK, code);
         var root = com.google.gson.JsonParser.parseString(Files.readString(out.resolve("results.json"))).getAsJsonObject();
         var ladders = root.getAsJsonArray("ladders");
-        assertEquals(9, ladders.size());
+        assertEquals(10, ladders.size());
+        assertTrue(ladders.get(9).getAsJsonObject().get("out_of_service").getAsBoolean());
+        assertTrue(!ladders.get(0).getAsJsonObject().get("out_of_service").getAsBoolean());
         var first = ladders.get(0).getAsJsonObject();
         assertEquals("01_stepladder_ok.json", first.get("input_file").getAsString());
         assertEquals("OK", first.get("verdict").getAsString());

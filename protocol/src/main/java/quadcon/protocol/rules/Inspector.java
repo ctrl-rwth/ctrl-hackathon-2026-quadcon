@@ -34,6 +34,8 @@ public final class Inspector {
 
         LocalDate reference = referenceDate(in);
         ItemResult labelPresent = LabelRules.present(in.label(), config);
+        ItemResult tag = TagRules.evaluate(in.tag());
+        boolean outOfService = TagRules.outOfService(tag);
 
         List<ItemResult> items = new ArrayList<>();
         for (CheckItem item : CheckItem.values()) {
@@ -43,13 +45,18 @@ public final class Inspector {
                 case PLACEMENT_ANGLE -> PlacementRules.angle(in.placement(),
                         ApplicabilityRules.of(item, profile), profile.tread());
                 case PLACEMENT_GROUND -> PlacementRules.ground(in.placement(), config);
-                default -> ItemEvaluator.evaluate(item, byItem.getOrDefault(item, List.of()),
+                case OUT_OF_SERVICE_TAG -> tag;
+                // Tagged "do not use": the damage check was skipped on purpose (no request to the
+                // visual model). What it did deliver is still evaluated.
+                default -> outOfService && !byItem.containsKey(item)
+                        ? ItemResult.notChecked(item, TagRules.SKIPPED)
+                        : ItemEvaluator.evaluate(item, byItem.getOrDefault(item, List.of()),
                         ApplicabilityRules.of(item, profile), config);
             };
             items.add(r);
         }
 
-        Decision.Outcome outcome = Decision.decide(items, issues);
+        Decision.Outcome outcome = Decision.decide(items, issues, outOfService);
         return new LadderResult(
                 ladderId,
                 in.sourceFile(),
@@ -64,7 +71,8 @@ public final class Inspector {
                 outcome.reasons(),
                 outcome.openItems(),
                 outcome.issues(),
-                in.label() != null && config.confident(in.label().masterConfidence()));
+                in.label() != null && config.confident(in.label().masterConfidence()),
+                outOfService);
     }
 
     /** Later of run date and inspection date: a later reference can only find more overdue labels. */

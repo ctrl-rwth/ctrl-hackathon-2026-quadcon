@@ -15,7 +15,8 @@ public enum Section {
     MARKING("7", "Kennzeichnung"),
     EXTRA("Z", "Zusatzpunkte (DGUV Information 208-016)"),
     LABEL("Z3", "Prüfplakette"),
-    PLACEMENT("S", "Standort");
+    PLACEMENT("S", "Standort"),
+    OUT_OF_SERVICE("A", "Außerbetriebnahme");
 
     private final String code;
     private final String label;

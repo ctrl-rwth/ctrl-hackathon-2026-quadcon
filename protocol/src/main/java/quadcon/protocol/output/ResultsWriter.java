@@ -29,6 +29,7 @@ public final class ResultsWriter {
             o.addProperty("ladder_id", r.ladderId());
             o.addProperty("verdict", r.verdict().name());
             o.addProperty("verdict_text", Texts.verdict(r.verdict()));
+            o.addProperty("out_of_service", r.outOfService());
             o.addProperty("next_inspection", r.nextInspection());
             o.add("reasons", lines(r.reasons()));
             o.add("open_items", lines(r.openItems()));

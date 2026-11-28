@@ -12,6 +12,7 @@ import quadcon.protocol.model.Verdict;
  * Complete result for one ladder: everything CSV, PDF and Telegram need.
  * labelDataTrusted: the label's master data (steps, length, manufacturer, article number) were read
  * with enough confidence to be printed on the form.
+ * outOfService: the ladder carries a "do not use" tag (item A1); its damage check was skipped.
  */
 public record LadderResult(
         String ladderId,
@@ -27,13 +28,28 @@ public record LadderResult(
         List<ItemResult> reasons,
         List<ItemResult> openItems,
         List<String> issues,
-        boolean labelDataTrusted) {
+        boolean labelDataTrusted,
+        boolean outOfService) {
 
     public LadderResult {
         items = List.copyOf(items);
         reasons = List.copyOf(reasons);
         openItems = List.copyOf(openItems);
         issues = List.copyOf(issues);
+    }
+
+    public LadderResult(String ladderId, Path sourceFile, OffsetDateTime inspectedAt, LocalDate referenceDate,
+                        LadderProfile profile, LabelData label, String nextInspection, Path overviewPhoto,
+                        List<ItemResult> items, Verdict verdict, List<ItemResult> reasons,
+                        List<ItemResult> openItems, List<String> issues, boolean labelDataTrusted) {
+        this(ladderId, sourceFile, inspectedAt, referenceDate, profile, label, nextInspection, overviewPhoto,
+                items, verdict, reasons, openItems, issues, labelDataTrusted, false);
+    }
+
+    /** The A1 result (tag), or null. */
+    public ItemResult tag() {
+        return items.stream().filter(i -> i.item() == quadcon.protocol.model.CheckItem.OUT_OF_SERVICE_TAG)
+                .findFirst().orElse(null);
     }
 
     /** Photos worth sending: overview first, then photos of defects and open items. */

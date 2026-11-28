@@ -33,6 +33,20 @@ final class OutputTestData {
     private OutputTestData() {
     }
 
+    /** Ladder tagged "do not use": label read, damage check skipped (no observations). */
+    static LadderResult tagged(Path photo) {
+        LabelData label = new LabelData(true, true, 0.95, photo, "LE734255", "LE734255", "Layher", LadderType.STEPLADDER,
+                Material.ALUMINIUM, TreadType.STEPS, 10, 2.5, "1043.010", false, 2027, 4);
+        LadderInput in = new LadderInput(Path.of("ladder.json"),
+                OffsetDateTime.of(2026, 11, 28, 10, 0, 0, 0, ZoneOffset.ofHours(1)),
+                photo, label, null, null, new quadcon.protocol.input.TagData(0.83, photo), List.of(), List.of());
+        LadderResult r = new Inspector(CONFIG).inspect(in, "LE734255", List.of());
+        if (!r.outOfService() || r.verdict() != Verdict.NOT_OK) {
+            throw new IllegalStateException("test data broken: tagged ladder gave " + r.verdict());
+        }
+        return r;
+    }
+
     static LadderResult result(Verdict wanted) {
         return result(wanted, Path.of("/photos/evidence.jpg"));
     }
@@ -63,7 +77,7 @@ final class OutputTestData {
         List<String> issues = wanted == Verdict.PLEASE_CHECK ? List.of("=Formel-Test") : List.of();
         LadderInput in = new LadderInput(Path.of("ladder.json"),
                 OffsetDateTime.of(2026, 11, 28, 10, 0, 0, 0, ZoneOffset.ofHours(1)),
-                photo, label, det, placement, obs, issues);
+                photo, label, det, placement, new quadcon.protocol.input.TagData(0.0, photo), obs, issues);
         LadderResult r = new Inspector(CONFIG).inspect(in, "LE734255", List.of());
         if (r.verdict() != wanted) {
             throw new IllegalStateException("test data broken: wanted " + wanted + ", got " + r.verdict());

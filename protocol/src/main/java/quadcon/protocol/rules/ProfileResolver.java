@@ -27,12 +27,14 @@ public final class ProfileResolver {
         List<String> issues = new ArrayList<>();
         boolean labelOk = label != null && c.confident(label.masterConfidence());
 
+        LadderType typeFromLabel = labelOk ? label.type() : null;
         LadderType type = combine("Leitertyp",
-                labelOk ? label.type() : null,
+                typeFromLabel,
                 det != null && c.confident(det.typeConfidence()) ? det.type() : null,
                 issues);
+        Material materialFromLabel = labelOk ? label.material() : null;
         Material material = combine("Werkstoff",
-                labelOk ? label.material() : null,
+                materialFromLabel,
                 det != null && c.confident(det.materialConfidence()) ? det.material() : null,
                 issues);
         TreadType tread = combine("Stufen/Sprossen",
@@ -42,7 +44,8 @@ public final class ProfileResolver {
         Boolean wheels = det == null ? null : det.hasWheels();
         Boolean accessories = det == null ? null : det.hasAccessories();
 
-        return new Result(new LadderProfile(type, material, tread, wheels, accessories), issues);
+        return new Result(new LadderProfile(type, material, tread, wheels, accessories,
+                type != null && type == typeFromLabel, material != null && material == materialFromLabel), issues);
     }
 
     private static <E extends GermanLabeled> E combine(String what, E fromLabel, E fromDetection, List<String> issues) {

@@ -173,6 +173,10 @@ Photo paths are relative to the JSON file. Parsing is strict (no comments, no du
     "on_pallet": false, "ground_confidence": 0.93,
     "photo": "photos/L1_full.jpg"
   },
+  "out_of_service_tag": {             // "do not use" tag detector (ssp/tag_detector.py, item A1)
+    "confidence": 0.0,                // strongest tag box on the ladder crop, 0.0 = no box at all
+    "photo": "photos/L1_tag.jpg"      // the crop with the boxes drawn
+  },
   "items": [                          // one entry per check item, from the ML model
     {"id": "SPREADER_FUNCTION", "finding": "DEFECT", "confidence": 0.88,
      "remark": "Spreizgurt nicht gespannt", "photo": "photos/L1_spreader.jpg"}
@@ -198,7 +202,8 @@ Photo paths are relative to the JSON file. Parsing is strict (no comments, no du
 | 7.1 | `MARKING_INSTRUCTIONS` | 2 |
 | Z1, Z2 | `RAILS_NO_PATCH`, `NO_CONTAMINATION` | 1, 2 |
 
-Z3 (label) and S1/S2 (angle, ground) are computed from `label` and `placement`; sending them in `items` is an error.
+Z3 (label), S1/S2 (angle, ground) and A1 (tag) are computed from `label`, `placement` and
+`out_of_service_tag`; sending them in `items` is an error.
 
 `perception_notes` (optional, list of texts): doubts of the perception, e.g. "seen only twice: may
 not be a ladder". Each one is an input problem, so the ladder is at least `PLEASE_CHECK`. The
@@ -219,6 +224,13 @@ Based on `leiterpruefung_entscheidungslogik.md` (team document) with the agreed 
    inside → OK, fully outside → NOT_OK (too steep/flat), crossing a limit or σ missing → unclear.
    Unknown tread: OK only within 65–70°, NOT_OK only outside 60–75°.
 5. **S2 ground:** on a pallet → NOT_OK.
+5a. **A1 "do not use" tag** (Judy's YOLO model, `DinoVLM/models/best.pt`): score ≥ 0.60 → hard defect,
+   the ladder is out of service: `NOT_OK`, items without a finding are `NOT_CHECKED` with "entfällt"
+   and are not put on the check list (nobody has to inspect a ladder that is already taken out of
+   use); defects that were seen are still listed. 0.25–0.60 → unclear (a person looks). Lower, with a
+   photo → OK. Block missing → unclear: OK is impossible if nobody looked for a tag. Thresholds CONFIRM.
+   Outputs: CSV row A1, PDF note under the verdict, `"out_of_service": true` in `results.json`,
+   Telegram "🚫 NOT OK – bereits gesperrt" and a 🚫 count in the summary.
 6. **Verdict:** any phase-1 defect → `NOT_OK`; else anything unclear, any phase-2 defect or any input
    problem → `PLEASE_CHECK`; else `OK` ("kein Mangel erkannt").
 7. **Identity:** ID from the label (barcode preferred). No readable ID → `UNIDENTIFIED-n` (+ PLEASE_CHECK).

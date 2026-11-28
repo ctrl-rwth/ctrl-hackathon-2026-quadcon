@@ -154,33 +154,34 @@ public final class PdfFormWriter {
         boolean labelTrusted = status(r, CheckItem.LABEL_PRESENT) == Status.OK;
         try (PDPageContentStream cs = new PDPageContentStream(doc, page, AppendMode.APPEND, true, true)) {
             text(cs, bold, 8, INK, FormLayout.P1_VALUE_X, h - FormLayout.P1_INVENTORY_Y, r.ladderId());
-            if (location != null) {
+            if (location != null && !location.isBlank()) {
                 text(cs, regular, 8, INK, FormLayout.P1_VALUE_X, h - FormLayout.P1_LOCATION_Y, location);
+            } else {
+                text(cs, regular, 6.5f, GREY, FormLayout.P1_VALUE_X, h - FormLayout.P1_LOCATION_Y, "nicht angegeben");
             }
+            // Every field gets an entry: a value, or why there is none (the form is handed on as is).
             if (r.profile().type() != null) {
                 var c = FormLayout.circle(r.profile().type());
                 cross(cs, INK, c.x(), h - c.y() + FormLayout.ROW_CENTER_OFFSET, 3.2f);
+            } else {
+                text(cs, regular, 6.5f, GREY, FormLayout.P1_UNKNOWN_X, h - FormLayout.P1_TYPE_UNKNOWN_Y,
+                        "Typ nicht sicher erkannt");
             }
             if (r.profile().material() != null) {
                 var c = FormLayout.circle(r.profile().material());
                 cross(cs, INK, c.x(), h - c.y() + FormLayout.ROW_CENTER_OFFSET, 3.2f);
+            } else {
+                text(cs, regular, 6.5f, GREY, FormLayout.P1_UNKNOWN_X, h - FormLayout.P1_MATERIAL_UNKNOWN_Y,
+                        "Werkstoff nicht sicher erkannt");
             }
-            if (r.labelDataTrusted() && r.label() != null) {
-                var l = r.label();
-                if (l.rungs() != null) {
-                    String unit = r.profile().tread() == null ? "" : " " + r.profile().tread().german();
-                    text(cs, regular, 8, INK, FormLayout.P1_VALUE_X, h - FormLayout.P1_RUNGS_Y, l.rungs() + unit);
-                }
-                if (l.lengthM() != null) {
-                    text(cs, regular, 8, INK, FormLayout.P1_VALUE_X, h - FormLayout.P1_LENGTH_Y, Fmt.num(l.lengthM()) + " m");
-                }
-                if (l.manufacturer() != null) {
-                    text(cs, regular, 8, INK, FormLayout.P1_VALUE_X, h - FormLayout.P1_MANUFACTURER_Y, l.manufacturer());
-                }
-                if (l.articleNumber() != null) {
-                    text(cs, regular, 8, INK, FormLayout.P1_VALUE_X, h - FormLayout.P1_ARTICLE_Y, l.articleNumber());
-                }
-            }
+            var l = r.labelDataTrusted() ? r.label() : null;
+            String missing = r.label() == null ? "nicht erfasst (keine Prüfplakette gelesen)" : "nicht erkannt";
+            String rungs = l == null || l.rungs() == null ? null
+                    : l.rungs() + (r.profile().tread() == null ? "" : " " + r.profile().tread().german());
+            value(cs, h - FormLayout.P1_RUNGS_Y, rungs, missing);
+            value(cs, h - FormLayout.P1_LENGTH_Y, l == null || l.lengthM() == null ? null : Fmt.num(l.lengthM()) + " m", missing);
+            value(cs, h - FormLayout.P1_MANUFACTURER_Y, l == null ? null : l.manufacturer(), missing);
+            value(cs, h - FormLayout.P1_ARTICLE_Y, l == null ? null : l.articleNumber(), missing);
             String next = labelText(r, labelTrusted);
             text(cs, bold, 8, INK, FormLayout.P1_NEXT_INSPECTION_X, h - FormLayout.P1_NEXT_INSPECTION_Y, next);
             text(cs, bold, 8, INK, FormLayout.P1_NEXT_INSPECTION_LEFT_X, h - FormLayout.P1_NEXT_INSPECTION_Y,
@@ -190,6 +191,15 @@ public final class PdfFormWriter {
             text(cs, regular, 6.5f, GREY, FormLayout.P1_VALUE_X, h - FormLayout.P1_INSPECTOR_Y,
                     "nicht eingetragen (Roboter-Screening)");
             banner(cs, r, 104f, h - FormLayout.P1_BANNER_Y, 345f);
+        }
+    }
+
+    /** A page-1 value, or a grey note why it is missing. */
+    private void value(PDPageContentStream cs, float y, String v, String missing) throws IOException {
+        if (v != null && !v.isBlank()) {
+            text(cs, regular, 8, INK, FormLayout.P1_VALUE_X, y, v);
+        } else {
+            text(cs, regular, 6.5f, GREY, FormLayout.P1_VALUE_X, y, missing);
         }
     }
 
@@ -258,6 +268,11 @@ public final class PdfFormWriter {
         f.gap(6);
         f.verdictBox(r.verdict());
         f.gap(4);
+        if (r.outOfService()) {
+            f.paragraph(bold, 9, RED, "Leiter ist bereits mit einem „Nicht benutzen“-Schild gekennzeichnet "
+                    + "(Prüfpunkt A1). Sie ist außer Betrieb; die Schadensprüfung (1–7, Z1, Z2) entfällt.");
+            f.gap(4);
+        }
         f.paragraph(regular, 8, GREY, Texts.DISCLAIMER);
         f.gap(8);
 
