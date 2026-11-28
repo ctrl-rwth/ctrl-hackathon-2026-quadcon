@@ -122,3 +122,56 @@ def test_the_state_line_of_a_fix_can_be_written_as_json(map_dir):
     junk = locate.on_scan(np.random.default_rng(0).uniform(-6, 6, (3000, 3)), np.full(3000, robot.now() + 0.1))
     line = json.loads(json.dumps(locate.state(junk)))
     assert line["valid"] is False and line["why"] and line["age_s"] is not None
+
+
+# ------------------------------------------------------------------ one goal straight ahead (the first test on a robot)
+def test_one_goal_straight_ahead_is_planned_at_the_first_valid_pose(map_dir):
+    from ssp import planner
+    c = core.FollowCore(map_dir, SETTINGS, ahead_m=1.0)
+    assert c.route == [] and "waiting" in c.plan_why
+    assert c.tick(T0).stop == follow.INVALID                           # no pose: nothing to plan from, zero command
+    x, y, yaw = (float(v) for v in c.built.path[0])
+    f = c.geometry.lidar_forward_m
+    c.on_pose(T0, x + f * math.cos(yaw), y + f * math.sin(yaw), yaw)   # the LiDAR's pose, as the localiser gives it
+    want = (x + math.cos(yaw), y + math.sin(yaw))
+    plan = planner.Planner(c.built.grid, c.planner_config).plan((x, y), want)
+    if plan.ok:
+        assert c.route and math.hypot(c.route[-1][0] - plan.goal[0], c.route[-1][1] - plan.goal[1]) < 1e-9
+        assert math.hypot(c.route[-1][0] - want[0], c.route[-1][1] - want[1]) <= c.planner_config.goal_snap_m + 1e-9
+        assert c.events[-1]["kind"] == "plan"
+        route = list(c.route)
+        c.on_pose(T0 + 0.1, x + f * math.cos(yaw) + 0.3, y + f * math.sin(yaw), yaw)      # a later pose does not plan again
+        assert c.route == route
+    else:
+        assert c.route == [] and "no way" in c.plan_why and c.tick(T0 + 0.05).vx == 0.0
+
+
+def test_a_goal_ahead_that_cannot_be_reached_leaves_the_command_at_zero_and_says_why(map_dir):
+    c = core.FollowCore(map_dir, SETTINGS, ahead_m=60.0)               # far outside the map
+    x, y, yaw = (float(v) for v in c.built.path[0])
+    c.on_pose(T0, x, y, yaw)
+    assert c.route == [] and "no way to the point 60.0 m ahead" in c.plan_why
+    cmd = c.tick(T0 + 0.05)
+    assert (cmd.vx, cmd.vy, cmd.wz) == (0.0, 0.0, 0.0) and "no way" in cmd.detail
+
+
+def test_the_nodes_end_without_a_traceback_on_sigint_and_on_a_second_signal(map_dir, tmp_path):
+    """The two nodes as processes, in dry run. Needs ROS; nothing they publish reaches a robot."""
+    import os
+    import signal
+    import time
+    pytest.importorskip("rclpy")
+    env = {**os.environ, "ROS_DOMAIN_ID": os.environ.get("SSP_TEST_DOMAIN_ID", "87"), "ROS_LOCALHOST_ONLY": "1"}
+    for script, signals, last in (("localize_node.py", [signal.SIGINT], "ssp_localize: 0 of 0 scans"),
+                                  ("follow_node.py", [signal.SIGINT, signal.SIGTERM, signal.SIGINT], "the last command sent was zero"),
+                                  ("follow_node.py", [signal.SIGTERM], "the last command sent was zero")):
+        p = subprocess.Popen([sys.executable, str(ROOT / "ros" / script), "--map", str(map_dir), "--log", str(tmp_path / "node.jsonl")],
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env, cwd=tmp_path)
+        time.sleep(5.0)
+        for s in signals:
+            p.send_signal(s)
+            time.sleep(0.12)                 # the next one lands inside the shutdown: that used to end in a traceback
+        out, err = p.communicate(timeout=30)
+        assert p.returncode == 0, (script, err[-600:])
+        assert "Traceback" not in out + err, (script, err[-800:])
+        assert last in out, (script, out[-300:])
