@@ -118,12 +118,29 @@ def _ladder_xml(lad: L.Ladder) -> str:
     rows = [f'<body name="ladder_{i}" pos="{_f((*lad.xy, lad.base_height_m))}" euler="0 0 {lad.aisle_yaw_deg:.5g}">']
     for p in ladders.ladder_parts(lad):
         collide = "" if p.collide else ' contype="0" conaffinity="0"'
-        rows.append(f'<geom name="{i}/{p.name}" type="box" size="{_f(p.half_size)}" pos="{_f(p.pos)}" '
+        size = p.half_size if p.shape == "box" else (p.half_size[0], p.half_size[2])
+        rows.append(f'<geom name="{i}/{p.name}" type="{p.shape}" size="{_f(size)}" pos="{_f(p.pos)}" '
                     f'quat="{_quat(p.rot)}" material="{p.material}"{collide}/>')
     for name, (w, h), pos, rot in ladders.stickers(lad):
         material = "pictogram" if name == "pictogram" else f"{name}_{i}"
         rows.append(f'<geom name="{i}/{name}" type="box" size="{_f((w / 2, h / 2, 0.001))}" pos="{_f(pos)}" '
                     f'quat="{_quat(rot)}" material="{material}" contype="0" conaffinity="0"/>')
+    rows.append("</body>")
+    return "\n".join(rows)
+
+
+def _base_xml(lad: L.Ladder) -> str:
+    """What an unsuitably based ladder stands on: a brick under each foot, or one crate under both."""
+    h = L.BASE_HEIGHTS[lad.base_object]
+    rows = [f'<body name="base_{lad.ladder_id}" pos="{_f((*lad.xy, 0))}" euler="0 0 {lad.aisle_yaw_deg:.5g}">']
+    if lad.base_object == "bricks":
+        y = lad.width_m / 2 - lad.rail_size[1] / 2
+        for side, tag in ((1, "l"), (-1, "r")):
+            rows.append(f'<geom name="base_{lad.ladder_id}/brick_{tag}" type="box" size="0.12 0.0575 {h / 2:.4g}" '
+                        f'pos="0 {side * y:.4g} {h / 2:.4g}" material="brick"/>')
+    else:
+        rows.append(f'<geom name="base_{lad.ladder_id}/crate" type="box" size="0.15 {max(0.2, lad.width_m / 2 + 0.02):.4g} {h / 2:.4g}" '
+                    f'pos="0 0 {h / 2:.4g}" material="crate"/>')
     rows.append("</body>")
     return "\n".join(rows)
 
@@ -173,6 +190,8 @@ def site_xml(site: L.Site, texture_files: dict[str, Path]) -> str:
     <material name="shelf" rgba="0.55 0.57 0.6 1"/>
     <material name="red" rgba="0.8 0.12 0.1 1"/>
     <material name="strap" rgba="0.85 0.1 0.08 1"/>
+    <material name="brick" rgba="0.68 0.3 0.2 1"/>
+    <material name="crate" rgba="0.15 0.35 0.7 1"/>
     {sticker_mats}
   </asset>
   <worldbody>
@@ -182,6 +201,7 @@ def site_xml(site: L.Site, texture_files: dict[str, Path]) -> str:
     {chr(10).join(_box_xml(b) for b in (*site.boxes, *pallets))}
     {chr(10).join(_distractor_xml(d) for d in site.distractors)}
     {chr(10).join(fixtures.fixture_xml(f) for f in site.fixtures)}
+    {chr(10).join(_base_xml(l) for l in site.ladders if l.base_object)}
     {chr(10).join(_ladder_xml(l) for l in site.ladders)}
   </worldbody>
 </mujoco>

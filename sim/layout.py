@@ -43,6 +43,19 @@ ARUCO_DICT = "DICT_4X4_50"
 # it only comes into view from 0.5 m, where it is too small (NIGHT_REPORT.md).
 DEFAULT_LABEL_HEIGHT = 0.80
 
+# DGUV Information 208-016: leaning angle 65-75 deg for rung ladders (Sprossen), 60-70 deg for
+# ladders with steps (Stufen); a tread at least 80 mm deep is a step, 20 to under 80 mm a rung.
+ANGLE_BAND_DEG = {"rung": (65.0, 75.0), "step": (60.0, 70.0)}
+STEP_MIN_DEPTH_M = 0.080
+# Unsuitable bases (DGUV 208-016: crates, bricks, tables, loose boards): height under the feet.
+BASE_HEIGHTS = {"bricks": 0.071,          # one DIN NF brick (240 x 115 x 71 mm) laid flat under each foot. CONFIRM
+                "crate": 0.30}            # beverage crate, 400 x 300 x 300 mm, under both feet. CONFIRM
+# Set-up faults that make a ladder NOT_OK whatever else is true (sim/hardset.py H13).
+SETUP_FAULTS = ("closed_stepladder_leaning",   # DGUV 208-016: a stepladder must not be used as a leaning ladder
+                "unsuitable_base",             # DGUV 208-016: crates, bricks ...
+                "top_off_wall",                # the top does not rest on anything. CONFIRM (NOT_OK)
+                "half_open_slack_spreader")    # spreader not tensioned: the ladder is not fully opened
+
 
 @dataclass(frozen=True)
 class Box:
@@ -115,10 +128,25 @@ class Ladder:
     outer_width_m: Optional[float] = None       # outer width at the feet
     rail_size_m: Optional[tuple[float, float]] = None   # rail profile (depth towards the aisle, face width)
     standing_height_m: Optional[float] = None   # highest permitted standing height (ground truth only, from the maker's table)
+    # --- set-up faults (hard set H13) ---
+    rung_type: str = ""             # "rung" (Sprosse) | "step" (Stufe); "" = rungs on leaning ladders, steps on standing ones
+    setup_fault: str = ""           # one of SETUP_FAULTS, or ""
+    base_object: str = ""           # "" | "bricks" | "crate": what the feet stand on (BASE_HEIGHTS)
+    top_gap_m: float = 0.0          # leaning ladders: gap between the top and the wall
+    half_open: bool = False         # stepladders: rear half only partly opened, spreader slack
 
     @property
     def base_height_m(self) -> float:
+        if self.base_object:
+            return BASE_HEIGHTS[self.base_object]
         return PALLET_H if self.on_pallet else 0.0
+
+    @property
+    def tread(self) -> str:
+        """'rung' or 'step' (DGUV 208-016: by the depth of the tread)."""
+        if self.rung_type:
+            return self.rung_type
+        return "rung" if self.ladder_type == LEANING or self.checklist_type == "multipurpose" else "step"
 
     @property
     def checklist_type(self) -> str:
@@ -147,9 +175,11 @@ class Ladder:
         """Nothing is wrong and nothing is unknown: only then is "OK" the right answer."""
         s = self.sticker
         label_fine = (s.next_month is not None and not (s.grid_empty or s.dirty or s.torn or s.missing or s.facing_wall))
-        angle_fine = self.ladder_type != LEANING or 65.0 <= self.angle_deg <= 75.0
+        lo, hi = ANGLE_BAND_DEG[self.tread]
+        angle_fine = self.ladder_type != LEANING or lo <= self.angle_deg <= hi
         return (label_fine and angle_fine and not self.on_pallet and not self.lying and not self.spreader_loose
-                and not self.anomalies)
+                and not self.anomalies and not self.setup_fault and not self.base_object and not self.half_open
+                and self.top_gap_m <= 0.0)
 
     @property
     def width_m(self) -> float:
@@ -258,6 +288,8 @@ class Site:
                 "manufacturer": l.manufacturer, "article_number": l.article_number,
                 "rung_count": l.rung_count, "length_m": l.length_m, "n_steps": l.n_steps,
                 "two_sided": l.two_sided, "standing_height_m": l.standing_height_m, "outer_width_m": l.width_m,
+                "rung_type": l.tread, "setup_fault": l.setup_fault, "base_object": l.base_object, "top_gap_m": l.top_gap_m,
+                "half_open": l.half_open,
                 "truth_safe": l.truth_safe and overdue is False,
             })
         return rows

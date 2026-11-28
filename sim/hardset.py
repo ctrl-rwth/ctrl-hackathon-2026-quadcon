@@ -11,6 +11,8 @@
     H10  building_staircase_next_to_ladder                building staircases detected as ladders (DINO, 0.67-0.86)
     H11  distractors_alone                                every distractor of sim/distractors.py on its own
     H12  distractors_beside_ladders                       each one 0.1-0.5 m beside a ladder
+    H13  set_up_faults                                    closed stepladder leaning, bricks, crate, top off the wall,
+                                                          half open with a slack spreader, Stufenanlegeleiter at 72 deg
     REG01-REG03                                           the standard sites default, s1, s2 (regression)
 
 `run_site` drives no robot: the camera is put at each pose of the site's passes (the robot
@@ -31,6 +33,7 @@ for what counts as a Tritt. Everything else is our guess and marked CONFIRM.
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 import shutil
@@ -316,6 +319,29 @@ def h12() -> HardSite:
                     tuple(passes))
 
 
+def h13() -> HardSite:
+    """Set-up faults: each ladder is NOT_OK by the facts (truth.gt_verdict), whatever the label says."""
+    closed = guenzburger("F1", 30, 8, (1.8, 8.0), -90.0, 70.0, "stepladder closed and leaning on a wall")
+    closed = dataclasses.replace(closed, kind="step", rung_type="step", setup_fault="closed_stepladder_leaning",
+                                 outer_width_m=L.STEP_WIDTH)
+    bricks = guenzburger("F2", 31, 10, (4.6, 8.0), -90.0, 70.0, "leaning ladder standing on bricks",
+                         base_object="bricks", setup_fault="unsuitable_base")
+    crate = L.Ladder("F3", 32, L.STEP, "stepladder standing on a crate", "hardset", (12.4, 3.0), -90.0, 1.5, kind="step",
+                     base_object="crate", setup_fault="unsuitable_base", sticker=OK_LABEL, label_height=L.DEFAULT_LABEL_HEIGHT)
+    off = guenzburger("F4", 33, 10, (7.4, 8.0), -90.0, 70.0, "top 0.1 m off the wall", setup_fault="top_off_wall")
+    gap = 0.10                                                     # CONFIRM (NOT_OK for any gap)
+    off = dataclasses.replace(off, xy=(off.xy[0], off.xy[1] - gap), top_gap_m=gap)
+    half = L.Ladder("F5", 34, L.STEP, "stepladder half open, spreader slack", "hardset", (3.0, 3.0), -90.0, 1.9, kind="step",
+                    half_open=True, setup_fault="half_open_slack_spreader", sticker=OK_LABEL, label_height=L.DEFAULT_LABEL_HEIGHT)
+    # Leaning ladder with steps (Stufenanlegeleiter) at 72 deg: inside 65-75 for rungs, outside 60-70 for steps.
+    stufen = guenzburger("F6", 35, 10, (10.2, 8.0), -90.0, 72.0, "Stufenanlegeleiter at 72 deg (DGUV: 60-70 for steps)",
+                         rung_type="step")
+    ladders_ = (closed, bricks, off, stufen, half, crate)
+    s = site("H13 set_up_faults", 14.0, 8.0, ladders=ladders_, start=(1.0, 1.0, 0.0))
+    return HardSite("H13", "set_up_faults", "set-up faults the label cannot show: each one NOT_OK by the facts", s,
+                    tuple(front_pass(l) for l in ladders_))
+
+
 def regression(name: str) -> HardSite:
     from . import generate
     base = generate.get_site(REG_SITES[name])
@@ -323,7 +349,7 @@ def regression(name: str) -> HardSite:
     return HardSite(name, f"copy of {REG_SITES[name]}", "regression: today's standard site", base, tuple(passes))
 
 
-BUILDERS = {"H04": h04, "H05": h05, "H06": h06, "H07": h07, "H08": h08, "H09": h09, "H10": h10, "H11": h11, "H12": h12,
+BUILDERS = {"H04": h04, "H05": h05, "H06": h06, "H07": h07, "H08": h08, "H09": h09, "H10": h10, "H11": h11, "H12": h12, "H13": h13,
             **{k: (lambda k=k: regression(k)) for k in REG_SITES}}
 NAMES = tuple(BUILDERS)
 

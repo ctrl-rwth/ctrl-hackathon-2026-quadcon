@@ -16,7 +16,7 @@ _spec = importlib.util.spec_from_file_location("evaluate_tool", ROOT / "tools" /
 evaluate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(evaluate)
 
-NAMED = ("H04", "H05", "H06", "H07", "H08", "H09", "H10", "H11", "H12")
+NAMED = ("H04", "H05", "H06", "H07", "H08", "H09", "H10", "H11", "H12", "H13")
 
 
 def test_all_named_sites_exist():
@@ -150,3 +150,40 @@ def test_distractors_stand_at_the_stated_gap_beside_their_ladder():
         _, width = D.front_size(kind)
         across = abs(d.center[0] - lad.footprint()[0][0])            # all face south: "beside" is along x
         assert across - lad.width_m / 2 - width / 2 == pytest.approx(gap, abs=1e-6)
+
+
+def test_every_set_up_fault_is_not_ok_by_the_facts():
+    for lad in hardset.get("H13").site.ladders:
+        verdict, why = truth.gt_verdict(lad)
+        assert verdict == "NOT_OK" and why, lad.ladder_id
+        assert not lad.truth_safe
+    assert {l.setup_fault for l in hardset.get("H13").site.ladders} >= set(L.SETUP_FAULTS)
+
+
+def test_angle_band_follows_the_tread_dguv_208_016():
+    rung = hardset.guenzburger("R", 1, 10, (0, 0), 0, 72.0, "r")
+    step = hardset.guenzburger("S", 2, 10, (0, 0), 0, 72.0, "s", rung_type="step")
+    assert rung.tread == "rung" and rung.truth_safe and truth.gt_verdict(rung)[0] == "OK"
+    assert step.tread == "step" and not step.truth_safe and truth.gt_verdict(step)[0] == "NOT_OK"
+    assert truth.gt_verdict(hardset.guenzburger("T", 3, 10, (0, 0), 0, 65.0, "t", rung_type="step"))[0] == "OK"
+    treads = [p for p in ladders.ladder_parts(step) if p.name.startswith("rung_")]
+    assert all(2 * p.half_size[0] == pytest.approx(L.STEP_MIN_DEPTH_M) for p in treads)       # 80 mm: a step
+    assert all(L.default_site().ladders[k].tread == "rung" for k in (0, 1, 2, 3))              # old sites unchanged
+
+
+def test_half_open_stepladder_and_unsuitable_bases(tmp_path):
+    hs = hardset.get("H13")
+    half = hs.site.ladder("F5")
+    full = L.Ladder(**{**half.__dict__, "half_open": False, "setup_fault": ""})
+    rear = lambda lad: next(p for p in ladders.ladder_parts(lad) if p.name == "rear_rail_l")
+    assert rear(half).pos[0] > rear(full).pos[0] + 0.1                    # rear feet stand closer in
+    chain = [p for p in ladders.ladder_parts(half) if p.name.startswith("strap_l_")]
+    assert len(chain) == 6 and all(p.shape == "capsule" for p in chain)
+    assert min(p.pos[2] for p in chain) < chain[0].pos[2] - 0.05           # it sags
+    assert hs.site.ladder("F2").base_height_m == L.BASE_HEIGHTS["bricks"]
+    assert hs.site.ladder("F3").base_height_m == L.BASE_HEIGHTS["crate"]
+    files = textures.write_all(hs.site, tmp_path / "tex")
+    m = mujoco.MjModel.from_xml_string(scene.site_xml(hs.site, files))
+    names = [m.geom(i).name for i in range(m.ngeom)]
+    assert "base_F2/brick_l" in names and "base_F3/crate" in names
+    assert hs.site.ladder("F4").top_gap_m == pytest.approx(0.10)

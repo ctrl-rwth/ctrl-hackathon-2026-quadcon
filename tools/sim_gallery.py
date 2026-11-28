@@ -82,7 +82,7 @@ def main() -> int:
             row = rows[lad.ladder_id]
             steps = f"  {lad.n_steps} steps" + (" x2" if lad.two_sided else "") if lad.n_steps else ""
             caption(img, f"{lad.ladder_id}  {row['kind']}{steps}  {lad.material}  {lad.length_m:.2f} m",
-                    f"{lad.state} | label {lad.label_variant} at {lad.label_height}", row["truth_verdict"], VERDICT_COLOUR[row["truth_verdict"]])
+                    f"{lad.state} | label {lad.label_variant} at {lad.label_height}", row["gt_verdict"], VERDICT_COLOUR[row["gt_verdict"]])
             tiles.append(img)
         objects = [o for o in truth.object_rows(site) if o["class"] not in ("wall",)] if is_hard else []
         for o in objects:                                   # the hard set: everything that is not a ladder
