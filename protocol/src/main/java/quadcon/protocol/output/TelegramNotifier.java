@@ -90,6 +90,8 @@ public final class TelegramNotifier implements AutoCloseable {
     private final ExecutorService executor;
     private final List<String> errors = Collections.synchronizedList(new ArrayList<>());
     private CompletableFuture<Void> last = CompletableFuture.completedFuture(null);
+    /** Set per ladder on the sending thread: OK results of the control room arrive without sound. */
+    private volatile boolean silent;
 
     /**
      * @param log receives every error as one line (e.g. stderr); called on the background thread
@@ -133,7 +135,25 @@ public final class TelegramNotifier implements AutoCloseable {
      * @return completes when this ladder is sent (or failed); never completes exceptionally
      */
     public synchronized CompletableFuture<Void> notifyLadderAsync(LadderResult result, Path pdf, String location) {
-        CompletableFuture<Void> f = CompletableFuture.runAsync(() -> notifyLadder(result, pdf, location), executor)
+        return notifyLadderAsync(result, pdf, location, Extras.NONE);
+    }
+
+    /**
+     * Options of the web control room.
+     *
+     * @param simulated  every message starts with "[SIMULATION]" (simulated data is never sent as real)
+     * @param link       URL of the ladder in the control room, or null
+     * @param silentOk   an OK result arrives without sound (disable_notification); NOT OK always with sound
+     */
+    public record Extras(boolean simulated, String link, boolean silentOk) {
+        public static final Extras NONE = new Extras(false, null, false);
+    }
+
+    /** As {@link #notifyLadderAsync(LadderResult, Path, String)}, with the control room's options. */
+    public synchronized CompletableFuture<Void> notifyLadderAsync(LadderResult result, Path pdf, String location,
+                                                                  Extras extras) {
+        Extras x = extras == null ? Extras.NONE : extras;
+        CompletableFuture<Void> f = CompletableFuture.runAsync(() -> notifyLadder(result, pdf, location, x), executor)
                 .exceptionally(e -> {
                     error("Leiter " + result.ladderId() + ": unerwarteter Fehler (" + e.getClass().getSimpleName() + ")");
                     return null;
@@ -189,8 +209,20 @@ public final class TelegramNotifier implements AutoCloseable {
 
     /** Synchronous: text, PDF, photos. Never throws. */
     void notifyLadder(LadderResult r, Path pdf, String location) {
+        notifyLadder(r, pdf, location, Extras.NONE);
+    }
+
+    void notifyLadder(LadderResult r, Path pdf, String location, Extras x) {
         String what = "Leiter " + r.ladderId();
-        sendMessage(message(r, location, OffsetDateTime.now(ZONE)), what + " Text");
+        silent = x.silentOk() && r.verdict() == Verdict.OK;
+        String text = message(r, location, OffsetDateTime.now(ZONE));
+        if (x.link() != null && !x.link().isBlank()) {
+            text = text + "\n\n<a href=\"" + html(x.link()) + "\">Im Leitstand ansehen</a>";
+        }
+        if (x.simulated()) {
+            text = "<b>[SIMULATION]</b> Keine echten Messdaten.\n\n" + text;
+        }
+        sendMessage(text, what + " Text");
         if (pdf != null) {
             sendDocument(pdf, "📄 Prüfprotokoll Leiter <b>" + html(r.ladderId()) + "</b>");
         } else {
@@ -407,6 +439,9 @@ public final class TelegramNotifier implements AutoCloseable {
         m.field("chat_id", chatId);
         m.field("text", html);
         m.field("parse_mode", "HTML");
+        if (silent) {
+            m.field("disable_notification", "true");
+        }
         post("sendMessage", m, what);
     }
 
@@ -427,6 +462,9 @@ public final class TelegramNotifier implements AutoCloseable {
         m.field("chat_id", chatId);
         m.field("caption", captionHtml);
         m.field("parse_mode", "HTML");
+        if (silent) {
+            m.field("disable_notification", "true");
+        }
         m.file("document", name, "application/pdf", data);
         post("sendDocument", m, name);
     }
@@ -448,6 +486,9 @@ public final class TelegramNotifier implements AutoCloseable {
         m.field("chat_id", chatId);
         m.field("caption", captionHtml);
         m.field("parse_mode", "HTML");
+        if (silent) {
+            m.field("disable_notification", "true");
+        }
         m.file("photo", p.name(), p.type(), p.data());
         post("sendPhoto", m, name);
     }
