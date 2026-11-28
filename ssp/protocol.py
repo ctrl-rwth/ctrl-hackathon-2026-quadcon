@@ -4,8 +4,9 @@ from __future__ import annotations
 import datetime as dt
 import html
 
+from . import checklist as C
 from .decide import V_CHECK, V_NOT_OK, V_OK
-from .record import CRITERIA, DEFECT, NOT_ASSESSED, OK, UNCERTAIN, LadderRecord
+from .record import CRITERIA, DEFECT, NOT_APPLICABLE, NOT_ASSESSED, OK, UNCERTAIN, LadderRecord
 
 _CSS = """
 :root{--bg:#f3f4f1;--card:#fff;--ink:#1d2320;--muted:#5b655f;--line:#d6dad4;--ok:#1b7745;--oks:#e0f1e6;
@@ -20,11 +21,13 @@ main{max-width:1000px;margin:0 auto;padding:24px 16px 60px}h1{font-size:26px;mar
 table{border-collapse:collapse;width:100%;margin:10px 0}th,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line)}
 th{font-weight:600;color:var(--muted);white-space:nowrap}.s{font-weight:600;white-space:nowrap}
 .s-ok{color:var(--ok)}.s-defect{color:var(--bad)}.s-uncertain{color:var(--chk)}.s-not_assessed{color:var(--na)}
+.s-not_applicable{color:var(--na);font-weight:400}.grp td{background:var(--nas);font-weight:600}.small{color:var(--muted);font-size:13px}
 .photos{display:flex;gap:8px;flex-wrap:wrap}.photos img{height:150px;border:1px solid var(--line)}
 ul{margin:6px 0 0;padding-left:20px}.de{color:var(--muted)}
 """
 
-_STATUS_TEXT = {OK: "OK", DEFECT: "Defect", UNCERTAIN: "Uncertain", NOT_ASSESSED: "Not assessed by robot"}
+_STATUS_TEXT = {OK: "OK", DEFECT: "Defect", UNCERTAIN: "Uncertain", NOT_ASSESSED: "Not assessed by robot",
+                NOT_APPLICABLE: "Not applicable"}
 _VERDICT_TEXT = {V_OK: "OK to use", V_CHECK: "Please check", V_NOT_OK: "Not OK"}
 
 
@@ -57,10 +60,32 @@ def _sticker_text(r: LadderRecord) -> str:
 def _card(r: LadderRecord, photo_dir: str) -> str:
     v = r.verdict or V_CHECK
     rows = []
-    for key, (de, en) in CRITERIA.items():
-        c = r.criteria[key]
-        rows.append(f'<tr><td>{_e(en)}<br><span class="de">{_e(de)}</span></td>'
-                    f'<td class="s s-{c.status}">{_STATUS_TEXT[c.status]}</td><td>{_e(c.note)}{_imgs(c.evidence, photo_dir)}</td></tr>')
+    if r.items:                                   # full checklist: one row per sub-item
+        for group, (number, heading) in C.GROUPS.items():
+            rows.append(f'<tr class="grp"><td colspan="3">{number}. {_e(heading)}</td></tr>')
+            for item in (i for i in C.ITEMS if i.group == group):
+                c = r.items.get(item.id)
+                if c is None:
+                    continue
+                conf = f' <span class="small">{c.confidence:.2f} · {_e(c.source)}</span>' if c.confidence is not None else ""
+                rows.append(f'<tr><td>{item.number} {_e(item.german)}<br><span class="de">{_e(item.english)}</span></td>'
+                            f'<td class="s s-{c.status}">{_STATUS_TEXT[c.status]}{conf}</td>'
+                            f'<td>{_e(c.note)}{_imgs(c.evidence[:1], photo_dir)}</td></tr>')
+    else:
+        for key, (de, en) in CRITERIA.items():
+            c = r.criteria[key]
+            rows.append(f'<tr><td>{_e(en)}<br><span class="de">{_e(de)}</span></td>'
+                        f'<td class="s s-{c.status}">{_STATUS_TEXT[c.status]}</td><td>{_e(c.note)}{_imgs(c.evidence, photo_dir)}</td></tr>')
+    result = C.RESULTS.get(r.result, "— (no box ticked)")
+    remarks = "".join(f"<li>{_e(x)}</li>" for x in r.remarks)
+    person = "".join(f"<li>{_e(x)}</li>" for x in r.open_for_person)
+    extra = ""
+    if r.items or r.remarks:
+        extra = (f'<strong>8. Kontrollergebnis</strong>: {_e(result)}'
+                 + (f'<ul>{remarks}</ul>' if remarks else "")
+                 + (f'<strong>To be completed by a person</strong><ul class="small">{person}</ul>' if person else ""))
+    ladder_type = C.LADDER_TYPES.get(r.ladder_type, r.ladder_type)
+    length = "—" if r.length_m is None else f"{r.length_m:.2f} m"
     angle = "—"
     if r.angle.value_deg is not None:
         sig = f" ± {r.angle.sigma_deg:.1f}°" if r.angle.sigma_deg is not None else ""
@@ -71,14 +96,16 @@ def _card(r: LadderRecord, photo_dir: str) -> str:
     return f"""<section class="card" id="{_e(r.ladder_id)}">
 <div class="head"><h2>{_e(r.ladder_id)}</h2><span class="pill {v}">{_VERDICT_TEXT[v]}</span></div>
 <table>
-<tr><th>Inventory number</th><td>{_e(r.inventory_number) or '—'}</td><th>Type</th><td>{_e(r.ladder_type)}</td></tr>
-<tr><th>Material</th><td>{_e(r.material) or '—'}</td><th>Rungs/steps</th><td>{_e(r.rung_count) or '—'}</td></tr>
-<tr><th>Manufacturer</th><td>{_e(r.manufacturer) or '—'}</td><th>Position</th><td>{pos}</td></tr>
+<tr><th>Inventory number</th><td>{_e(r.inventory_number) or '—'}</td><th>Type</th><td>{_e(ladder_type)}</td></tr>
+<tr><th>Material</th><td>{_e(C.MATERIALS.get(r.material, r.material)) or '—'}</td><th>Rungs/steps</th><td>{_e(r.rung_count) or '—'}</td></tr>
+<tr><th>Manufacturer</th><td>{_e(r.manufacturer) or '—'}</td><th>Article/type no.</th><td>{_e(r.article_number) or '—'}</td></tr>
+<tr><th>Length</th><td>{length}</td><th>Position</th><td>{pos}</td></tr>
 <tr><th>Inspection sticker</th><td>{_e(_sticker_text(r))}{_imgs(r.sticker.evidence, photo_dir)}</td><th>Seen</th><td>{_e(r.last_seen) or '—'}</td></tr>
 <tr><th>Leaning angle</th><td>{angle}{_imgs(r.angle.evidence, photo_dir)}</td><th>Base</th><td>{base}</td></tr>
 </table>
 <table><tr><th>Criterion</th><th>Result</th><th>Remark and evidence</th></tr>{''.join(rows)}</table>
 <strong>Why this result</strong><ul>{reasons}</ul>
+{extra}
 {_imgs(r.photos, photo_dir)}
 </section>"""
 
