@@ -3,7 +3,8 @@
 `tools/sim_patrol_live.py` (and so `tools/sim_patrol_docker.sh`) writes two files into
 `<out>/scene3d/` **while the patrol runs**, rewritten every 10 s of patrol, atomically (a reader never
 sees half a file). A web page can poll them to show the patrol live, and read the same files after
-the patrol for the final picture.
+the patrol for the final picture. `tools/patrol_view.py <out>` is a small example reader: it draws
+the patrol live in a terminal from these two files only.
 
 ## `map_points.ply`: everything the LiDAR has seen so far
 
