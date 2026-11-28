@@ -2,6 +2,7 @@
 .env
 .env.*
 *.env
+*.key
 secrets/
 config/robot.yaml
 
@@ -18,6 +19,8 @@ __pycache__/
 
 # Run output and large data (not in git)
 out/
+images/
+results_dino/
 data/
 runs/
 bags/

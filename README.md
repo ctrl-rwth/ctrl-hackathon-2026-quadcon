@@ -100,6 +100,7 @@ map is the floor plan. `NIGHT_REPORT.md` has the numbers and what they do and do
 
 The visual pipeline from `main` uses Grounding DINO to find a ladder and GPT‑4.1 to inspect its crop.
 Install the optional dependencies, build the protocol JAR, and set `OPENAI_API_KEY` in your environment.
+The original [standalone visual model guide](docs/VISUAL_MODEL.md) covers the folder-based `main.py` script.
 
 ```sh
 python -m pip install -r requirements-vision.txt
