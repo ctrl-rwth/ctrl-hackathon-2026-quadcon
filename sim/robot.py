@@ -26,12 +26,13 @@ import cv2
 import mujoco
 import numpy as np
 
+from ssp.motion import rotation_vector
+
 from . import layout as L
 from . import scene
 from . import sensors as S
 
 ROBOT_RADIUS = 0.42               # m, circle around the body incl. legs, used for collision
-IMU_ACCEL_SIGMA = (0.95, 1.29, 2.33)   # m/s^2, standard deviation of the bag's IMU acceleration while walking
 G = 9.81
 
 
@@ -111,6 +112,7 @@ class SimRobot:
         self._attitude = (0.0, 0.0)                            # pitch, roll of the body, rad
         self.set_pose(self.pose.x, self.pose.y, self.pose.yaw)
         self._imu_prev = self._imu_state()
+        self._imu_velocity = np.zeros(3)
 
     # ------------------------------------------------------------------ setup
     @staticmethod
@@ -366,29 +368,54 @@ class SimRobot:
                 "origin_world": origin0, "R_world_lidar": R0}
 
     # ------------------------------------------------------------------ imu
-    def _imu_state(self) -> tuple[float, float, float, float]:
-        return self.time, self.pose.yaw, self._attitude[0], self._attitude[1]
+    def _imu_state(self) -> tuple[float, float, float, float, np.ndarray]:
+        height = self.base_z + self._sway(self._phase, self._stepping)[2]
+        return self.time, self.pose.yaw, self._attitude[0], self._attitude[1], np.array([self.pose.x, self.pose.y, height])
 
     def imu_since_last_call(self) -> list[tuple]:
-        """IMU samples at `imu_hz` covering the time since the previous call. Each row:
-        (stamp, qx, qy, qz, qw, wx, wy, wz, ax, ay, az). The IMU frame is the body frame
-        (x forward, y left, z up). CONFIRM: where the real Xsens sits and how it is turned."""
-        t0, yaw0, pitch0, roll0 = self._imu_prev
-        t1, yaw1, pitch1, roll1 = self._imu_state()
-        self._imu_prev = (t1, yaw1, pitch1, roll1)
-        n = int(round((t1 - t0) * self.sensors.imu_hz))
+        """IMU samples at `imu_hz` covering the time since the previous call, in the layout of
+        the organisers' imu.csv: (stamp, qx, qy, qz, qw, wx, wy, wz, ax, ay, az).
+
+            orientation       world from IMU, as the Xsens' filter reports it (exact here)
+            angular velocity  rad/s in the IMU frame: the rotation between two samples divided
+                              by their spacing, which is what a gyroscope measures, plus the
+                              sensor's constant error and noise
+            acceleration      m/s^2 in the IMU frame, what an accelerometer measures: +g upwards
+                              at rest, plus the body's own acceleration (its change of velocity
+                              since the last call, spread over the interval), plus noise at the
+                              level seen in the bag at rest or while walking
+
+        The IMU is mounted as `sensors.imu_mount_rpy_deg` says and sits at the body's centre
+        (no lever arm: where the real Xsens sits is not known). Nothing outside the simulator
+        is told the mounting."""
+        s = self.sensors
+        t0, yaw0, pitch0, roll0, p0 = self._imu_prev
+        t1, yaw1, pitch1, roll1, p1 = self._imu_state()
+        self._imu_prev = (t1, yaw1, pitch1, roll1, p1)
+        n = int(round((t1 - t0) * s.imu_hz))
         if n <= 0:
+            self._imu_velocity = np.zeros(3)                         # no time has passed: the robot was put somewhere
             return []
+        roll_m, pitch_m, yaw_m = (math.radians(v) for v in s.imu_mount_rpy_deg)
+        mount = _rot_zyx(yaw_m, pitch_m, roll_m)                     # IMU axes in the body frame
         dyaw = wrap_angle(yaw1 - yaw0)
-        rates = (roll1 - roll0) / (t1 - t0), (pitch1 - pitch0) / (t1 - t0), dyaw / (t1 - t0)
+        velocity = (p1 - p0) / (t1 - t0)
+        accel_world = (velocity - self._imu_velocity) / (t1 - t0) + np.array([0.0, 0.0, G])
+        self._imu_velocity = velocity
+        sigma_acc = s.imu_accel_sigma_walking if self._stepping > 0 else s.imu_accel_sigma_resting
+        bias, sigma_gyro = np.radians(s.imu_gyro_bias_dps), np.radians(s.imu_gyro_sigma_dps)
+        dt = (t1 - t0) / n
+        before = _rot_zyx(yaw0, pitch0, roll0) @ mount
         rows = []
         for k in range(n):
             f = (k + 1) / n
-            R = _rot_zyx(yaw0 + f * dyaw, pitch0 + f * (pitch1 - pitch0), roll0 + f * (roll1 - roll0))
+            R = _rot_zyx(yaw0 + f * dyaw, pitch0 + f * (pitch1 - pitch0), roll0 + f * (roll1 - roll0)) @ mount
             q = np.zeros(4)
             mujoco.mju_mat2Quat(q, R.reshape(9))                         # w x y z
-            acc = R.T @ np.array([0.0, 0.0, G]) + self.rng.normal(0.0, IMU_ACCEL_SIGMA)
-            rows.append((t0 + f * (t1 - t0), q[1], q[2], q[3], q[0], *rates, *acc))
+            rate = rotation_vector(before.T @ R) / dt + bias + self.rng.normal(0.0, 1.0, 3) * sigma_gyro
+            acc = R.T @ accel_world + self.rng.normal(0.0, 1.0, 3) * np.asarray(sigma_acc)
+            rows.append((t0 + f * (t1 - t0), q[1], q[2], q[3], q[0], *rate, *acc))
+            before = R
         return rows
 
     # ------------------------------------------------------------------ misc

@@ -100,6 +100,12 @@ class Sensors:
     sway_pitch_deg: float = 0.0
     sway_roll_deg: float = 0.0
     sway_height_m: float = 0.0
+    # IMU. Rows have the layout of the bag's imu.csv; see SimRobot.imu_since_last_call.
+    imu_gyro_bias_dps: tuple = (0.0, 0.0, 0.0)          # constant error of the angular velocity, deg/s per axis
+    imu_gyro_sigma_dps: tuple = (0.0, 0.0, 0.0)         # noise of each sample
+    imu_accel_sigma_resting: tuple = (0.0, 0.0, 0.0)    # m/s^2 per sample, robot at rest
+    imu_accel_sigma_walking: tuple = (0.0, 0.0, 0.0)    # m/s^2 per sample while walking
+    imu_mount_rpy_deg: tuple = (0.0, 0.0, 0.0)          # how the IMU sits in the body: roll, pitch, yaw
 
     def depth_sigma_m(self, z):
         return z * z * self.depth_disparity_sigma_px / (self.depth.fx * self.stereo_baseline_m)
@@ -133,6 +139,16 @@ BAG = Sensors(
     colour_lateral_m=-0.012,             # housing centred on the LiDAR (photo), colour sensor 11.6 mm right of centre. CONFIRM
     camera_pitch_down_deg=0.4,           # same plane fit: median +0.38 deg
     sway_pitch_deg=0.9, sway_roll_deg=0.8, sway_height_m=0.018,   # half the 5-95 % spread of that fit
+    # The first 0.9 s of the bag, the robot at rest (acceleration noise 0.01 m/s^2): mean and
+    # standard deviation of the angular velocity and of the acceleration. One second of one
+    # recording, and the mean may be the robot settling rather than a bias. CONFIRM
+    imu_gyro_bias_dps=(0.90, 0.15, 0.26), imu_gyro_sigma_dps=(0.26, 0.04, 0.06),
+    imu_accel_sigma_resting=(0.005, 0.004, 0.012),
+    imu_accel_sigma_walking=(0.95, 1.29, 2.33),         # whole bag, walking: the motion and the step impacts together
+    # The real mounting is not known: nothing in the bag links imu_link to anything (at rest the
+    # real IMU's z axis is 1.8 deg off the vertical). This mounting is made up on purpose and is
+    # told to nobody: the navigation must work without it.
+    imu_mount_rpy_deg=(2.0, -3.0, 35.0),
 )
 
 # ---------------------------------------------------------------------------------------------
@@ -168,7 +184,8 @@ def ideal(sensors: Sensors) -> Sensors:
     return replace(sensors, depth_disparity_sigma_px=0.0, depth_fattening_px=0, depth_speckle_share=0.0,
                    stereo_shadow=False, exposure_s=0.0, gain_spread=0.0, pixel_noise=0.0,
                    lidar_range_sigma_m=0.0, lidar_dropout=0.0, sway_pitch_deg=0.0, sway_roll_deg=0.0,
-                   sway_height_m=0.0)
+                   sway_height_m=0.0, imu_gyro_bias_dps=(0.0, 0.0, 0.0), imu_gyro_sigma_dps=(0.0, 0.0, 0.0),
+                   imu_accel_sigma_resting=(0.0, 0.0, 0.0), imu_accel_sigma_walking=(0.0, 0.0, 0.0))
 
 
 # ---------------------------------------------------------------------------------------------
