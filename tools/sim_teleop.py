@@ -11,6 +11,7 @@ Keys (click the 3D view first):
     LEFT / RIGHT    turn left / right (steps of 0.2 rad/s)
     , / .           sidestep left / right
     ENTER           stop
+    - / =           zoom the window out / in (for a touchpad, where scrolling may not reach the window)
     ;               save one camera frame now (needs --record)
 
 With --record the LiDAR (10 Hz), the IMU and a camera frame every 0.5 s are stored in the layout
@@ -50,6 +51,8 @@ from sim.robot import Pose2D, SimRobot  # noqa: E402
 DT = 0.05
 KEY_RIGHT, KEY_LEFT, KEY_DOWN, KEY_UP, KEY_ENTER = 262, 263, 264, 265, 257
 KEY_COMMA, KEY_PERIOD, KEY_SEMICOLON = 44, 46, 59
+KEY_MINUS, KEY_EQUAL = 45, 61
+ZOOM_STEP, ZOOM_RANGE_M = 1.25, (1.5, 40.0)
 
 
 VIEW_DISTANCE_M, VIEW_ELEVATION_DEG = 4.5, -45.0      # window camera behind and above the robot
@@ -234,7 +237,7 @@ def main() -> int:
         live = LiveView(robot, rrd, not a.no_spawn, a.map)
         print(f"view: saving to {rrd}")
     from sim import markers
-    cmd = {"v": 0.0, "w": 0.0, "lat": 0.0, "snap": False}
+    cmd = {"v": 0.0, "w": 0.0, "lat": 0.0, "snap": False, "zoom": 1.0}
     clamp = lambda x, lim: max(-lim, min(lim, round(x, 2)))
 
     def on_key(key: int) -> None:
@@ -254,6 +257,10 @@ def main() -> int:
             cmd.update(v=0.0, w=0.0, lat=0.0)
         elif key == KEY_SEMICOLON:
             cmd["snap"] = True
+        elif key == KEY_MINUS:
+            cmd["zoom"] *= ZOOM_STEP
+        elif key == KEY_EQUAL:
+            cmd["zoom"] /= ZOOM_STEP
 
     print(__doc__)
     tick, t_end = 0, time.monotonic() + a.seconds if a.seconds else None
@@ -298,6 +305,9 @@ def main() -> int:
                     live.frame(frame)
             cmd["snap"] = False
             with viewer.lock():
+                if cmd["zoom"] != 1.0:
+                    viewer.cam.distance = float(np.clip(viewer.cam.distance * cmd["zoom"], *ZOOM_RANGE_M))
+                    cmd["zoom"] = 1.0
                 keep_in_view(robot.model, robot.data, viewer.cam, robot.base_id)
             viewer.sync()
             time.sleep(max(0.0, DT - (time.perf_counter() - t0)))
