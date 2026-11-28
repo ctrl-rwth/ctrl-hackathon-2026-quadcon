@@ -9,6 +9,8 @@
                                                           the exit door, a first-aid box, a slatted chair
     H09  stepladder_and_stool_types                       type never set: a leaning angle for a stepladder and a stool
     H10  building_staircase_next_to_ladder                building staircases detected as ladders (DINO, 0.67-0.86)
+    H11  distractors_alone                                every distractor of sim/distractors.py on its own
+    H12  distractors_beside_ladders                       each one 0.1-0.5 m beside a ladder
     REG01-REG03                                           the standard sites default, s1, s2 (regression)
 
 `run_site` drives no robot: the camera is put at each pose of the site's passes (the robot
@@ -261,6 +263,59 @@ def h10() -> HardSite:
     return HardSite("H10", "building_staircase_next_to_ladder", "building staircases detected as ladders (0.67-0.86) by DINO", s, passes)
 
 
+def h11() -> HardSite:
+    """Every distractor kind alone, in two rows facing the middle of the room."""
+    kinds = [k for k in D.KINDS if k != "staircase"]
+    things, passes = [], []
+    for i, kind in enumerate(kinds):
+        depth, width = D.front_size(kind)
+        south = i % 2 == 0
+        x = 2.0 + (i // 2) * 3.2
+        y = depth / 2 + 0.05 if south else 9.0 - depth / 2 - 0.05
+        d = D.make(kind, f"{kind}_1", (x, y), 90.0 if south else -90.0)
+        things.append(d)
+        passes.append(Pass((x, y), 90.0 if south else -90.0, note=kind))
+    stair = D.staircase("staircase_1", (16.0 - 2.8, 5.5), 180.0)      # against the east wall, rising east
+    things.append(stair)
+    passes.append(Pass((16.0 - 2.8, 5.5), 180.0, note="staircase"))
+    s = site("H11 distractors_alone", 16.0, 9.0, distractors=things, start=(1.0, 4.5, 0.0))
+    return HardSite("H11", "distractors_alone", "things with rails, bars, slats or steps that are not ladders, each alone", s, tuple(passes))
+
+
+# H12: (distractor kind, gap to the ladder's side in m, ladder at a wall or free-standing). Gaps 0.1-0.5 m. CONFIRM
+BESIDE = (("shelf", 0.1, "wall"), ("pallet_on_edge", 0.4, "wall"), ("radiator", 0.5, "wall"), ("mesh_fence", 0.3, "wall"),
+          ("trestle", 0.2, "free"), ("slatted_chair", 0.3, "free"), ("railing", 0.5, "free"), ("scaffold", 0.15, "free"))
+
+
+def h12() -> HardSite:
+    """Each distractor 0.1-0.5 m beside a ladder: leaning ladders on the north wall, stepladders in a row."""
+    w, dep = 19.0, 9.0
+    ladders_, things, passes = [], [], []
+    wall_x, free_x = 1.5, 1.8
+    for k, (kind, gap, where) in enumerate(BESIDE):
+        depth, width = D.front_size(kind)
+        aid = 20 + k
+        if where == "wall":                                    # north wall, ladder faces south (-90)
+            lad = guenzburger(f"A{k}", aid, 10, (wall_x, dep), -90.0, 70.0, f"leaning ladder, {kind} {gap} m beside it")
+            dx = lad.width_m / 2 + gap + width / 2
+            thing = D.make(kind, f"{kind}_1", (wall_x + dx, dep - depth / 2 - 0.02), -90.0)
+            wall_x += dx + width / 2 + 1.6
+        else:                                                  # free-standing stepladder in the south row, facing south
+            lad = L.Ladder(f"S{k}", aid, L.STEP, f"stepladder, {kind} {gap} m beside it", "hardset", (free_x, 3.2), -90.0, 1.9,
+                           kind="step", sticker=OK_LABEL, label_height=L.DEFAULT_LABEL_HEIGHT)
+            dx = lad.width_m / 2 + gap + width / 2
+            thing = D.make(kind, f"{kind}_1", (free_x + dx, 3.2), -90.0)
+            free_x += dx + width / 2 + 2.0
+        ladders_.append(lad)
+        things.append(thing)
+        mid = ((lad.footprint()[0][0] + thing.center[0]) / 2, (lad.footprint()[0][1] + thing.center[1]) / 2)
+        passes.append(front_pass(lad))
+        passes.append(Pass(mid, -90.0, note=f"{lad.ladder_id} and the {kind}", far=3.4, near=1.8))
+    s = site("H12 distractors_beside_ladders", w, dep, ladders=ladders_, distractors=things, start=(1.0, 1.0, 0.0))
+    return HardSite("H12", "distractors_beside_ladders", "a distractor 0.1-0.5 m beside a ladder: inside its box, or a record of its own", s,
+                    tuple(passes))
+
+
 def regression(name: str) -> HardSite:
     from . import generate
     base = generate.get_site(REG_SITES[name])
@@ -268,7 +323,7 @@ def regression(name: str) -> HardSite:
     return HardSite(name, f"copy of {REG_SITES[name]}", "regression: today's standard site", base, tuple(passes))
 
 
-BUILDERS = {"H04": h04, "H05": h05, "H06": h06, "H07": h07, "H08": h08, "H09": h09, "H10": h10,
+BUILDERS = {"H04": h04, "H05": h05, "H06": h06, "H07": h07, "H08": h08, "H09": h09, "H10": h10, "H11": h11, "H12": h12,
             **{k: (lambda k=k: regression(k)) for k in REG_SITES}}
 NAMES = tuple(BUILDERS)
 

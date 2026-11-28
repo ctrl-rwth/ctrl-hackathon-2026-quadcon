@@ -16,7 +16,7 @@ _spec = importlib.util.spec_from_file_location("evaluate_tool", ROOT / "tools" /
 evaluate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(evaluate)
 
-NAMED = ("H04", "H05", "H06", "H07", "H08", "H09", "H10")
+NAMED = ("H04", "H05", "H06", "H07", "H08", "H09", "H10", "H11", "H12")
 
 
 def test_all_named_sites_exist():
@@ -129,3 +129,24 @@ def test_the_old_evaluation_counts_ok_against_a_please_check_truth_as_false_ok()
     rec = {"ladder_type": "step", "material": "aluminium", "rung_count": 5, "sticker": {"found": True}, "angle": {"value_deg": None},
            "base_height_m": 0.0, "items": {}, "verdict": "OK"}
     assert evaluate.compare(rec, row)["detail"]["false_ok"]
+
+
+def test_every_distractor_kind_builds_and_is_not_a_ladder(tmp_path):
+    hs = hardset.get("H11")
+    assert {d.kind for d in hs.site.distractors} == set(D.KINDS)
+    files = textures.write_all(hs.site, tmp_path / "tex")
+    m = mujoco.MjModel.from_xml_string(scene.site_xml(hs.site, files))
+    names = [m.geom(i).name for i in range(m.ngeom)]
+    for d in hs.site.distractors:
+        assert any(n.startswith(d.name + "/") for n in names), d.kind
+    rows = truth.object_rows(hs.site)
+    assert {r["class"] for r in rows} >= set(D.KINDS) and not any(r["is_ladder"] for r in rows)
+
+
+def test_distractors_stand_at_the_stated_gap_beside_their_ladder():
+    hs = hardset.get("H12")
+    for lad, d, (kind, gap, _) in zip(hs.site.ladders, hs.site.distractors, hardset.BESIDE):
+        assert d.kind == kind and 0.1 <= gap <= 0.5
+        _, width = D.front_size(kind)
+        across = abs(d.center[0] - lad.footprint()[0][0])            # all face south: "beside" is along x
+        assert across - lad.width_m / 2 - width / 2 == pytest.approx(gap, abs=1e-6)
