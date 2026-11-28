@@ -45,10 +45,17 @@ Still to write: the two adapters to the real robot (`LiveSource`, `UnitreeB2` in
 `ssp/interfaces.py`; they say what is missing in `config/robot.yaml`). Not run yet with a real
 model: label reading and the checks from pictures (no API key was available).
 
+Navigation (mapping, localisation, planning, following, the patrol in closed loop, the hand-over
+for the real robot): what runs, what was measured and what is weak is in `NAV_REPORT.md`.
+
 ## The whole pipeline in one command
 
 ```bash
 python tools/run_patrol.py --source sim --site s1 --out out/patrol/s1        # simulated site (default, s1..s5, seed:<n>)
+#   closed loop: the robot steers by its own pose in its own map (--pose estimated --map built, the defaults).
+#   --pose truth / --map floorplan: the simulator's pose or floor plan instead, for comparison only.
+#   --config config/nav.sim.yaml: the simulated robot's size.  --disturb delay|slow|fast|dead_band|slip|people|all
+#   --view: watch it live in Rerun; every run saves <out>/view.rrd either way (--no-rrd to skip)
 python tools/run_patrol.py --source bag --folder out/bag/<name> --out out/patrol/bag   # extracted bag (+ tools/run_odometry.py for poses)
 python tools/run_patrol.py --source live --out out/patrol/live               # not possible yet: prints what is missing
 python tools/evaluate.py out/patrol/s1 out/patrol/s2 --out out/patrol/evaluation.md    # against the simulator's ground truth
@@ -85,6 +92,11 @@ SensorSource -> detector -> measure (floor, angle, base) -> tracker -> label rea
 | `tools/localize_run.py`, `tools/start_pose_sweep.py` | Localise a recorded drive in a map; how wrong the start pose may be. |
 | `ssp/navconfig.py`, `config/nav.yaml` | Settings of the navigation stack: what differs per robot or site (start pose, tape-measure values). A key the code does not know is an error. |
 | `tools/sim_teach.py` | The teleoperator's stand-in: drives a tour of a simulated site and records LiDAR and IMU. |
+| `sim/closedloop.py`, `sim/disturb.py`, `sim/people.py` | The simulated robot as the mission sees a robot (scans, IMU, images in; velocity commands out), the switchable disturbances of the base, people walking through. |
+| `ssp/viz.py`, `tools/view.py` | Live viewer and `.rrd` recording (Rerun): `python tools/view.py out/bag/<name>` replays a recorded folder. It only reads. |
+| `tools/nav_table.py` | One table for the closed-loop runs of several sites. |
+| `ros/`, `tools/bag_dry_run.py`, `HANDOVER.md` | For the real robot: two thin ROS 2 nodes (localise; follow, DRY RUN by default), the recording script, the offline proof on a bag, and one page for the supervisor. |
+| `config/nav.sim.yaml` | The same settings for the simulated robot (a disc of 0.42 m). |
 | `tools/score_map.py`, `tools/score_localization.py`, `sim/score.py` | Scoring against the simulator's truth; nothing in `ssp/` uses them. |
 | `tools/render_dataset.py` | Synthetic ladder pictures with outlines from generated sites (never the evaluation sites). |
 | `tools/train_detector.py`, `tools/eval_detector.py` | Fine-tune the detector on Open Images and synthetic pictures; compare weights on labelled pictures. See `NIGHT_REPORT.md` before using the result. |
@@ -133,7 +145,7 @@ plus a corridor and two rooms, and eight ladders that cover every state in the b
 pip install -r requirements-sim.txt
 tools/fetch_b2_model.sh                    # optional: Unitree's B2 model, 31 MB, BSD-3 (else a box stand-in)
 python tools/sim_tour.py out/sim/run       # scripted patrol -> rgb/, depth/, cloud/, frames.csv, ground_truth.json
-python tools/sim_teleop.py --record out/sim/teleop    # drive it yourself with the arrow keys
+python tools/sim_teleop.py --record out/sim/teleop    # drive it yourself with the arrow keys (--view: sensors live in Rerun)
 ```
 
 | Ladder | Type | State | Where |
