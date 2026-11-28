@@ -271,6 +271,7 @@ class SceneMeasurement:
     n_points: int = 0
     notes: tuple[str, ...] = ()
     fill: float | None = None                # share of the kept points' outline in the image that they cover (None: not known)
+    base_doubt: bool = False                 # something wide or level at the base: this view speaks against "stands on the floor"
 
 
 def outline_fill(points: np.ndarray, sample_area: float) -> float:
@@ -413,8 +414,10 @@ def segment_ladder(points: np.ndarray, heights: np.ndarray, up: np.ndarray,
 
 
 def _what_it_stands_on(points: np.ndarray, heights: np.ndarray, up: np.ndarray, ladder: np.ndarray,
-                       wall: np.ndarray) -> tuple[float | None, bool, list[str]]:
-    """Height of the ladder's feet above the floor: (base height or None, on a raised surface?, notes).
+                       wall: np.ndarray) -> tuple[float | None, bool, list[str], bool]:
+    """Height of the ladder's feet above the floor: (base height or None, on a raised surface?,
+    notes, doubt). `doubt` is set when the view shows something that could be a pallet without
+    proving it; other views of the same ladder must then not conclude "on the floor".
 
     A pallet top is a large flat patch at one height. The ladder stands on it if the rails just
     above that height are over the patch and do not continue below it outside the patch (a
@@ -455,7 +458,7 @@ def _what_it_stands_on(points: np.ndarray, heights: np.ndarray, up: np.ndarray, 
                 # A few centimetres above the floor band is where floor noise and the shadow at
                 # the ladder's feet end up. Not a pallet, but not proof of bare floor either.
                 notes.append(f"low level patch at {slab_h * 100:.0f} cm: floor noise or a thin board, cannot tell")
-                return None, False, notes
+                return None, False, notes, True
             slab_cells = {tuple(c) for c in uniq[level]}
             above = points[ladder][(hL > slab_h + 0.03) & (hL < slab_h + 0.30)]
             below = points[ladder][(hL > FLOOR_BAND_M) & (hL < slab_h - 0.04)]
@@ -463,7 +466,7 @@ def _what_it_stands_on(points: np.ndarray, heights: np.ndarray, up: np.ndarray, 
             outside_below = len(below) * (1.0 - share_near(below, slab_cells, 2)) if len(below) else 0.0
             if len(above) >= 20 and over_slab >= 0.4 and outside_below < 0.3 * len(above):
                 notes.append(f"horizontal surface of {area:.2f} m2 at {slab_h * 100:.0f} cm under the ladder")
-                return slab_h, True, notes
+                return slab_h, True, notes, False
 
     k = min(len(hL) - 1, max(5, len(hL) // 400))
     lowest = float(np.partition(hL, k)[k])                # lowest ladder point, ignoring a few stray ones
@@ -478,16 +481,16 @@ def _what_it_stands_on(points: np.ndarray, heights: np.ndarray, up: np.ndarray, 
         bins = len(np.unique(np.floor((base @ side) / SLAB_CELL_M).astype(np.int64)))
         if bins > FEET_MAX_BINS:
             notes.append(f"something {bins * SLAB_CELL_M:.1f} m wide at the base: a pallet edge or a box, cannot tell")
-            return None, False, notes
-        return 0.0, False, notes                          # the ladder's lowest points merge into the floor
+            return None, False, notes, True
+        return 0.0, False, notes, False                   # the ladder's lowest points merge into the floor
     if floor_seen > 40:
         # The lowest point we kept is above a floor we can see. That is either a ladder on
         # something small, or (far more often, on real boxes) a box or a segmentation that
         # caught only the upper part. We cannot tell, so we do not report a height.
         notes.append(f"lowest ladder point kept is {lowest * 100:.0f} cm above the floor: cannot tell what it stands on")
-        return None, False, notes
+        return None, False, notes, False
     notes.append("feet not in view")
-    return None, False, notes
+    return None, False, notes, False
 
 
 def measure_scene(points: np.ndarray, floor, min_points: int = 150, min_length_m: float = 0.6,
@@ -546,13 +549,13 @@ def measure_scene(points: np.ndarray, floor, min_points: int = 150, min_length_m
         return SceneMeasurement(False, "nothing measurable inside the detector's box: position from the nearest thing beside it",
                                 range_m=range_m, n_points=n, top_height_m=float(hm.max()),
                                 foot_xyz=points[mask][hm <= np.percentile(hm, 20)].mean(axis=0))
-    base_height, on_slab, notes = _what_it_stands_on(points, heights, up, mask, info["wall"])
+    base_height, on_slab, notes, base_doubt = _what_it_stands_on(points, heights, up, mask, info["wall"])
     L, hL = points[mask], heights[mask]
     if on_slab:                                           # measure the ladder itself, not the pallet's edge
         L, hL = L[hL > base_height + 0.03], hL[hL > base_height + 0.03]
     if len(L) < min_points:
         return SceneMeasurement(False, "too few points above what the ladder stands on", base_height_m=base_height,
-                                stands_on_slab=on_slab, n_points=len(L), notes=tuple(notes))
+                                stands_on_slab=on_slab, n_points=len(L), notes=tuple(notes), base_doubt=base_doubt)
 
     c = L.mean(axis=0)
     w, v = np.linalg.eigh(np.cov((L - c).T))              # ascending eigenvalues
@@ -572,7 +575,7 @@ def measure_scene(points: np.ndarray, floor, min_points: int = 150, min_length_m
     fill = outline_fill(L, sample_area) if sample_area else None
     common = dict(base_height_m=base_height, stands_on_slab=on_slab, planar=bool(planar), thickness_m=thickness,
                   length_m=length, width_m=width, top_height_m=float(hL.max()), range_m=range_m, foot_xyz=foot, n_points=len(L),
-                  normal_xyz=facing if planar else None, fill=fill)
+                  normal_xyz=facing if planar else None, fill=fill, base_doubt=base_doubt)
     if length < min_length_m:
         return SceneMeasurement(False, f"visible length only {length:.2f} m", notes=tuple(notes), **common)
     if fill is not None and fill >= SOLID_FILL:

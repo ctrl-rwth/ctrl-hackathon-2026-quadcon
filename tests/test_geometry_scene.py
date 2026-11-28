@@ -189,6 +189,8 @@ def test_a_pallet_seen_only_by_its_side_is_not_called_the_floor():
              plane_patch([-0.6, foot_y - 0.03, 0.0], [1.2, 0, 0], [0, 0, 0.144], 3000, noise=0.006)]   # the pallet's front face
     m = measure(to_camera(np.vstack(parts)))
     assert m.base_height_m is None or m.base_height_m > 0.05
+    assert m.base_doubt or m.stands_on_slab                 # and it says so, so that other views cannot conclude "floor"
+    assert not measure(scene(70.0)).base_doubt              # a ladder on the bare floor raises no such doubt
 
 
 def test_a_wide_squarish_patch_gives_no_angle():

@@ -41,6 +41,10 @@ from .tracker import Sighting, Track, Tracker
 # Not smaller: on the organisers' bag the views of one two-sided ladder spread over 6 deg
 # (64 to 70), because its two halves stand at different angles. CONFIRM
 ANGLE_DISAGREE_DEG = 10.0
+# An angle from one view has nothing to be checked against: its uncertainty is doubled. In
+# simulation the only angle outside its stated uncertainty came from a single view (5 deg off,
+# stated 3 deg). CONFIRM
+SINGLE_VIEW_SIGMA_FACTOR = 2.0
 # A checklist item counts as passed only if this many independent looks (different photos) say
 # so. One look that overlooks a defect must not be enough for "OK": in simulation a ladder with
 # rust on its fittings was marked OK after a single look that missed the rust. Two looks do not
@@ -210,6 +214,8 @@ class Patrol:
         w = np.array([1.0 / m.sigma_deg ** 2 for _, m in use])
         value = float((w * angles).sum() / w.sum())
         best = min(use, key=lambda sm: sm[1].sigma_deg)[0]
+        if len(use) == 1:
+            s_min *= SINGLE_VIEW_SIGMA_FACTOR      # nothing to check it against
         return Angle(value_deg=value, sigma_deg=float(s_min), n_points=int(sum(m.n_points for _, m in use)),
                      view=f"{len(use)} views", evidence=[f"{best.frame}.jpg"])
 
@@ -256,14 +262,22 @@ class Patrol:
     @staticmethod
     def fuse_base(track: Track) -> tuple[float | None, str]:
         """Feet above the floor. A raised surface seen even once outweighs "on the floor" unless
-        the floor was seen clearly three times; two contradicting answers give no answer."""
+        the floor was seen clearly three times; two contradicting answers give no answer.
+
+        "On the floor" also needs that no view saw something wide or level at the base. A pallet
+        looks like floor contact from where only its narrow side is in view: in simulation five
+        such views said "floor" while five others said "something 0.6 to 1.2 m wide down there,
+        cannot tell", and the ladder on a pallet was recorded as standing on the floor."""
         near = [s.measurement for s in track.sightings if s.measurement is not None and s.measurement.valid]
         slab = [m.base_height_m for m in near if m.stands_on_slab and m.base_height_m is not None]
         floor = sum(1 for m in near if not m.stands_on_slab and m.base_height_m == 0.0)
+        doubt = sum(1 for m in near if m.base_doubt)
         if len(slab) >= 2 or (slab and floor < 3):
             return float(np.median(slab)), f"raised surface in {len(slab)} views, floor in {floor}"
-        if floor >= 3 and not slab:
+        if floor >= 3 and not slab and not doubt:
             return 0.0, f"on the floor in {floor} views"
+        if doubt and not slab:
+            return None, f"floor contact in {floor} views, but something wide or level at the base in {doubt} (a pallet seen from the side?)"
         if slab:
             return None, f"contradicting views: raised surface in {len(slab)}, floor in {floor}"
         return None, f"feet seen on the floor in only {floor} views"

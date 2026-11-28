@@ -90,8 +90,9 @@ def test_view_directions_come_from_where_the_ladder_was_seen():
 
 
 # ------------------------------------------------------------------ fusing
-def m(angle=None, sigma=1.5, base=0.0, slab=False, valid=True, n=1000):
-    return SimpleNamespace(valid=valid, angle_deg=angle, sigma_deg=sigma, base_height_m=base, stands_on_slab=slab, n_points=n)
+def m(angle=None, sigma=1.5, base=0.0, slab=False, valid=True, n=1000, doubt=False):
+    return SimpleNamespace(valid=valid, angle_deg=angle, sigma_deg=sigma, base_height_m=base, stands_on_slab=slab, n_points=n,
+                           base_doubt=doubt, fill=None)
 
 
 def track_of(*measurements):
@@ -123,6 +124,17 @@ def test_base_height_fusion_is_careful_in_both_directions():
     assert Patrol.fuse_base(track_of(slab, floor))[0] == pytest.approx(0.145)  # one raised view, floor not established
     assert Patrol.fuse_base(track_of(slab, floor, floor, floor))[0] is None    # contradiction: no answer
     assert Patrol.fuse_base(track_of(unknown, unknown))[0] is None
+    # A pallet seen from its narrow side looks like floor contact. One view that shows something
+    # wide down there is enough to take "on the floor" back; it does not undo a seen pallet top.
+    wide = m(base=None, doubt=True)
+    height, why = Patrol.fuse_base(track_of(floor, floor, floor, floor, floor, wide))
+    assert height is None and "pallet" in why
+    assert Patrol.fuse_base(track_of(slab, slab, wide))[0] == pytest.approx(0.145)
+
+
+def test_an_angle_from_a_single_view_gets_twice_the_uncertainty():
+    assert Patrol.fuse_angle(track_of(m(63.0, 3.0))).sigma_deg == 6.0
+    assert Patrol.fuse_angle(track_of(m(63.0, 3.0), m(64.0, 3.0))).sigma_deg == 3.0
 
 
 def reading(month=None, year=None, conf=0.9, **flags):
