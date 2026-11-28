@@ -18,7 +18,7 @@ both cores on a real map), with the versions we have run with (laptop, Python 3.
 | kiss-icp | 1.3.0 (exactly: we call its internals) | localisation and map building. Brings pydantic 2.14.4, pydantic-settings 2.16.3, python-dotenv 1.2.4, typing_extensions 4.16.0 |
 | opencv-python or opencv-python-headless (`cv2`) | 5.1.0.95 | localisation and map building |
 | rosbags | 0.11.11 | only `tools/extract_frames.py` (map building), no node |
-| from ROS: rclpy, geometry_msgs, sensor_msgs, std_msgs | Jazzy on our laptop (rclpy 7.1.12) | every node |
+| from ROS: rclpy, geometry_msgs, sensor_msgs, std_msgs, nav_msgs, tf2_ros | Jazzy on our laptop (rclpy 7.1.12) | every node; nav_msgs and tf2_ros: the localiser and the follower (map, plan, TF). rviz2 for step F |
 | from the robot's workspace: unitree_api, unitree_go | not on our laptop | bridge with `--enable`, preflight, nudge |
 
 One command for the robot's computer, in the shell the nodes will run in (ROS and the Unitree
@@ -30,7 +30,7 @@ python3 -c "
 import importlib, sys
 from importlib.metadata import version
 bad = 0
-for name, dist in [('numpy', 'numpy'), ('yaml', 'PyYAML'), ('cv2', None), ('kiss_icp.mapping', 'kiss-icp'), ('kiss_icp.registration', None), ('kiss_icp.voxelization', None), ('kiss_icp.preprocess', None), ('kiss_icp.config', None), ('kiss_icp.threshold', None), ('rosbags.highlevel', 'rosbags'), ('rclpy', None), ('geometry_msgs.msg', None), ('sensor_msgs.msg', None), ('std_msgs.msg', None), ('unitree_api.msg', None), ('unitree_go.msg', None)]:
+for name, dist in [('numpy', 'numpy'), ('yaml', 'PyYAML'), ('cv2', None), ('kiss_icp.mapping', 'kiss-icp'), ('kiss_icp.registration', None), ('kiss_icp.voxelization', None), ('kiss_icp.preprocess', None), ('kiss_icp.config', None), ('kiss_icp.threshold', None), ('rosbags.highlevel', 'rosbags'), ('rclpy', None), ('geometry_msgs.msg', None), ('sensor_msgs.msg', None), ('std_msgs.msg', None), ('nav_msgs.msg', None), ('tf2_ros', None), ('unitree_api.msg', None), ('unitree_go.msg', None)]:
     try:
         m = importlib.import_module(name); print('ok      ', name, version(dist) if dist else getattr(m, '__version__', ''))
     except Exception as e:
@@ -85,7 +85,7 @@ else: checked by importing their modules with kiss-icp, OpenCV, pydantic and ros
 | A preflight | unitree_go (and it checks that unitree_api imports) | rclpy, numpy, PyYAML |
 | B shadow mode | none | rclpy, geometry_msgs, numpy, PyYAML |
 | C, D nudges with `--enable` | unitree_api (bridge), unitree_go (nudge) | rclpy, geometry_msgs, numpy, PyYAML |
-| E one waypoint | as C | all of the table in 1 except rosbags, and the map of 2 |
+| E one waypoint, F click-to-go | as C | all of the table in 1 except rosbags, and the map of 2; F also rviz2 |
 | 1 to 4 of the first table | none | all of the table in 1 |
 
 So if kiss-icp or OpenCV cannot be installed in time, A to D still run; only E and the map do not.
@@ -124,6 +124,7 @@ In this order, each step only if the one before looked right:
 | C. Nudge forward: FIRST MOTION. 2 m free ahead, remote control in hand | terminal 1: `python3 ros/unitree_bridge.py --enable`<br>terminal 2: `python3 ros/nudge.py --vx 0.2 --duration 1.0` | the robot walks about 0.2 m and stands. The printed delay, speed ratio (near 1 if the unit is m/s) and distance after the stop. Send back `ssp_nudge_*.csv` |
 | D. Nudge turn | `python3 ros/nudge.py --wz 0.3 --duration 1.0` | it turns left (counter-clockwise from above) by about 17 degrees and stands. A turn to the right or a ratio far from 1 means sign or unit are not what we assumed: stop and tell us |
 | E. One waypoint, 2 m straight ahead | stop the bridge of step C (Ctrl-C), robot on the map's start spot, then<br>shadow first: `ros2 launch ros/first_waypoint.launch.py map:=out/bag/map_drive/map`<br>then: `ros2 launch ros/first_waypoint.launch.py map:=out/bag/map_drive/map enable:=true` | shadow: the follower logs `plan`, then commands forward; the bridge `would send: Move`. Enabled: the robot walks 2 m at 0.2 m/s at most and stands; the follower logs `ZERO because: ...` whenever it stops. Ctrl-C ends all three, the bridge prints `StopMove sent 3 times` |
+| F. Click-to-go with RViz | bridge of step C stopped, robot on a known spot of the map, then<br>shadow first: `ros2 launch ros/click_to_go.launch.py map:=out/bag/room_map/map`<br>then: `ros2 launch ros/click_to_go.launch.py map:=out/bag/room_map/map enable:=true`<br>RViz on another computer: add `rviz:=false`, and there `rviz2 -d ros/click_to_go.rviz` (same `ROS_DOMAIN_ID`) | RViz shows the map, the scan in red on the map's walls, and the frames `base_link` and `lidar_link` where the robot stands. If the scan does not lie on the walls: **2D Pose Estimate**, click where the robot stands and drag the way it faces; the localiser logs `start guess set by hand` and then `valid`. **2D Goal Pose**: a green line (the plan) appears and the robot walks it; the follower logs `goal (...) accepted`. A refused goal logs `refused:` with the reason (an obstacle, never seen while mapping, outside the map, more than 6 m away, no way there), the line disappears and the robot stands. A new click replaces the goal. Nothing clicked: nothing moves |
 
 Not confirmed, and the reason for the order above: the units of the three numbers (taken as
 m/s and rad/s), the request rate the robot expects (20 Hz is sent), what the robot does when
@@ -158,5 +159,8 @@ are not confirmed, please correct them with `ros2 topic list`.
 
 Tried: SEE_NAV_REPORT; the bridge's decisions against a fake subscriber, and the bridge, the
 follower and the localiser as processes under ROS 2 Jazzy on a laptop (shadow mode, Ctrl-C).
-Not tried: anything on the robot, a real `unitree_api` message, `ros/nudge.py`, the launch as
-a whole, ROS 2 Humble itself, the Jetson.
+Click-to-go: the localiser and the follower as processes against a simulated robot, with the
+messages RViz's two tools publish (one goal reached, two refused); the RViz file loaded in
+RViz under Jazzy without an error message, nobody looked at the window.
+Not tried: anything on the robot, a real `unitree_api` message, `ros/nudge.py`, the two
+launches as a whole, ROS 2 Humble itself, the Jetson.
