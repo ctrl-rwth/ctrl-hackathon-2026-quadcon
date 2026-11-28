@@ -11,7 +11,7 @@ To continue after a switch-off: start from the first item below that is not `don
 
 | # | Item | State |
 |---|---|---|
-| 1 | Label test set with ground truth (`data/label_truth.json`) | not started |
+| 1 | Label test set with ground truth (`data/label_truth.json`) | done |
 | 2 | Find, crop and straighten the label (`ssp/label_crop.py`) | not started |
 | 3 | Label reading accuracy, crops against uncropped photos | not started |
 | 4 | PDF filled from the images; L4 overdue, "DO NOT USE" block | not started |
@@ -25,3 +25,20 @@ To continue after a switch-off: start from the first item below that is not `don
 ## Log
 
 (one section per item, written when the item ends)
+
+### Item 1 — label ground truth (done 00:55, no paid call)
+
+- `data/label_truth.json`: four ladders with fields, plus the photo -> ladder table. `data/` is in
+  `.gitignore`; this one file was added with `git add -f` so it survives a switch-off. The photos stay out of git.
+- Short photo ids p01..p20 = the 20 files in sorted order (`photos` block of the JSON).
+- What the 20 photos show: **L6** (HACA, "Dreiteilige Schiebeleiter", the aluminium ladder with the orange
+  label) p01 p02 p03 p09; **L4** p04 p05 p06 p07 p08; **L2** p10 p11 p12 p14; **L3** p13 p15..p20.
+- **The ladder with the "DO NOT USE" block is in none of the 20 photos.** Its entry has every field unknown.
+- p06 and p14 show no label (ladder from behind / from above). p13 is Layher's own sticker: same data as L3,
+  but no ladder-id box.
+- Each field carries its source. `user` = what Oguz read. `read by Claude from pNN` = legible in a crop but
+  confirmed by nobody: for L2 the crop of p11 shows type "Holz-Stehleiter", header "Krämer / Layher",
+  length 2,92 m, steps "2 x 10", 18,1 kg, sticker circle "keine Prüfplakette". Oguz had marked these as not
+  legible; they are kept apart so the accuracy table can be read with and without them.
+- Not decided, left null: L6 article number (…275050006, first digit 6 or 8), L6 weight (15,5 or 15,6),
+  L2 months 06 and 12 (hidden by the second rail), so L2 "grid empty" is not scored.
