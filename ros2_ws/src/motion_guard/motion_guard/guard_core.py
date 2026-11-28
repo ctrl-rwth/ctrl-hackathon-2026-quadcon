@@ -47,7 +47,8 @@ class GuardConfig:
 
     # Obstacle zones, measured from the body edge in the direction of travel.
     stop_distance: float = 0.45  # closer than this: no motion towards the obstacle
-    slow_distance: float = 1.20  # between stop and slow: speed scales down linearly
+    slow_distance: float = 1.20  # between stop and slow: the allowed speed goes down linearly...
+    approach_speed: float = 0.10  # ...to this speed (m/s) just before the stop line
     turn_stop_distance: float = 0.20  # turning stops if anything is this close
     turn_slow_distance: float = 0.50
 
@@ -91,6 +92,20 @@ class Decision:
     cmd: Velocity
     level: str                    # "OK", "SLOW", "STOP" or "IDLE" (no command)
     reasons: list = field(default_factory=list)
+
+
+def speed_cap(distance: float, stop: float, slow: float, v_min: float, v_max: float) -> float:
+    """Highest speed allowed towards an obstacle at this distance.
+
+    0 inside the stop zone, v_max when far away, and from v_min (at the stop line) up to v_max
+    in between. Because it never drops below v_min before the line, the robot really reaches
+    the stop line (to photograph a ladder label) instead of creeping forever.
+    """
+    if distance <= stop:
+        return 0.0
+    if distance >= slow:
+        return v_max
+    return v_min + (v_max - v_min) * (distance - stop) / (slow - stop)
 
 
 def zone_factor(distance: float, stop: float, slow: float) -> float:
@@ -191,9 +206,9 @@ class MotionGuard:
         # 4. Obstacles: only the part of the motion that goes TOWARDS an obstacle is reduced.
         #    Moving away from a wall is always allowed.
         d = inputs.distances
-        cmd.x, why = self._limit_axis(cmd.x, d.front, d.back, "FRONT", "BACK")
+        cmd.x, why = self._limit_axis(cmd.x, d.front, d.back, "FRONT", "BACK", c.max_vx)
         reasons += why
-        cmd.y, why = self._limit_axis(cmd.y, d.left, d.right, "LEFT", "RIGHT")
+        cmd.y, why = self._limit_axis(cmd.y, d.left, d.right, "LEFT", "RIGHT", c.max_vy)
         reasons += why
         if cmd.wz != 0.0:
             turn = zone_factor(d.closest(), c.turn_stop_distance, c.turn_slow_distance)
@@ -205,8 +220,8 @@ class MotionGuard:
             return Decision(cmd, "STOP", reasons)
         return Decision(cmd, "SLOW" if reasons else "OK", reasons)
 
-    def _limit_axis(self, speed, dist_plus, dist_minus, name_plus, name_minus):
-        """Scale one axis by the free distance on the side we are moving towards."""
+    def _limit_axis(self, speed, dist_plus, dist_minus, name_plus, name_minus, v_max):
+        """Cap one axis by the free distance on the side we are moving towards."""
         c = self.config
         if speed > 0.0:
             dist, name = dist_plus, name_plus
@@ -214,10 +229,10 @@ class MotionGuard:
             dist, name = dist_minus, name_minus
         else:
             return 0.0, []
-        factor = zone_factor(dist, c.stop_distance, c.slow_distance)
-        if factor >= 1.0:
-            return speed, []
-        return speed * factor, [f"OBSTACLE_{name} {dist:.2f}m"]
+        cap = speed_cap(dist, c.stop_distance, c.slow_distance, min(c.approach_speed, v_max), v_max)
+        if abs(speed) <= cap:
+            return speed, []  # already slow enough for this distance
+        return math.copysign(cap, speed), [f"OBSTACLE_{name} {dist:.2f}m"]
 
     def _smooth(self, target: Velocity, now: float) -> Velocity:
         """Soft start: speeds grow by at most max_accel per second. Stops are immediate."""

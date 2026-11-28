@@ -25,6 +25,8 @@ setup(
             "guard_node = motion_guard.guard_node:main",
             "sport_bridge = motion_guard.sport_bridge:main",
             "fake_obstacle = motion_guard.fake_obstacle:main",
+            "guard_view = motion_guard.guard_view:main",
+            "demo_wall = motion_guard.demo_wall:main",
         ],
     },
 )

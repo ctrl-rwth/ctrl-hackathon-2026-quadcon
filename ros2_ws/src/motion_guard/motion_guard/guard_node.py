@@ -220,6 +220,10 @@ class GuardNode(Node):
             "person_detected": self.inputs.person_detected,
             "estop": self.estop_pressed,
             "lidar": self.lidar_note,
+            "zones_m": {"stop": self.guard.config.stop_distance,
+                        "slow": self.guard.config.slow_distance},
+            "max_speed": [self.guard.config.max_vx, self.guard.config.max_vy,
+                          self.guard.config.max_wz],
         }
         self.status_pub.publish(String(data=json.dumps(status)))
 

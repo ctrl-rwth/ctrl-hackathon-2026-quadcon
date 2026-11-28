@@ -26,7 +26,7 @@ status "no navigation command yet (expect IDLE)"
 ros2 topic pub -r 20 /cmd_vel_nav geometry_msgs/msg/Twist "{linear: {x: 0.5}}" > /dev/null 2>&1 &
 PUB_PID=$!
 sleep 3
-status "wall at 1.0 m (expect SLOW, ~0.36 m/s)"
+status "wall at 1.0 m (expect SLOW, ~0.47 m/s)"
 
 ros2 param set /fake_obstacle wall_distance 3.0 > /dev/null
 sleep 2

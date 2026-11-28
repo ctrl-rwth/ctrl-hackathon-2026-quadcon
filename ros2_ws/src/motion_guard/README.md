@@ -27,7 +27,7 @@ is a second line of defence, it does not replace a person holding the remote.
 | Fresh data | no lidar, robot state or navigation command for 0.5 s | STOP |
 | Speed | max 0.6 m/s forward, 0.3 m/s sideways, 0.8 rad/s turning | clamped |
 | Soft start | speeds grow by at most 0.8 m/s² (stopping is always immediate) | smoothed |
-| Obstacles | from the body edge, in the direction of travel: < 0.45 m stop, 0.45–1.2 m linear slow-down. Moving *away* is always allowed | STOP / SLOW |
+| Obstacles | from the body edge, in the direction of travel: < 0.45 m stop; from 1.2 m down to 0.45 m the speed limit drops from 0.6 to 0.1 m/s, so the robot still reaches the stop line. Moving *away* is always allowed | STOP / SLOW |
 | Turning | slows if anything is < 0.5 m from the body, stops < 0.2 m | SLOW / STOP |
 | People | `/safety/person_detected` true (from the camera team) → 30 % speed | SLOW |
 | Guard crash | `sport_bridge` stops the robot if `/cmd_vel_safe` is silent for 0.3 s | STOP |
@@ -45,8 +45,10 @@ what it does then (walking slowly, kill the bridge) and keep the remote in hand.
 | `motion_guard/guard_node.py` | ROS 2 node: subscribes, calls `guard_core`, publishes |
 | `motion_guard/sport_bridge.py` | ROS 2 node: `/cmd_vel_safe` → B2 sport service (`Move` 1008, `StopMove` 1003) |
 | `motion_guard/fake_obstacle.py` | Test tool: a fake wall on `/scan_cloud` |
+| `motion_guard/guard_view.py` | Live terminal view of `/safety/status` (for demos and debugging) |
+| `motion_guard/demo_wall.py` | 45 s scripted demo: approach, stop, back away, worker, e-stop |
 | `config/guard.yaml` | Every threshold and topic name |
-| `test/` | 35 unit tests + `sim_smoke_test.sh` (end-to-end, against the simulator) |
+| `test/` | 37 unit tests + `sim_smoke_test.sh` (end-to-end, against the simulator) |
 
 ## Build and test (in the kit's `unitree-ros` container)
 
@@ -61,7 +63,7 @@ bash src/motion_guard/test/sim_smoke_test.sh          # end-to-end against the M
 ```
 
 `sim_smoke_test.sh` drives a fake wall closer while "navigation" asks for 0.5 m/s and prints the
-guard's status at each step: IDLE → SLOW (0.37 m/s at 1 m) → OK → STOP at 0.3 m → backing away
+guard's status at each step: IDLE → SLOW (0.47 m/s at 1 m) → OK → STOP at 0.3 m → backing away
 allowed → E-STOP → reset → IDLE.
 
 ## Run
@@ -72,6 +74,31 @@ ros2 launch motion_guard guard.launch.py drive:=true         # really drives the
 ros2 launch motion_guard guard.launch.py fake_obstacle:=true # simulator, fake wall at 1 m
 ros2 topic echo /safety/status --field data                  # watch the decisions live
 ```
+
+## Demo: the robot stops in front of a wall (simulator)
+
+The simulated B2 cannot walk and has no lidar, so `demo_wall` plays navigation, the camera team
+and the operator, and moves a fake wall closer at the speed the guard lets through. Two terminals:
+
+```bash
+# Terminal 1: the screen to film (make the window at least 80 columns wide)
+docker exec -it unitree-ros bash -ic "source /ws/install/setup.bash && ros2 run motion_guard guard_view"
+# Terminal 2: the 45 s scenario (dry run is forced: the demo's lidar is fake)
+docker exec -it unitree-ros bash -ic "source /ws/install/setup.bash && ros2 launch motion_guard guard.launch.py demo:=true"
+```
+
+What you see: 2.5 m → full speed → braking from 1.05 m → STOP at 0.45 m (navigation still asks
+0.5 m/s) → backing away allowed → worker visible: 30 % speed → e-stop → reset → stops at the wall
+again. Record with macOS `Cmd+Shift+5` → "Record Selected Portion".
+
+A short STOP with `NO_ROBOT_STATE, NO_LIDAR, NO_COMMAND` all at once means the computer was too
+busy to run the guard on time (MuJoCo's software rendering uses ~6 of the Docker VM's 8 cores).
+Stopping is the right reaction; on the real robot MuJoCo is not running.
+
+**For the jury, film the real thing too:** B2 + real wall or ladder + `guard_view` on the laptop,
+filmed together with a phone, and a tape measure showing the stop distance.
+
+## Replay the payload rosbag
 
 Replay the payload rosbag (it has `/scan_cloud`, `/imu/data` and `/tf`, but no `/lowstate`).
 Not tested yet: check the `lidar` field of `/safety/status` for the frame names first.

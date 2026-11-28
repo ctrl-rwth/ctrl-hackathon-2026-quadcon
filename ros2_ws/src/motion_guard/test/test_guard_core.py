@@ -81,11 +81,24 @@ def test_wall_inside_stop_zone_blocks_forward():
     assert "OBSTACLE_FRONT 0.30m" in decision.reasons
 
 
-def test_wall_in_slow_zone_scales_speed():
-    # Halfway between stop (0.45) and slow (1.20) -> half speed.
+def test_wall_in_slow_zone_caps_speed():
+    # Halfway between stop (0.45) and slow (1.20): cap halfway between 0.1 and 0.6 m/s.
     decision = run(healthy(distances=Distances(front=0.825)))
     assert decision.level == "SLOW"
-    assert decision.cmd.x == pytest.approx(0.25)
+    assert decision.cmd.x == pytest.approx(0.35)
+
+
+def test_slow_command_near_wall_is_not_slowed_further():
+    # Navigation already approaches the ladder slowly: no reason to slow it down even more.
+    decision = run(healthy(cmd=Velocity(0.1, 0.0, 0.0), distances=Distances(front=0.6)))
+    assert decision.level == "OK"
+    assert decision.cmd.x == pytest.approx(0.1)
+
+
+def test_robot_reaches_the_stop_line():
+    # 1 cm before the stop line the robot still moves at approach speed, so it gets there.
+    decision = run(healthy(distances=Distances(front=0.46)))
+    assert decision.cmd.x == pytest.approx(0.1, abs=0.01)
 
 
 def test_backing_away_from_wall_is_allowed():
