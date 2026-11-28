@@ -28,7 +28,7 @@ import quadcon.protocol.rules.ProtocolRun;
  *
  * <pre>
  * java -jar ladder-protocol.jar --input DIR_OR_FILE --output DIR
- *      [--today YYYY-MM-DD] [--min-confidence 0.8] [--location TEXT] [--no-pdf] [--telegram]
+ *      [--today YYYY-MM-DD] [--min-confidence 0.8] [--location TEXT] [--no-pdf] [--telegram] [--allow-empty]
  * </pre>
  *
  * Exit codes: 0 ok, 1 fatal error (nothing or no CSV written), 2 at least one PDF failed,
@@ -80,9 +80,13 @@ public final class Main {
             err.println("Fehler: Eingabe nicht lesbar: " + o.input);
             return EXIT_FATAL;
         }
-        if (files.isEmpty()) {
+        if (files.isEmpty() && !o.allowEmpty) {
             err.println("Fehler: keine .json-Dateien in " + o.input);
             return EXIT_FATAL;
+        }
+        if (files.isEmpty()) {
+            // A patrol that found no ladder is a valid result: the protocol is written, with no rows.
+            out.println("Keine Leitern in " + o.input + ": leeres Protokoll.");
         }
 
         Config config = new Config(o.minConfidence, Config.DEFAULT_MAX_YEARS_AHEAD, o.today);
@@ -215,6 +219,7 @@ public final class Main {
                   --min-confidence X    Konfidenz-Schwelle 0..1 (Standard: 0.8)
                   --location TEXT       Standort/Abteilung für das Formular
                   --no-pdf              keine PDFs erzeugen
+                  --allow-empty         ein Ordner ohne .json-Dateien ist kein Fehler: leeres Protokoll
                   --telegram            Ergebnis per Telegram senden
                                         (TELEGRAM_BOT_TOKEN und TELEGRAM_CHAT_ID müssen gesetzt sein)
                   --help                diese Hilfe""";
@@ -226,6 +231,7 @@ public final class Main {
         String location;
         boolean pdf = true;
         boolean telegram;
+        boolean allowEmpty;
         boolean help;
 
         static Options parse(String[] args) {
@@ -257,6 +263,7 @@ public final class Main {
                     case "--location" -> o.location = value(args, ++i, a);
                     case "--no-pdf" -> o.pdf = false;
                     case "--telegram" -> o.telegram = true;
+                    case "--allow-empty" -> o.allowEmpty = true;
                     case "--help", "-h" -> o.help = true;
                     default -> throw new IllegalArgumentException("unbekannte Option " + a);
                 }

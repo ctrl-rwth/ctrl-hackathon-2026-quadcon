@@ -147,4 +147,17 @@ class MainTest {
         assertEquals(Main.EXIT_FATAL, run(Map.of(), "--input", empty.toString(), "--output", out.toString()));
         assertTrue(stderr.toString(StandardCharsets.UTF_8).contains("keine .json-Dateien"));
     }
+
+    @Test
+    void emptyInputIsAValidResultWhenAllowed() throws IOException {
+        Path empty = Files.createDirectory(out.resolve("none"));
+        int code = run(Map.of(), "--input", empty.toString(), "--output", out.resolve("o").toString(),
+                "--today", "2026-11-28", "--allow-empty");
+        assertEquals(Main.EXIT_OK, code);
+        assertEquals(1, Files.readAllLines(out.resolve("o/protocol.csv")).size());       // the header only
+        assertTrue(Files.readString(out.resolve("o/results.json")).contains("\"ladders\": []"));
+        // A folder that is not there stays an error, also with the option.
+        assertEquals(Main.EXIT_FATAL, run(Map.of(), "--input", out.resolve("nope").toString(),
+                "--output", out.toString(), "--allow-empty"));
+    }
 }

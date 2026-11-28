@@ -190,6 +190,8 @@ def run_protocol(records: list[LadderRecord], out_dir: Path, today: dt.date, loc
         cmd.append("--no-pdf")
     if telegram:
         cmd.append("--telegram")
+    if not records:
+        cmd.append("--allow-empty")          # no ladder found is a valid result: an empty protocol, not an error
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s, env=os.environ.copy())
     log = out / "protocol_java.log"
     log.write_text(proc.stdout + ("\n--- stderr ---\n" + proc.stderr if proc.stderr else ""), encoding="utf-8")
