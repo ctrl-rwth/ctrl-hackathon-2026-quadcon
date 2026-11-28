@@ -110,7 +110,26 @@ PYTHONPATH=<oguz/sim-e2e checkout>:ros2_ws/src/motion_guard python ros2_ws/src/m
 
 Last result (default site): without guard it hits step ladder L5 at 8.2 s and the outer wall at
 21.1 s; with guard no contact, closest 0.41 m, a column 0.23 m beside the path does not slow it,
-and a 1 s LiDAR outage stops it.
+and a 1 s LiDAR outage stops it (0.5 s after the last scan, the `cloud_timeout`).
+
+**Watch it in 3D on your laptop** (`test/oguz_sim_live.py`, MuJoCo window, guard zones and LiDAR
+points drawn in the scene). On a Mac, once:
+
+```bash
+git worktree add --detach ../oguz-sim origin/oguz/sim-e2e      # Oguz's code next to ours
+/opt/homebrew/bin/python3.11 -m venv ~/.venvs/b2sim
+~/.venvs/b2sim/bin/pip install mujoco numpy opencv-python-headless pyyaml
+```
+
+Then (`mjpython` is needed on macOS for the window; use `python` on Linux):
+
+```bash
+~/.venvs/b2sim/bin/mjpython ros2_ws/src/motion_guard/test/oguz_sim_live.py --oguz ../oguz-sim --auto
+~/.venvs/b2sim/bin/mjpython ros2_ws/src/motion_guard/test/oguz_sim_live.py --oguz ../oguz-sim            # drive with the arrow keys
+~/.venvs/b2sim/bin/mjpython ros2_ws/src/motion_guard/test/oguz_sim_live.py --oguz ../oguz-sim --auto --no-guard
+```
+
+Optional, to see the real B2 instead of a box: `bash ../oguz-sim/tools/fetch_b2_model.sh` (31 MB).
 
 ## Replay the payload rosbag
 
