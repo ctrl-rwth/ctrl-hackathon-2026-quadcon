@@ -48,13 +48,15 @@ class GridMap:
         return self.origin[0] + (i + 0.5) * self.cell_m, self.origin[1] + (j + 0.5) * self.cell_m
 
     def blocked(self, inflate_m: float, unknown_blocks: bool = True) -> np.ndarray:
-        """Cells the robot's centre must not enter: occupied cells grown by `inflate_m`."""
+        """Cells the robot's centre must not enter: every cell whose centre is within `inflate_m`
+        of the centre of an occupied cell."""
         occ = self.cells == OCCUPIED
         r = int(math.ceil(inflate_m / self.cell_m))
+        reach = (inflate_m / self.cell_m) ** 2 + 1e-9
         out = occ.copy()
         for di in range(-r, r + 1):
             for dj in range(-r, r + 1):
-                if di * di + dj * dj <= r * r and (di or dj):
+                if di * di + dj * dj <= reach and (di or dj):
                     shifted = np.zeros_like(occ)
                     a0, a1 = max(0, di), occ.shape[0] + min(0, di)
                     b0, b1 = max(0, dj), occ.shape[1] + min(0, dj)

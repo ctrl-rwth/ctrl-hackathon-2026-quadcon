@@ -195,3 +195,32 @@ numbers cannot see small errors. A place that looks the same a step further on (
 corridor) is not told apart. The limits (`Limits`) come from one simulated site and one 36 s
 bag: `CONFIRM` on the real course.
 
+
+## Step 3. Planning: done
+
+`ssp/planner.py`, on the A* and the grid of `ssp/gridmap.py`.
+
+```bash
+python -m pytest -q tests/test_planner.py            # 10 tests
+```
+
+Occupied cells are grown by the robot's half width plus a margin (0.23 m + 0.20 m, both
+`CONFIRM`), and every cell the mapping drive never saw is blocked. A* over what is left,
+8-connected; then waypoints that a straight free line can skip are dropped. A goal in a
+blocked cell is moved to the nearest free cell if one lies within 0.5 m, and the plan says by
+how much (`Plan.goal_moved_m`); a start in a blocked cell is treated the same way. No plan
+comes with the reason (`Plan.why`).
+
+The step has no number to meet; what the tests check is its acceptance: an open room is two
+waypoints; a path round a wall keeps the grown distance and has a tenth of the A* cells or
+fewer; a goal 0.15 m from a wall is moved and reported; a goal in the middle of a 2 m block
+gives no plan and says why; an unseen gap in a wall is not planned through; a 0.6 m passage
+is closed for this robot and open for a smaller one.
+
+Changed in `ssp/gridmap.py`: obstacles were grown by whole cells (0.43 m became 0.5 m); they
+are now grown by the distance asked for.
+
+Weak: the planned point is the body centre and the map is grown by half the WIDTH. The B2 is
+1.1 m long; turning on the spot it sweeps 0.55 m. Next to a wall a planned turn can therefore
+bring nose or tail closer than the margin. Nothing here replans around something that was
+not there while mapping; the follower's stop zone is what keeps the robot off it.
