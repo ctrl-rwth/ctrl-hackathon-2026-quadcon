@@ -71,12 +71,13 @@ SensorSource -> detector -> measure (floor, angle, base) -> tracker -> label rea
 | `ssp/checklist.py`, `ssp/items.py` | nesseler's 23 checklist sub-items and the three rule tables. |
 | `ssp/pdf_form.py`, `ssp/outputs.py` | Filled PDF form per ladder, JSON, HTML overview. |
 | `ssp/gridmap.py` | Occupancy grid from LiDAR scans, A*. |
+| `ssp/localize.py` | Pose in a taught point map: scan-to-map registration (KISS-ICP's ICP on a fixed map) with a quality value; refuses a fix it does not believe. |
 | `ssp/observations.py`, `ssp/privacy.py`, `ssp/notify.py` | Fire-safety observations from the second nesseler checklist, blurring of people, Telegram messages (off by default). |
 | `sim/generate.py`, `sim/truth.py` | Seeded site generator (12 ladders per site) and ground truth in the protocol's schema. |
 | `sim/mission.py`, `sim/adapters.py` | Survey + per-ladder inspection in simulation; the simulator behind the two interfaces. |
 | `sim/standins.py`, `sim/fixtures.py` | Stand-ins for the vision-language model: they read ground truth with injected errors. |
 | `tools/sim_gallery.py` | One contact sheet per site: every ladder with its ground truth. |
-| `tools/teach_and_replay.py` | Teach a route, map it with the LiDAR, replay it on that map. |
+| `tools/teach_and_replay.py` | Teach a route, map it with the LiDAR, replay it on that map, steering by the pose from `ssp/localize.py` (or `--pose truth`). |
 | `tools/render_dataset.py` | Synthetic ladder pictures with outlines from generated sites (never the evaluation sites). |
 | `tools/train_detector.py`, `tools/eval_detector.py` | Fine-tune the detector on Open Images and synthetic pictures; compare weights on labelled pictures. See `NIGHT_REPORT.md` before using the result. |
 

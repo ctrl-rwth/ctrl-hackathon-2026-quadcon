@@ -19,6 +19,7 @@ from __future__ import annotations
 import csv
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 import numpy as np
 
@@ -64,9 +65,11 @@ def load_cloud(path: Path, min_ring: int = 0) -> tuple[np.ndarray, np.ndarray]:
 
 
 def run_kiss_icp(cloud_files: list[Path], stamps: list[float], max_range: float = 20.0, min_range: float = 0.6,
-                 deskew: bool = True, keep_points: bool = False, min_ring: int = 0, voxel_size: float | None = None):
+                 deskew: bool = True, keep_points: bool = False, min_ring: int = 0, voxel_size: float | None = None,
+                 sink: Callable[[np.ndarray], None] | None = None):
     """Run KISS-ICP over the clouds in order. Returns the trajectory and, if asked, the deskewed
-    scans in the odometry frame (for a map picture).
+    scans in the odometry frame (for a map picture). `sink` is called with every deskewed scan
+    in the odometry frame, for building a map without keeping all scans in memory.
 
     KISS-ICP deskews every scan to the END of its revolution, so pose k belongs to the time of
     the last point of scan k (stamp + 0.1 s), not to the header stamp.
@@ -87,22 +90,32 @@ def run_kiss_icp(cloud_files: list[Path], stamps: list[float], max_range: float 
         xyz, t = load_cloud(path, min_ring)
         frame, _ = odometry.register_frame(xyz, t if deskew else np.zeros(len(xyz)))
         poses.append(odometry.last_pose.copy())
-        if keep_points:
-            frame = np.asarray(frame)
-            world.append((frame @ poses[-1][:3, :3].T + poses[-1][:3, 3]).astype(np.float32))
+        if keep_points or sink is not None:
+            in_odom = np.asarray(frame) @ poses[-1][:3, :3].T + poses[-1][:3, 3]
+            if sink is not None:
+                sink(in_odom)
+            if keep_points:
+                world.append(in_odom.astype(np.float32))
     return Trajectory(np.asarray(stamps, float), np.asarray(poses)), world
 
 
-def align_2d(estimate_xy: np.ndarray, truth_xy: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Rigid 2D alignment (rotation + translation, no scale) of an estimated path onto the true
-    one, least squares over all poses (Umeyama / Kabsch). Returns the aligned estimate and the
-    per-pose error. The absolute trajectory error (ATE) is the RMS of that error."""
+def fit_2d(estimate_xy: np.ndarray, truth_xy: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Rotation R (2 x 2) and shift t that move an estimated path onto the true one with the
+    least squared error (Umeyama / Kabsch, no scale): aligned = estimate @ R.T + t."""
     mu_e, mu_t = estimate_xy.mean(0), truth_xy.mean(0)
     H = (estimate_xy - mu_e).T @ (truth_xy - mu_t)
     U, _, Vt = np.linalg.svd(H)
     D = np.diag([1.0, np.sign(np.linalg.det(Vt.T @ U.T))])
     R = Vt.T @ D @ U.T
-    aligned = (estimate_xy - mu_e) @ R.T + mu_t
+    return R, mu_t - R @ mu_e
+
+
+def align_2d(estimate_xy: np.ndarray, truth_xy: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Rigid 2D alignment (rotation + translation, no scale) of an estimated path onto the true
+    one, least squares over all poses. Returns the aligned estimate and the per-pose error.
+    The absolute trajectory error (ATE) is the RMS of that error."""
+    R, t = fit_2d(estimate_xy, truth_xy)
+    aligned = estimate_xy @ R.T + t
     return aligned, np.linalg.norm(aligned - truth_xy, axis=1)
 
 

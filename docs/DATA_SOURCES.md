@@ -36,7 +36,7 @@ public data with ladder defects (bent rail, missing rung, loose spreader) found 
 | Team-QuadCon `protocol/` (Paul Gerber, team repository, commit `944c481`) | measured positions on the form (`FormLayout.java`), item ids and type filter (`CheckItem.java`, `ApplicabilityRules.java`), ported to Python in `ssp/pdf_form.py` and `ssp/checklist.py` | team's own code, no licence file | repository read on 28 Nov 2026 |
 | `juno-wego/b2_driver`, `juno-wego/b2_simulation` | **nothing copied** (no licence file); read only, on 27 Nov | none | - |
 | MuJoCo 4.0.1 | simulator | Apache-2.0 | package metadata |
-| KISS-ICP 1.3.0 | LiDAR odometry | MIT | licence file in the installed package |
+| KISS-ICP 1.3.0 | LiDAR odometry (`ssp/odometry.py`); its registration, voxel map, thinning and deskewing are also called by `ssp/localize.py` (listed in that file's header) | MIT | licence file in the installed package |
 | Ultralytics 8.4.220 | detector runtime | AGPL-3.0 | package metadata. **Consequence:** code that imports it and is distributed has to be AGPL-compatible; it is imported only in `ssp/detector.py`, `ssp/privacy.py` and `tools/detect_ladders.py` |
 | PyTorch 2.15.0 / torchvision 0.29.2 | detector runtime | Apache-2.0 and BSD-style (see package) / BSD | package metadata |
 | rosbags 0.11.11 | bag reading without ROS | Apache-2.0 | package metadata |
