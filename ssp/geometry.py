@@ -160,6 +160,7 @@ WALL_THRESHOLD_M = 0.05      # distance to the wall plane that still counts as w
 WALL_MIN_SHARE = 0.20        # a wall holds at least this share of the non-floor points. CONFIRM
 VOXEL_M = 0.06               # connected pieces are found on a grid this fine. CONFIRM
 SLAB_MIN_AREA_M2 = 0.25      # horizontal area under the ladder that makes it "stands on something". CONFIRM
+SLAB_MIN_HEIGHT_M = 0.08     # lower level patches are not trusted either way (EUR pallet: 14.4 cm). CONFIRM
 SLAB_CELL_M = 0.04
 PLANAR_THICKNESS_M = 0.09    # rms thickness below this = one flat ladder (leaning type). CONFIRM
 SLICE_M = 0.05               # height slices for the front-of-slice filter
@@ -253,9 +254,11 @@ class SceneMeasurement:
     planar: bool | None = None               # the kept points lie on one plane (says nothing about the ladder's type)
     thickness_m: float | None = None
     length_m: float | None = None            # visible extent along the long axis
+    width_m: float | None = None             # extent along the second axis (across the ladder, or its depth seen from the side)
     top_height_m: float | None = None        # highest ladder point above the floor
     range_m: float | None = None             # median distance of the ladder points from the camera
     foot_xyz: np.ndarray | None = None       # centre of the ladder's lowest part, camera frame
+    normal_xyz: np.ndarray | None = None     # normal of the plane through the ladder points, pointing at the camera
     n_points: int = 0
     notes: tuple[str, ...] = ()
 
@@ -395,6 +398,11 @@ def _what_it_stands_on(points: np.ndarray, heights: np.ndarray, up: np.ndarray, 
         area = float(level.sum()) * SLAB_CELL_M ** 2
         if area >= SLAB_MIN_AREA_M2:
             slab_h = float(np.median(tops[level]))
+            if slab_h < SLAB_MIN_HEIGHT_M:
+                # A few centimetres above the floor band is where floor noise and the shadow at
+                # the ladder's feet end up. Not a pallet, but not proof of bare floor either.
+                notes.append(f"low level patch at {slab_h * 100:.0f} cm: floor noise or a thin board, cannot tell")
+                return None, False, notes
             slab_cells = {tuple(c) for c in uniq[level]}
             above = points[ladder][(hL > slab_h + 0.03) & (hL < slab_h + 0.30)]
             below = points[ladder][(hL > FLOOR_BAND_M) & (hL < slab_h - 0.04)]
@@ -452,8 +460,10 @@ def measure_scene(points: np.ndarray, floor, min_points: int = 150, min_length_m
                                 f"({info['walls']}), background ({info['background']}) and clutter ({info['clutter']})", n_points=n)
     range_m = float(np.median(points[mask][:, 2]))
     if range_m > max_range_m:
+        hm = heights[mask]                      # where it stands is still worth knowing: it locates the ladder
         return SceneMeasurement(False, f"too far for a reliable measurement ({range_m:.1f} m, limit {max_range_m:.1f} m)",
-                                range_m=range_m, n_points=n)
+                                range_m=range_m, n_points=n, top_height_m=float(hm.max()),
+                                foot_xyz=points[mask][hm <= np.percentile(hm, 20)].mean(axis=0))
     base_height, on_slab, notes = _what_it_stands_on(points, heights, up, mask, info["wall"])
     L, hL = points[mask], heights[mask]
     if on_slab:                                           # measure the ladder itself, not the pallet's edge
@@ -467,6 +477,8 @@ def measure_scene(points: np.ndarray, floor, min_points: int = 150, min_length_m
     axis, normal = v[:, 2], v[:, 0]
     along = (L - c) @ axis
     length = float(np.percentile(along, 99.5) - np.percentile(along, 0.5))
+    across = (L - c) @ v[:, 1]
+    width = float(np.percentile(across, 99.5) - np.percentile(across, 0.5))
     thickness = float(np.sqrt(max(w[0], 0.0)))
     # Depth noise makes a flat ladder look thicker; allow for it before calling it not flat.
     planar = thickness < float(np.hypot(PLANAR_THICKNESS_M, d457_depth_sigma(range_m)))
@@ -474,8 +486,10 @@ def measure_scene(points: np.ndarray, floor, min_points: int = 150, min_length_m
     theta_plane = float(np.degrees(np.arccos(np.clip(abs(normal @ up), 0.0, 1.0))))
     elongated = w[2] / max(w[1], 1e-12) >= 4.0
     foot = L[hL < np.percentile(hL, 3.0) + 0.10].mean(axis=0)
+    facing = normal if normal @ c < 0 else -normal       # the camera is at the origin: point the normal at it
     common = dict(base_height_m=base_height, stands_on_slab=on_slab, planar=bool(planar), thickness_m=thickness,
-                  length_m=length, top_height_m=float(hL.max()), range_m=range_m, foot_xyz=foot, n_points=len(L))
+                  length_m=length, width_m=width, top_height_m=float(hL.max()), range_m=range_m, foot_xyz=foot, n_points=len(L),
+                  normal_xyz=facing if planar else None)
     if length < min_length_m:
         return SceneMeasurement(False, f"visible length only {length:.2f} m", notes=tuple(notes), **common)
     if not planar:

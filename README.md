@@ -44,6 +44,46 @@ python tools/detect_ladders.py context/01-official/organisers-repo/site-safety-p
 Still to write (needs the bags): `tools/extract_frames.py` (bag -> images + depth), the ladder
 detector, the tracker that merges detections into one record per ladder.
 
+## The whole pipeline in one command
+
+```bash
+python tools/run_patrol.py --source sim --site s1 --out out/patrol/s1        # simulated site (default, s1..s5, seed:<n>)
+python tools/run_patrol.py --source bag --folder out/bag/<name> --out out/patrol/bag   # extracted bag (+ tools/run_odometry.py for poses)
+python tools/run_patrol.py --source live --out out/patrol/live               # not possible yet: prints what is missing
+python tools/evaluate.py out/patrol/s1 out/patrol/s2 --out out/patrol/evaluation.md    # against the simulator's ground truth
+```
+
+Output per run: `records.json`, `ladder_<id>.json`, `pdf/ladder_<id>.pdf` (nesseler's form, filled,
+plus an appendix page), `protocol.html`, `photos/`, `run.json`; in simulation also
+`ground_truth.json`, `top_view.png`, `evaluation.md`.
+
+```
+SensorSource -> detector -> measure (floor, angle, base) -> tracker -> label reader, item inspector -> decide -> protocol
+ sim | bag | live        ssp/detector.py   ssp/geometry.py   ssp/tracker.py   (behind interfaces)   ssp/decide.py  ssp/outputs.py
+```
+
+| File | Does |
+|---|---|
+| `ssp/interfaces.py` | `SensorSource` and `RobotBase`, the watchdog (commands expire after 0.5 s, hard speed limits), `FolderSource`, and the stubs `LiveSource` / `UnitreeB2` that say what is missing. |
+| `config/robot.example.yaml` | Everything unknown about the real robot, one key each. Copy to `config/robot.yaml`. |
+| `ssp/patrol.py` | The pipeline: `observe()` per frame, fusing of views per ladder, records. |
+| `ssp/checklist.py`, `ssp/items.py` | nesseler's 23 checklist sub-items and the three rule tables. |
+| `ssp/pdf_form.py`, `ssp/outputs.py` | Filled PDF form per ladder, JSON, HTML overview. |
+| `ssp/gridmap.py` | Occupancy grid from LiDAR scans, A*. |
+| `ssp/observations.py`, `ssp/privacy.py`, `ssp/notify.py` | Fire-safety observations from the second nesseler checklist, blurring of people, Telegram messages (off by default). |
+| `sim/generate.py`, `sim/truth.py` | Seeded site generator (12 ladders per site) and ground truth in the protocol's schema. |
+| `sim/mission.py`, `sim/adapters.py` | Survey + per-ladder inspection in simulation; the simulator behind the two interfaces. |
+| `sim/standins.py`, `sim/fixtures.py` | Stand-ins for the vision-language model: they read ground truth with injected errors. |
+| `tools/sim_gallery.py` | One contact sheet per site: every ladder with its ground truth. |
+| `tools/teach_and_replay.py` | Teach a route, map it with the LiDAR, replay it on that map. |
+
+**What is real and what is a stand-in in a simulated run.** Real: the detector (pretrained, no
+training), depth registration, floor fit, angle and base height, tracking, viewpoint choice, the
+decision rules and the protocol. Stand-in: reading the label and judging the checklist items
+from pictures, because no model key was available; they read the simulator's ground truth and
+get it wrong at fixed rates (`sim/standins.py`). The pose is the simulator's true pose and the
+map is the floor plan. `NIGHT_REPORT.md` has the numbers and what they do and do not show.
+
 ## Working with a bag
 
 Topic and frame names live in `config/bag.yaml` only. Nothing below imports ROS.

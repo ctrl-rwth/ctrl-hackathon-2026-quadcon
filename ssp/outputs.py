@@ -21,7 +21,7 @@ def _safe(name: str) -> str:
 
 
 def write_all(records: list[LadderRecord], out_dir: str | Path, today: dt.date, site: str = "Test course",
-              photo_dir: str = "photos", rules: Rules = Rules(), pdf: bool = True) -> dict[str, Path]:
+              photo_dir: str = "photos", rules: Rules = Rules(), pdf: bool = True, decide: bool = True) -> dict[str, Path]:
     """Normalise, decide and write every output. `photo_dir` is relative to `out_dir`.
 
     A failure on one ladder's PDF is reported in the returned dict under "errors" and does not
@@ -30,6 +30,8 @@ def write_all(records: list[LadderRecord], out_dir: str | Path, today: dt.date, 
     out.mkdir(parents=True, exist_ok=True)
     errors: list[str] = []
     for r in records:
+        if not decide:                           # already decided: write what is there
+            continue
         if r.items:
             items.normalise(r)
         apply(r, today, rules)
