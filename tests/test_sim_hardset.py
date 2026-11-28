@@ -16,7 +16,7 @@ _spec = importlib.util.spec_from_file_location("evaluate_tool", ROOT / "tools" /
 evaluate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(evaluate)
 
-NAMED = ("H04", "H05", "H06", "H07", "H08", "H09", "H10", "H11", "H12", "H13", "H14")
+NAMED = ("H04", "H05", "H06", "H07", "H08", "H09", "H10", "H11", "H12", "H13", "H14", "H15", "H16", "H17")
 
 
 def test_all_named_sites_exist():
@@ -204,3 +204,21 @@ def test_lying_ladders_are_please_check_and_still_segmented_as_ladders(tmp_path)
     fallen = hs.site.ladder("Y3")
     top = d.geom_xpos[m.geom("Y3/rail_l").id][2] * 2                 # rail centre at half its length
     assert top == pytest.approx(fallen.length_m * math.sin(math.radians(hardset.FALLEN_DEG)), abs=0.05)
+
+
+@pytest.mark.parametrize("preset", scene.LIGHTING)
+def test_lighting_presets_stay_within_eight_lights(preset, tmp_path):
+    hs = hardset.lighting_site("HX", preset)
+    files = textures.write_all(hs.site, tmp_path / "tex")
+    m = mujoco.MjModel.from_xml_string(scene.site_xml(hs.site, files))
+    assert m.nlight + 1 <= scene.MAX_LIGHTS                          # + the headlight
+    shadows = int(m.light_castshadow.sum())
+    assert shadows == (3 if preset == "normal" else 1)
+    window = m.material("window").id
+    assert (m.mat_emission[window] > 0.5) == (preset == "backlight")
+
+
+def test_normal_lighting_is_what_every_site_had_before(tmp_path):
+    site = L.default_site()
+    xml = scene.site_xml(site, textures.write_all(site, tmp_path / "tex"))
+    assert 'ambient="0.42 0.42 0.42"' in xml and xml.count("<light ") == 6

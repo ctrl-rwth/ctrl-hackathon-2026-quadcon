@@ -30,7 +30,7 @@ COLOUR_PAD = 24             # px rendered around the colour image so that lens d
 # Unitree's stand pose (b2_stand_example.py): hip, thigh, calf for FR, FL, RR, RL.
 STAND_POSE = np.array([0.0, 0.67, -1.3] * 4)
 
-_KIND_MATERIAL = {"wall": "wall", "column": "wall", "partition": "plasterboard", "bigbag": "bigbag",
+_KIND_MATERIAL = {"window": "window", "wall": "wall", "column": "wall", "partition": "plasterboard", "bigbag": "bigbag",
                   "pallet": "wood", "timber": "wood", "barrier": "barrier", "board": "wood"}
 
 _PROXY_ROBOT = """
@@ -150,6 +150,54 @@ def _base_xml(lad: L.Ladder) -> str:
     return "\n".join(rows)
 
 
+# Lighting presets. MuJoCo's renderer uses at most 8 active lights, the headlight included; the
+# new presets have one shadow-casting light. "normal" is the lighting every site had before.
+LIGHTING = ("normal", "backlight", "low_light")
+MAX_LIGHTS = 8
+
+
+def _lamp_grid(site: L.Site, n: int) -> list[tuple[float, float]]:
+    x0, y0, x1, y1 = site.bounds
+    cols = 3 if n >= 3 else n
+    rows = max(1, n // cols)
+    return [(x0 + (x1 - x0) * (i + 0.5) / cols, y0 + (y1 - y0) * (j + 0.5) / rows) for j in range(rows) for i in range(cols)][:n]
+
+
+def _lighting(site: L.Site) -> tuple[str, str, str]:
+    """(lights, headlight, window material) of the site's lighting preset."""
+    lamp = lambda k, x, y, diffuse, shadow: (
+        f'<light name="lamp_{k}" pos="{_f((x, y, L.WALL_H + 0.6))}" dir="0 0 -1" diffuse="{diffuse} {diffuse} {diffuse * 0.96:.3g}" '
+        f'specular="0.1 0.1 0.1" castshadow="{"true" if shadow else "false"}" cutoff="80" attenuation="1 0 0.012"/>')
+    glass = '<material name="window" rgba="0.78 0.82 0.86 1" specular="0.3"/>'
+    if site.lighting == "normal":
+        lights = [lamp(k, x, y, 0.5, k < 3) for k, (x, y) in
+                  enumerate(((5, 5), (11.2, 5), (14.4, 2.5), (14.4, 7.5), (2.5, 2.5), (7.5, 7.5)))]
+        head = '<headlight ambient="0.42 0.42 0.42" diffuse="0.25 0.25 0.25" specular="0 0 0"/>'
+    elif site.lighting == "backlight":
+        # A bright window behind the ladders and daylight through it towards the camera. CONFIRM
+        lights = [lamp(k, x, y, 0.3, False) for k, (x, y) in enumerate(_lamp_grid(site, 6))]
+        windows = [b for b in site.boxes if b.kind == "window"]
+        if windows:
+            w = windows[0]
+            a = math.radians(w.yaw_deg)
+            into = (-math.sin(a), math.cos(a)) if w.size[0] >= w.size[1] else (math.cos(a), math.sin(a))
+            cx, cy = (site.bounds[0] + site.bounds[2]) / 2, (site.bounds[1] + site.bounds[3]) / 2
+            if (cx - w.center[0]) * into[0] + (cy - w.center[1]) * into[1] < 0:
+                into = (-into[0], -into[1])
+            lights.append(f'<light name="daylight" directional="true" pos="{_f((*w.center, 2.5))}" dir="{_f((into[0], into[1], -0.35))}" '
+                          'diffuse="0.95 0.95 0.9" specular="0.3 0.3 0.3" castshadow="true"/>')
+        head = '<headlight ambient="0.3 0.3 0.3" diffuse="0.15 0.15 0.15" specular="0 0 0"/>'
+        glass = '<material name="window" rgba="1 1 0.98 1" emission="1"/>'
+    elif site.lighting == "low_light":
+        # One weak lamp left on at each end of the room. CONFIRM (not measured on the course)
+        lights = [lamp(k, x, y, 0.16, k == 0) for k, (x, y) in enumerate(_lamp_grid(site, 2))]
+        head = '<headlight ambient="0.12 0.12 0.12" diffuse="0.08 0.08 0.08" specular="0 0 0"/>'
+    else:
+        raise ValueError(f"unknown lighting {site.lighting!r}; one of {LIGHTING}")
+    assert len(lights) + 1 <= MAX_LIGHTS, "MuJoCo renders at most 8 lights, the headlight included"
+    return "\n".join(lights), head, glass
+
+
 def site_xml(site: L.Site, texture_files: dict[str, Path]) -> str:
     """The site without a robot, as MJCF."""
     x0, y0, x1, y1 = site.bounds
@@ -162,10 +210,7 @@ def site_xml(site: L.Site, texture_files: dict[str, Path]) -> str:
     # A leaning ladder stands across the pallet's long side; a standing ladder needs the long side for its depth.
     pallets = [L.Box(f"pallet_{l.ladder_id}", "pallet", l.xy, (*L.PALLET_SIZE, L.PALLET_H),
                      l.aisle_yaw_deg + (90 if l.ladder_type == L.LEANING else 0)) for l in site.ladders if l.on_pallet]
-    lamps = "\n".join(
-        f'<light name="lamp_{k}" pos="{_f((x, y, L.WALL_H + 0.6))}" dir="0 0 -1" diffuse="0.5 0.5 0.48" '
-        f'specular="0.1 0.1 0.1" castshadow="{"true" if k < 3 else "false"}" cutoff="80" attenuation="1 0 0.012"/>'
-        for k, (x, y) in enumerate(((5, 5), (11.2, 5), (14.4, 2.5), (14.4, 7.5), (2.5, 2.5), (7.5, 7.5))))
+    lamps, headlight, window = _lighting(site)
     return f"""
 <mujoco model="site_safety_patrol_mock_site">
   <compiler angle="degree"/>
@@ -174,7 +219,7 @@ def site_xml(site: L.Site, texture_files: dict[str, Path]) -> str:
   <visual>
     <global offwidth="1920" offheight="1200" azimuth="-110" elevation="-50"/>
     <quality shadowsize="4096" offsamples="4"/>
-    <headlight ambient="0.42 0.42 0.42" diffuse="0.25 0.25 0.25" specular="0 0 0"/>
+    {headlight}
     <map znear="0.004" zfar="8"/>
     <rgba haze="0.75 0.8 0.85 1"/>
   </visual>
@@ -197,6 +242,7 @@ def site_xml(site: L.Site, texture_files: dict[str, Path]) -> str:
     <material name="strap" rgba="0.85 0.1 0.08 1"/>
     <material name="brick" rgba="0.68 0.3 0.2 1"/>
     <material name="crate" rgba="0.15 0.35 0.7 1"/>
+    {window}
     {sticker_mats}
   </asset>
   <worldbody>

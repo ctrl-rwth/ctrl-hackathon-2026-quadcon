@@ -14,6 +14,7 @@
     H13  set_up_faults                                    closed stepladder leaning, bricks, crate, top off the wall,
                                                           half open with a slack spreader, Stufenanlegeleiter at 72 deg
     H14  lying_ladders                                    flat, on one rail, fallen onto a big bag (truth PLEASE_CHECK)
+    H15-H17  lighting_normal / _backlight / _low_light    the same three ladders before a window, three lightings
     REG01-REG03                                           the standard sites default, s1, s2 (regression)
 
 `run_site` drives no robot: the camera is put at each pose of the site's passes (the robot
@@ -368,6 +369,20 @@ def h14() -> HardSite:
                     s, passes)
 
 
+def lighting_site(key: str, preset: str) -> HardSite:
+    """The same three ladders in front of a window, under one lighting preset (sim/scene.LIGHTING)."""
+    window = L.Box("window_1", "window", (4.5, 7.0 - 0.04), (4.0, 0.06, 1.8), z0=0.5)     # in the north wall. CONFIRM
+    lean = guenzburger("A1", 21, 10, (3.0, 7.0), -90.0, 70.0, "leaning ladder in front of the window")
+    step = L.Ladder("S1", 22, L.STEP, "stepladder in front of the window", "hardset", (5.8, 5.2), -90.0, 1.9, kind="step",
+                    sticker=OK_LABEL, label_height=L.DEFAULT_LABEL_HEIGHT)
+    stool = layher_1043("T1", 23, 3, (4.3, 4.6), -90.0, "Layher 1043 2x3 in front of the window")
+    ladders_ = (lean, step, stool)
+    s = site(f"{key} lighting_{preset}", 9.0, 7.0, ladders=ladders_, boxes=(window,), start=(1.0, 0.8, 0.0))
+    s = dataclasses.replace(s, lighting=preset)
+    return HardSite(key, f"lighting_{preset}", f"the same ladders under {preset.replace('_', ' ')}: what the light alone changes",
+                    s, tuple(front_pass(l) for l in ladders_))
+
+
 def regression(name: str) -> HardSite:
     from . import generate
     base = generate.get_site(REG_SITES[name])
@@ -375,7 +390,8 @@ def regression(name: str) -> HardSite:
     return HardSite(name, f"copy of {REG_SITES[name]}", "regression: today's standard site", base, tuple(passes))
 
 
-BUILDERS = {"H04": h04, "H05": h05, "H06": h06, "H07": h07, "H08": h08, "H09": h09, "H10": h10, "H11": h11, "H12": h12, "H13": h13, "H14": h14,
+BUILDERS = {"H04": h04, "H05": h05, "H06": h06, "H07": h07, "H08": h08, "H09": h09, "H10": h10, "H11": h11, "H12": h12, "H13": h13, "H14": h14, "H15": lambda: lighting_site("H15", "normal"),
+            "H16": lambda: lighting_site("H16", "backlight"), "H17": lambda: lighting_site("H17", "low_light"),
             **{k: (lambda k=k: regression(k)) for k in REG_SITES}}
 NAMES = tuple(BUILDERS)
 
