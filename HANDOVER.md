@@ -4,6 +4,76 @@ For the person who runs our code on the robot's computer. Steps 1 to 4 of the fi
 cannot move the robot: they publish on topics nothing on the robot listens to. The second
 table can: from its step C on, requests go to `/api/sport/request`.
 
+## Two ROS domains on the robot PC (measured 28 Nov) — read this first
+
+Measured on the robot PC (Jetson, ROS 2 Humble, user `icom`):
+
+- The **Unitree topics** are on `ROS_DOMAIN_ID=0` and need `RMW_IMPLEMENTATION=rmw_cyclonedds_cpp` with
+  `CYCLONEDDS_URI` set to the network interface `eno1`. With that, `ros/preflight.py` reports
+  `/sportmodestate` at 501 Hz.
+- The **sensors** (LiDAR `/scan_cloud`, camera, IMU `/imu/data`) run on `ROS_DOMAIN_ID=1` with the default RMW.
+- A node lives in one domain. `first_waypoint.launch.py` and `click_to_go.launch.py` need `/scan_cloud`
+  and `/imu/data` (to localise) **and** the bridge to the robot (to walk): as things are, they cannot see
+  both. **Steps D, E and F below do not work until one of the two ways further down is set up.**
+- `ros/record.sh` started in the domain-0 shell recorded only Unitree topics. It now refuses to start when
+  `/scan_cloud` is not visible.
+- The robot PC has no `lz4`, so the `rosbags` library fails there. Extraction (`tools/extract_frames.py`),
+  odometry and map building happen **on the laptop**; the robot PC only records.
+
+### Which shell runs what
+
+| Shell | Set up with | Sees | Run here |
+|---|---|---|---|
+| Robot shell (domain 0, CycloneDDS on `eno1`) | `source ros/env_robot.sh` | `/sportmodestate`, `/api/sport/request` | `python3 ros/preflight.py`, `ros/unitree_bridge.py`, `ros/nudge.py`, `ros/record.sh --unitree-only` |
+| Sensor shell (domain 1, default RMW) | `source ros/env_sensors.sh` | `/scan_cloud`, `/imu/data`, camera topics | `ros/record.sh` (the bag for the map and the walk-by), `ros2 topic hz /scan_cloud` |
+| One-domain shell, only after way 1 or way 2 | `source ros/env_robot.sh` | both | `ros2 launch ros/first_waypoint.launch.py`, `ros2 launch ros/click_to_go.launch.py`, `ros/record.sh` with everything in one bag |
+| Laptop (no robot connection) | `.venv` | bags copied from the robot PC | `tools/walk_by_bag.sh`, `tools/build_map.py`, `tools/run_patrol.py` |
+
+Check in every shell before starting anything: `ros2 topic list --no-daemon | grep -E "scan_cloud|sportmodestate"`.
+(`--no-daemon`: the ROS daemon remembers the domain it was started in and answers for that one.)
+
+### Way 1: start the sensor bring-up on domain 0 with CycloneDDS — CONFIRM with the challenge lead
+
+All sensor drivers then publish where the Unitree topics are; nothing is relayed.
+
+```bash
+# 1. stop the sensor bring-up that runs on domain 1 (Ctrl-C in its shell)
+# 2. in a new shell:
+source /opt/ros/humble/setup.bash
+source ros/env_robot.sh                      # ROS_DOMAIN_ID=0, rmw_cyclonedds_cpp, eno1
+<the organisers' sensor bring-up command>    # CONFIRM: we do not know its name; the challenge lead starts it
+# 3. check, in another shell after `source ros/env_robot.sh`:
+ros2 topic list --no-daemon | grep -E "scan_cloud|imu/data|sportmodestate"     # all three must be listed
+ros2 topic hz /scan_cloud                    # the LiDAR rate of the bag (config/bag.yaml)
+```
+
+CONFIRM, not tried: (a) that the bring-up may be restarted in another domain at all (other teams may rely on
+domain 1); (b) that the drivers work with CycloneDDS; (c) that a point cloud passes through the `eno1`
+setting at full rate. If the LiDAR rate drops, go back to domain 1 and use way 2.
+
+### Way 2: relay `/scan_cloud` and `/imu/data` from domain 1 to domain 0 — CONFIRM with the challenge lead
+
+The sensor bring-up stays as it is; one extra process copies the two topics the navigation needs.
+
+```bash
+ros2 pkg prefix domain_bridge                # is it installed? if not: sudo apt install ros-humble-domain-bridge  (CONFIRM: needs the lead's OK)
+source /opt/ros/humble/setup.bash
+source ros/env_robot.sh                      # the relay runs with CycloneDDS; it reads domain 1 and writes domain 0
+ros2 run domain_bridge domain_bridge ros/sensor_bridge.yaml
+# check, in another shell after `source ros/env_robot.sh`:
+ros2 topic list --no-daemon | grep -E "scan_cloud|imu/data|sportmodestate"
+ros2 topic hz /scan_cloud
+```
+
+CONFIRM, not tried: (a) `domain_bridge` is one process with one RMW, here CycloneDDS, while the sensors
+publish with the default RMW (Fast DDS on Humble): the two usually talk to each other, but this was not
+tested on this robot; (b) with `CYCLONEDDS_URI` bound to `eno1` the relay must still hear the local sensor
+drivers; if `/scan_cloud` stays empty on domain 0, that is the first thing to suspect; (c) the camera is
+not relayed (large images): the walk-by photos come from the bag recorded in the sensor shell; (d) the
+relay adds a copy of every point cloud: watch `ros2 topic hz /scan_cloud` and the CPU load.
+
+Our preference: way 2, because it changes nothing that other teams use. The challenge lead decides.
+
 ## Before the slot
 
 ### 1. Python packages

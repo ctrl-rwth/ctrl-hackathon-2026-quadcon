@@ -1,0 +1,11 @@
+# Relay of the two sensor topics the navigation needs, from the sensors' domain to the robot's:
+#     source ros/env_robot.sh && ros2 run domain_bridge domain_bridge ros/sensor_bridge.yaml
+# HANDOVER.md, "Two ROS domains", way 2. Not run on the robot yet. CONFIRM with the challenge lead.
+name: ssp_sensor_bridge
+from_domain: 1
+to_domain: 0
+topics:
+  /scan_cloud:
+    type: sensor_msgs/msg/PointCloud2
+  /imu/data:
+    type: sensor_msgs/msg/Imu

@@ -21,7 +21,7 @@ is therefore **skipped**, and each item says what exactly.
 | 5 | Dirty is not defective: the question sent to the visual checker | not started |
 | 6 | Walk-by on the real bags again | not started |
 | 7 | Full patrol in simulation, one command | not started |
-| 8 | Robot handover: `env_robot.sh`, `env_sensors.sh`, `record.sh`, HANDOVER.md | not started |
+| 8 | Robot handover: `env_robot.sh`, `env_sensors.sh`, `record.sh`, HANDOVER.md | done (taken before item 4, see log) |
 | 9 | README for jury and teammates; `tools/click_to_go_sim.sh` | not started |
 | 10 | Simulator realism, `docs/SIM_PROMPT.md` Tier 1 (only if 1–9 are done) | not started |
 
@@ -29,7 +29,7 @@ is therefore **skipped**, and each item says what exactly.
 
 (one section per item, written when the item ends)
 
-### Item 1 — label ground truth (done 00:55, no paid call)
+### Item 1 — label ground truth (done 00:26, no paid call)
 
 - `data/label_truth.json`: four ladders with fields, plus the photo -> ladder table. `data/` is in
   `.gitignore`; this one file was added with `git add -f` so it survives a switch-off. The photos stay out of git.
@@ -46,7 +46,7 @@ is therefore **skipped**, and each item says what exactly.
 - Not decided, left null: L6 article number (…275050006, first digit 6 or 8), L6 weight (15,5 or 15,6),
   L2 months 06 and 12 (hidden by the second rail), so L2 "grid empty" is not scored.
 
-### Item 2 — label crop (done 01:05, no paid call)
+### Item 2 — label crop (done 00:27, no paid call)
 
 `ssp/label_crop.py` (`find_labels`, `best_label`, CLI `python -m ssp.label_crop <images> --out <dir>`),
 tests in `tests/test_label_crop.py` (11 pass). How it finds the label: (1) HSV colour, hue 8..14 with
@@ -79,7 +79,7 @@ inspection label at a size where a rectangle with a header can be seen. The two 
 close views of a bare rail. In `conf_send/ladder_01/000174_full` the Layher rail shows small orange patches
 only. So on the robot images the cropper has had nothing to find yet; it is untested there.
 
-### Item 3 — label reading accuracy (01:25; free part done, paid part SKIPPED)
+### Item 3 — label reading accuracy (00:33; free part done, paid part SKIPPED)
 
 - **Skipped, needs a key:** reading the label fields with the team's reader (OpenAI) on crops and on whole
   photos; the per-field table correct / wrong / not read; the test of a changed prompt. No number exists for
@@ -99,3 +99,23 @@ only. So on the robot images the cropper has had nothing to find yet; it is unte
   sticker for the next inspection. (2) its `ladder_id` is the serial or internal number (LE534306, 123);
   **the course's box "L3" at the top right is not asked for** by its prompt. Getting the box needs a changed
   prompt in our adapter; that was not written, because without a key it could not be tested.
+
+### Item 8 — robot handover (done 00:41, taken out of order)
+
+**Order changed on purpose.** At 00:33 the battery was at 24 % and falling about 1 % per 80 s. Item 8 is
+pure writing and is needed at the robot on Sunday morning; items 4 to 7 are longer and partly heavy. So 8
+came before 4. The times first written for items 1 to 3 were guesses of mine; they are now the commit times.
+
+- `ros/env_robot.sh` (domain 0, `rmw_cyclonedds_cpp`, `CYCLONEDDS_URI` on `eno1`; interface changeable with
+  `SSP_ROBOT_IFACE`) and `ros/env_sensors.sh` (domain 1, default RMW). Both are sourced and print what they set.
+  CONFIRM: the exact `CYCLONEDDS_URI` string used on the robot was not saved; the file uses the form of
+  Unitree's own setup script.
+- `ros/record.sh` refuses to start when `/scan_cloud` is not visible, says which domain and RMW the shell
+  has and what to source. `--unitree-only` records the robot's topics on purpose. Tested here with a
+  stand-in `ros2` command: no `/scan_cloud` -> exit 1, nothing recorded; `/scan_cloud` there -> records, with a
+  note that `/sportmodestate` is missing; `--unitree-only` -> records. **Not run on the robot or with real ROS.**
+- `HANDOVER.md`, new first section "Two ROS domains on the robot PC": the measured facts, the table "which
+  shell runs what", and the two ways onto one domain with commands, each marked CONFIRM with the challenge
+  lead: (1) sensor bring-up on domain 0 with CycloneDDS; (2) relay of `/scan_cloud` and `/imu/data` with
+  `domain_bridge` and `ros/sensor_bridge.yaml`. Neither was tried. The organisers' bring-up command is not
+  known to us and is a placeholder in the text.
