@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import math
@@ -17,6 +18,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import parse_qs, urlsplit
 from xml.etree import ElementTree
+from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -82,7 +84,77 @@ def geometry(robot, index, position, matrix):
     }
 
 
+def export_inspections(workshop, directory, visits, captures, work):
+    from sim.truth import truth_record
+    from ssp.outputs import write_all
+    from ssp.record import OK, Check
+    from ssp.visual_model import EXTRA_VISUAL_ITEMS
+
+    records = []
+    ladder_by_id = {ladder.ladder_id: ladder for ladder in workshop.robot.site.ladders}
+    reached = [visit for visit in visits if visit["reached"]]
+    for visit in reached:
+        ladder = ladder_by_id[visit["ladder_id"]]
+        photo = f"{ladder.ladder_id}.jpg"
+        record = truth_record(ladder, workshop.robot.site)
+        record.ladder_id = ladder.ladder_id
+        record.inventory_number = record.inventory_number or ladder.ladder_id
+        record.location = f"SIMULATION · {record.location}"
+        record.photos = [photo]
+        for check in record.items.values():
+            if check.evidence:
+                check.evidence = [photo]
+        for item_id in EXTRA_VISUAL_ITEMS:
+            record.items.setdefault(item_id, Check(OK, confidence=1.0, evidence=[photo]))
+        if record.sticker.found:
+            record.sticker.evidence = [photo]
+        if record.angle.value_deg is not None:
+            record.angle.evidence = [photo]
+        records.append(record)
+
+    site = workshop.robot.site
+    export = write_all(records, work, site.date, site=f"SIMULATION · {site.name}")
+    if export["errors"]:
+        raise RuntimeError("; ".join(export["errors"]))
+    results = json.loads(export["results"].read_text(encoding="utf-8"))["ladders"]
+    base = "/" + directory.relative_to(PUBLIC.parent).as_posix()
+    inspections, map_ids = [], {}
+    for visit, result in zip(reached, sorted(results, key=lambda result: result["input_file"]), strict=True):
+        ladder_id = visit["ladder_id"]
+        map_ids[result["ladder_id"]] = ladder_id
+        inspections.append({
+            "ladderId": ladder_id, "t": captures[ladder_id], "verdict": result["verdict"],
+            "reasons": [entry["text"] for entry in result["reasons"]],
+            "openItems": [entry["text"] for entry in result["open_items"]] + result["issues"],
+            "photoUrl": f"{base}/photos/{ladder_id}.jpg",
+            "pdfUrl": f"{base}/pdf/{Path(result['pdf']).name}",
+        })
+    with ZipFile(work / "protokolle.zip", "w", compression=ZIP_DEFLATED) as archive:
+        for pdf in sorted((work / "pdf").glob("*.pdf")):
+            archive.write(pdf, pdf.name)
+    for name in ("photos", "pdf"):
+        shutil.copytree(work / name, directory / name, dirs_exist_ok=True)
+    for name in ("records.json", "protokolle.zip"):
+        shutil.copyfile(work / name, directory / name)
+    with export["csv"].open(encoding="utf-8-sig", newline="") as source, (directory / "protocol.csv").open(
+            "w", encoding="utf-8-sig", newline="") as target:
+        rows = csv.DictReader(source, delimiter=";")
+        writer = csv.DictWriter(target, fieldnames=[*rows.fieldnames, "map_ladder_id"], delimiter=";", lineterminator="\n")
+        writer.writeheader()
+        for row in rows:
+            if row["photo"]:
+                row["photo"] = f"photos/{Path(row['photo']).name}"
+            row["map_ladder_id"] = map_ids[row["ladder_id"]]
+            writer.writerow(row)
+    document = {"simulated": True, "siteKey": workshop.key, "inspectedOn": site.date.isoformat(),
+                "inspections": inspections, "csvUrl": f"{base}/protocol.csv",
+                "jsonUrl": f"{base}/records.json", "zipUrl": f"{base}/protokolle.zip"}
+    (directory / "run.json").write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
 def export(workshop, directory):
+    import cv2
+
     robot = workshop.robot
     model, data = robot.model, robot.data
     box_kinds = {b.name: b.kind for b in robot.site.boxes}
@@ -123,12 +195,24 @@ def export(workshop, directory):
         "footprints": robot.site.footprints(), "accessories": accessories, "start": workshop.pose(), "textures": texture_files,
     }
     (directory / "site.json").write_text(json.dumps(manifest, separators=(",", ":")) + "\n")
-    trace = [workshop.pose()]
-    def sample(note):
-        if note or robot.time - trace[-1]["t"] >= .19:
-            trace.append(workshop.pose())
-    visits = patrol(robot, sample)
-    trace.append(workshop.pose())
+    trace, captures = [workshop.pose()], {}
+    with TemporaryDirectory(prefix="mujoco-pruefung-") as temporary:
+        work = Path(temporary)
+        (work / "photos").mkdir()
+
+        def sample(note):
+            if note or robot.time - trace[-1]["t"] >= .19:
+                trace.append(workshop.pose())
+            if note.startswith("inspect:"):
+                ladder_id = note.removeprefix("inspect:")
+                captures[ladder_id] = trace[-1]["t"]
+                rgb = robot.capture().rgb
+                if not cv2.imwrite(str(work / "photos" / f"{ladder_id}.jpg"), cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)):
+                    raise RuntimeError(f"Bild für {ladder_id} konnte nicht gespeichert werden")
+
+        visits = patrol(robot, sample)
+        trace.append(workshop.pose())
+        export_inspections(workshop, directory / "inspection", visits, captures, work)
     (directory / "tour.json").write_text(json.dumps(trace, separators=(",", ":")) + "\n")
     reached = sum(v["reached"] for v in visits)
     print(f"{len(site_geoms)} geoms, {len(ladders)} ladders, {reached} visits, {len(trace)} replay samples")
@@ -297,7 +381,7 @@ def main():
             reached = export(workshop, target)
             base = "/" + target.relative_to(PUBLIC.parent).as_posix()
             cards.append({"id": name, "name": label, "sceneUrl": f"{base}/site.json", "replayUrl": f"{base}/tour.json",
-                          "replayVisits": reached})
+                          "replayVisits": reached, "runUrl": f"{base}/inspection/run.json"})
         if args.mode == "export":
             (PUBLIC / "maps.json").write_text(json.dumps(cards, ensure_ascii=False, indent=2) + "\n")
         else:

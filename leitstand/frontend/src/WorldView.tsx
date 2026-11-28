@@ -1,15 +1,15 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crosshair, Footprints, Gamepad2,
-  List, Map, Maximize, Minimize, Pause, Play, RotateCcw, SlidersHorizontal, X,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crosshair, Download, Footprints, Gamepad2,
+  List, Map as MapIcon, Maximize, Minimize, Play, RotateCcw, SlidersHorizontal, X,
 } from 'lucide-react'
 import type { CameraMode } from './Scene3D'
-import { outcome, scenario, useDrive, useMapCatalog, useMujoco, zone, type DriveKey, type MapEntry, type SimLadder, type SimPose } from './mujoco'
+import { outcome, useDrive, useMapCatalog, useMujoco, zone, type DriveKey, type MapEntry, type SimInspection, type SimLadder, type SimPose, type SimRun } from './mujoco'
 import './world3d.css'
 
 const Scene3D = lazy(() => import('./Scene3D'))
 const cameraModes = [
-  { value: 'orbit', label: 'Übersicht', icon: Map },
+  { value: 'orbit', label: 'Übersicht', icon: MapIcon },
   { value: 'robot', label: 'B2 folgen', icon: Crosshair },
   { value: 'walk', label: 'Gehen', icon: Footprints },
 ] as const
@@ -70,6 +70,9 @@ function MapWorkspace({ entry, picker }: { entry: MapEntry; picker: ReactNode })
   const [armed, setArmed] = useState(false)
   const [step, setStep] = useState<string | null>(null)
   const [trace, setTrace] = useState<SimPose[] | null>(null)
+  const [run, setRun] = useState<SimRun | null>(null)
+  const [progress, setProgress] = useState(-1)
+  const [completed, setCompleted] = useState(false)
   const [replay, setReplay] = useState(false)
   const [reading, setReading] = useState(false)
   const [replayError, setReplayError] = useState('')
@@ -79,6 +82,9 @@ function MapWorkspace({ entry, picker }: { entry: MapEntry; picker: ReactNode })
   const { error, hold } = useDrive(!!pose && armed && !replay, entry.id)
   const chosen = site?.ladders.find(ladder => ladder.ladder_id === selected)
   const connected = !!pose
+  const inspections = useMemo(() => new Map<string, SimInspection>(run?.inspections.filter(inspection => completed || inspection.t <= progress)
+    .map(inspection => [inspection.ladderId, inspection])), [run, progress, completed])
+  const chosenInspection = chosen ? inspections.get(chosen.ladder_id) : undefined
 
   useEffect(() => {
     const changed = () => setFullscreen(document.fullscreenElement === panel.current)
@@ -106,20 +112,29 @@ function MapWorkspace({ entry, picker }: { entry: MapEntry; picker: ReactNode })
     setSelected(id)
     changeCamera('ladder')
   }
-  const flipReplay = async () => {
-    if (replay) { setReplay(false); return }
+  const finishReplay = () => { setReplay(false); setCompleted(true) }
+  const startReplay = async () => {
+    if (!site || replay || reading) return
     setArmed(false)
-    if (!trace) {
+    if (!trace || !run) {
       const cancel = new AbortController()
       replayRequest.current = cancel
       setReading(true)
       setReplayError('')
       try {
-        const response = await fetch(entry.replayUrl, { signal: cancel.signal })
-        if (!response.ok) throw new Error('Replay unavailable')
-        const samples = await response.json() as SimPose[]
-        if (!samples.length) throw new Error('Replay empty')
+        const [routeResponse, runResponse] = await Promise.all([entry.replayUrl, entry.runUrl]
+          .map(url => fetch(url, { signal: cancel.signal })))
+        if (!routeResponse.ok || !runResponse.ok) throw new Error('Replay unavailable')
+        const [samples, data] = await Promise.all([routeResponse.json() as Promise<SimPose[]>, runResponse.json() as Promise<SimRun>])
+        if (cancel.signal.aborted) return
+        const ladderIds = new Set(site.ladders.map(ladder => ladder.ladder_id))
+        if (!Array.isArray(samples) || !samples.length || data.simulated !== true || data.siteKey !== site.siteKey ||
+            !Array.isArray(data.inspections) || data.inspections.some(inspection => !ladderIds.has(inspection.ladderId) ||
+              !Number.isFinite(inspection.t) || inspection.t < samples[0].t || inspection.t > samples[samples.length - 1].t)) {
+          throw new Error('Incompatible replay and map')
+        }
         setTrace(samples)
+        setRun(data)
       } catch {
         if (cancel.signal.aborted) return
         setReplayError('Der Rundgang konnte nicht geladen werden.')
@@ -128,6 +143,8 @@ function MapWorkspace({ entry, picker }: { entry: MapEntry; picker: ReactNode })
       }
       setReading(false)
     }
+    setProgress(-1)
+    setCompleted(false)
     setReplay(true)
   }
   const press = (direction: DriveKey, walk: string, down: boolean) => {
@@ -154,16 +171,25 @@ function MapWorkspace({ entry, picker }: { entry: MapEntry; picker: ReactNode })
       <div><h1 id="map-heading">Baustellenkarte</h1><span className="simulation-label">Simulation</span></div>
       <div className="map-actions">
         {local && <button className="button secondary drive-toggle" type="button"
-          aria-pressed={armed} onClick={toggleDrive} disabled={reading}>
+          aria-pressed={armed} onClick={toggleDrive} disabled={reading || replay}>
           <Gamepad2 size={16} />{armed ? 'Steuerung beenden' : 'B2 steuern'}
         </button>}
-        <button className="button primary" onClick={() => void flipReplay()} disabled={reading || !site}>
-          {replay ? <Pause size={16} /> : <Play size={16} />}
-          {reading ? 'Rundgang wird geladen …' : replay ? 'Wiedergabe beenden' : 'Rundgang abspielen'}
+        <button className="button primary" onClick={() => replay ? finishReplay() : void startReplay()} disabled={reading || !site}>
+          <Play size={16} />
+          {reading ? 'Rundgang wird geladen …' : replay ? 'Ergebnisse anzeigen' : completed ? 'Rundgang erneut abspielen' : 'Simulierten Rundgang starten'}
         </button>
       </div>
     </header>
     {(replayError || error) && <p className="notice error" role="alert">{replayError || error}</p>}
+    {run && (replay || completed) && <div className="simulation-run">
+      <p role="status"><strong>{completed ? 'Rundgang abgeschlossen' : 'Rundgang läuft'}</strong>
+        <span>Aufzeichnung · {inspections.size} von {site?.ladders.length ?? 0} Leitern geprüft · Befunde aus Simulationsdaten</span></p>
+      {completed && <div className="simulation-downloads">
+        <a className="button secondary" href={run.csvUrl} download><Download size={15} /> CSV</a>
+        <a className="button secondary" href={run.jsonUrl} download><Download size={15} /> JSON</a>
+        <a className="button secondary" href={run.zipUrl} download><Download size={15} /> Alle PDFs</a>
+      </div>}
+    </div>}
     <div className="world-frame">
       <div className="map-toolbar">
         <div className="map-toolbar-group">
@@ -194,7 +220,8 @@ function MapWorkspace({ entry, picker }: { entry: MapEntry; picker: ReactNode })
       <div className="world-stage">
         <Suspense fallback={<p className="three-error">3D-Szene wird geladen …</p>}>
           {site ? <Scene3D site={site} livePose={pose} replay={replay ? trace : null} mode={mode} reset={reset}
-            step={step} walls={walls} selected={selected} driving={armed} select={choose} onReplayEnd={() => setReplay(false)} />
+            step={step} walls={walls} selected={selected} driving={armed} inspections={inspections} select={choose}
+            onReplayProgress={setProgress} onReplayEnd={finishReplay} />
             : <p className="three-error" role="status">{siteError || 'Karte wird geladen …'}</p>}
         </Suspense>
         <div className="viewport-controls">
@@ -226,9 +253,21 @@ function MapWorkspace({ entry, picker }: { entry: MapEntry; picker: ReactNode })
           </div> : chosen ? <div className="drawer-content">
             <button className="text-button" onClick={() => { setSelected(null); changeCamera('orbit') }}><ArrowLeft size={15} /> Alle Leitern</button>
             <p className="muted-text">{ladderType(chosen)} · {zone(chosen.room)}</p>
-            <span className={`map-status ${outcome(chosen).css}`}>{outcome(chosen).label}</span>
-            <p className="ladder-finding">{scenario(chosen)}</p>
+            <span className={`map-status ${outcome(chosenInspection).css}`}>{outcome(chosenInspection).label}</span>
+            {chosenInspection ? <>
+              {!!chosenInspection.reasons.length && <ul className="simulation-findings">{chosenInspection.reasons.map((reason, index) =>
+                <li key={index}>{reason}</li>)}</ul>}
+              {!!chosenInspection.openItems.length && <details className="simulation-findings" open={chosenInspection.verdict === 'PLEASE_CHECK'}>
+                <summary>Offene Prüfpunkte ({chosenInspection.openItems.length})</summary>
+                <ul>{chosenInspection.openItems.map((item, index) => <li key={index}>{item}</li>)}</ul>
+              </details>}
+              <figure className="simulation-photo"><a href={chosenInspection.photoUrl} target="_blank" rel="noreferrer">
+                <img src={chosenInspection.photoUrl} alt={`MuJoCo-Kamerabild von Leiter ${chosen.ladder_id}`} loading="lazy" /></a>
+                <figcaption>Aufnahme aus dem simulierten Rundgang</figcaption></figure>
+              <a className="button secondary" href={chosenInspection.pdfUrl} download><Download size={15} /> Prüfprotokoll</a>
+            </> : <p className="muted-text">{completed ? 'Im aufgezeichneten Rundgang nicht erreicht.' : 'Ein Prüfbefund erscheint, wenn der B2 die Leiter im Rundgang erreicht.'}</p>}
             <dl className="map-facts">
+              {chosen.inventory_number && <div><dt>Inventarnummer</dt><dd>{chosen.inventory_number}</dd></div>}
               <div><dt>{chosen.ladder_type === 'leaning' ? 'Holmlänge' : 'Höhe'}</dt><dd>{format(chosen.length_m, 2)} m</dd></div>
               {chosen.angle_deg !== null && <div><dt>Anstellwinkel</dt><dd>{format(chosen.angle_deg, 0)}°</dd></div>}
               <div><dt>Unterkante</dt><dd>{format(chosen.base_height_m * 100)} cm</dd></div>
@@ -240,8 +279,8 @@ function MapWorkspace({ entry, picker }: { entry: MapEntry; picker: ReactNode })
             <button className="button secondary" onClick={() => changeCamera('ladder')}><Crosshair size={16} /> Leiter fokussieren</button>
           </div> : <div className="map-ladder-list">
             {site?.ladders.map(ladder => <button key={ladder.ladder_id} onClick={() => choose(ladder.ladder_id)}>
-              <i className={`status-dot ${outcome(ladder).css}`} /><strong>{ladder.ladder_id}</strong>
-              <span>{scenario(ladder)}</span><ArrowRight size={15} />
+              <i className={`status-dot ${outcome(inspections.get(ladder.ladder_id)).css}`} /><strong>{ladder.ladder_id}</strong>
+              <span>{outcome(inspections.get(ladder.ladder_id)).label}</span><ArrowRight size={15} />
             </button>)}
           </div>}
         </aside>}
@@ -251,9 +290,9 @@ function MapWorkspace({ entry, picker }: { entry: MapEntry; picker: ReactNode })
           <span><i className="status-dot green" />In Ordnung</span>
           <span><i className="status-dot amber" />Bitte prüfen</span>
           <span><i className="status-dot red" />Nicht in Ordnung</span>
+          <span><i className="status-dot pending" />Nicht geprüft</span>
         </div>
-        <span>{armed ? 'W/S vor und zurück · A/D drehen · Q/E seitwärts' : replay && site ? `Aufzeichnung · ${entry.replayVisits} von ${site.ladders.length} Leitern angefahren`
-          : 'Ziehen zum Drehen · Scrollen zum Zoomen'}</span>
+        <span>{armed ? 'W/S vor und zurück · A/D drehen · Q/E seitwärts' : 'Ziehen zum Drehen · Scrollen zum Zoomen'}</span>
       </footer>
     </div>
   </section>

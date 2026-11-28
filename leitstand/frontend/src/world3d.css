@@ -6,6 +6,12 @@
 .simulation-label { border: 1px solid #ccd3d8; color: #53626b; background: #fff; border-radius: 4px; padding: 3px 6px; font-size: 11px; font-weight: 640; }
 .world-frame { border: 1px solid var(--line); border-radius: 7px; background: #fff; overflow: hidden; }
 .map-loading { padding-block: 28px; color: var(--muted); font-size: 14px; }
+.simulation-run { display: flex; align-items: center; justify-content: space-between; gap: 9px 16px; flex-wrap: wrap;
+  margin-bottom: 12px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.simulation-run p { display: grid; gap: 2px; font-size: 13px; margin: 0; }
+.simulation-run p span { color: var(--muted); font-size: 12px; }
+.simulation-downloads { display: flex; flex-wrap: wrap; gap: 6px; }
+.simulation-downloads .button { min-height: 32px; }
 
 .map-toolbar, .map-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; padding: 7px 12px; }
 .map-toolbar { border-bottom: 1px solid var(--line); min-height: 50px; }
@@ -51,8 +57,14 @@
 .drawer-heading { display: flex; justify-content: space-between; align-items: center; gap: 4px; padding: 9px 10px 9px 15px; border-bottom: 1px solid var(--line); }
 .drawer-heading h2 { font-size: 16px; font-weight: 660; }
 .drawer-content { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 14px 15px; }
-.ladder-finding { font-size: 15px; font-weight: 650; line-height: 1.45; }
 .map-status { font-size: 11px; font-weight: 680; padding: 4px 7px; border-radius: 4px; }
+.map-status.pending { color: #465762; background: #eaf0f3; }
+.simulation-findings { width: 100%; margin: 0; font-size: 12px; line-height: 1.5; }
+.simulation-findings summary { cursor: pointer; font-weight: 650; }
+ul.simulation-findings, .simulation-findings ul { padding-inline-start: 19px; }
+.simulation-photo { width: 100%; margin: 0; font-size: 12px; color: var(--muted); }
+.simulation-photo img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; }
+.simulation-photo figcaption { margin-top: 3px; }
 .map-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; margin: 0; }
 .map-facts div { padding: 7px 0; border-bottom: 1px solid var(--line); }
 .map-facts dt { color: var(--muted); font-size: 11px; }

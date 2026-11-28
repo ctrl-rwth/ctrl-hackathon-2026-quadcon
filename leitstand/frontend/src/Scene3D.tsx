@@ -2,24 +2,24 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { outcomeColor, scenario, type SimPose, type SimSite } from './mujoco'
+import { outcome, type SimInspection, type SimPose, type SimSite } from './mujoco'
 import { basis, createGeoms, dispose, limitWalk, worldPoint } from './world3d'
 
 export type CameraMode = 'orbit' | 'robot' | 'walk' | 'ladder'
 type Props = {
   site: SimSite; livePose: SimPose | null; replay: SimPose[] | null; mode: CameraMode; reset: number;
   walls: number; selected: string | null; driving: boolean; step: string | null;
-  select: (id: string) => void; onReplayEnd: () => void
+  inspections: ReadonlyMap<string, SimInspection>; select: (id: string) => void;
+  onReplayProgress: (time: number) => void; onReplayEnd: () => void;
 }
 
 const up = new T.Vector3(0, 1, 0)
 const hipAxis = new T.Vector3(1, 0, 0)
 const inverseBasis = basis.clone().invert()
 const keysAccepted = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'])
-const replaySpeed = 2
 
 export default function Scene3D(props: Props) {
-  const { site, selected, select } = props
+  const { site, selected, select, inspections } = props
   const holder = useRef<HTMLDivElement>(null)
   const labels = useRef(new Map<string, HTMLElement>())
   const bot = useRef<HTMLDivElement>(null)
@@ -85,7 +85,7 @@ export default function Scene3D(props: Props) {
     robot.add(body)
     scene.add(robot)
     const ladderRings = site.ladders.map(ladder => {
-      const ring = mark(.47, outcomeColor(ladder))
+      const ring = mark(.47, outcome().color)
       ring.position.copy(worldPoint([...ladder.position_map, .012 + ladder.base_height_m]))
       scene.add(ring)
       return ring
@@ -230,6 +230,7 @@ export default function Scene3D(props: Props) {
     let lastTime = performance.now()
     let index = 0
     let replayTime = 0
+    let lastProgress = -1
     let raf = 0
     function tick(now: number) {
       raf = requestAnimationFrame(tick)
@@ -243,15 +244,21 @@ export default function Scene3D(props: Props) {
         route = next.replay
         replayPoints(route)
         index = 0
-        replayTime = 0
+        replayTime = route?.[0]?.t ?? 0
+        lastProgress = -1
       }
       if (route?.length) {
-        replayTime += dt * replaySpeed
+        const end = route[route.length - 1].t
+        replayTime += dt * Math.max(2, (end - route[0].t) / 36)
         while (index < route.length - 2 && route[index + 1].t < replayTime) index++
         pose = route[index]
         after = route[index + 1] ?? pose
         fraction = T.MathUtils.clamp((replayTime - pose.t) / (after.t - pose.t || 1), 0, 1)
-        if (replayTime >= route[route.length - 1].t) next.onReplayEnd()
+        if (Math.floor(replayTime) !== lastProgress) {
+          lastProgress = Math.floor(replayTime)
+          next.onReplayProgress(replayTime)
+        }
+        if (replayTime >= end) next.onReplayEnd()
       }
       p.copy(worldPoint(pose.position)).lerp(worldPoint(after.position), fraction)
       targetRotation.copy(basis).multiply(q.set(...pose.rotation).slerp(new T.Quaternion(...after.rotation), fraction)).multiply(inverseBasis)
@@ -268,7 +275,11 @@ export default function Scene3D(props: Props) {
         wall.opacity = next.walls / 100
         wall.visible = next.walls > 0
       }
-      ladderRings.forEach((ring, i) => { ring.material.opacity = next.selected === site.ladders[i].ladder_id ? 1 : .57 })
+      ladderRings.forEach((ring, i) => {
+        const id = site.ladders[i].ladder_id
+        ring.material.opacity = next.selected === id ? 1 : .57
+        ring.material.color.set(outcome(next.inspections.get(id)).color)
+      })
 
       if (mode !== next.mode || reset !== next.reset) {
         selectCamera(next, pose)
@@ -318,8 +329,8 @@ export default function Scene3D(props: Props) {
   return <div className="three-surface" ref={holder}>
     {site.ladders.map(ladder =>
       <button className={`three-label ${selected === ladder.ladder_id ? 'active' : ''}`}
-        title={scenario(ladder)} aria-label={`Leiter ${ladder.ladder_id} ansehen`}
-        style={{ '--marker-color': outcomeColor(ladder) } as CSSProperties}
+        title={outcome(inspections.get(ladder.ladder_id)).label} aria-label={`Leiter ${ladder.ladder_id} ansehen`}
+        style={{ '--marker-color': outcome(inspections.get(ladder.ladder_id)).color } as CSSProperties}
         key={ladder.ladder_id} ref={element => {
           if (element) labels.current.set(ladder.ladder_id, element)
           else labels.current.delete(ladder.ladder_id)

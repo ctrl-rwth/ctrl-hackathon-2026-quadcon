@@ -11,7 +11,7 @@ export type SimGeom = {
 export type SimLadder = {
   ladder_id: string; aruco_id: number; ladder_type: 'leaning' | 'step'; room: string;
   position_map: [number, number]; label_point: Vec3; angle_deg: number | null; base_height_m: number;
-  length_m: number; rung_count: number; state: string; truth_safe: boolean; kind: string;
+  length_m: number; rung_count: number; inventory_number: string; kind: string;
   sticker: { next_month: number | null; next_year: number | null; grid_empty: boolean; dirty: boolean;
     facing_wall: boolean; torn: boolean }
 }
@@ -21,7 +21,15 @@ export type SimSite = {
   ladders: SimLadder[]; footprints: Footprint[]; accessories: SimGeom[]; start: SimPose;
   textures: Record<string, string>
 }
-export type MapEntry = { id: string; name: string; sceneUrl: string; replayUrl: string; replayVisits: number }
+export type MapEntry = { id: string; name: string; sceneUrl: string; replayUrl: string; replayVisits: number; runUrl: string }
+export type SimInspection = {
+  ladderId: string; t: number; verdict: 'OK' | 'PLEASE_CHECK' | 'NOT_OK'; reasons: string[]; openItems: string[];
+  photoUrl: string; pdfUrl: string;
+}
+export type SimRun = {
+  simulated: boolean; siteKey: string; inspectedOn: string; inspections: SimInspection[];
+  csvUrl: string; jsonUrl: string; zipUrl: string;
+}
 export type DriveKey = 'forward' | 'back' | 'left' | 'right' | 'sideLeft' | 'sideRight'
 const controls: Record<string, DriveKey> = {
   KeyW: 'forward', ArrowUp: 'forward', KeyS: 'back', ArrowDown: 'back',
@@ -169,26 +177,11 @@ export function useDrive(enabled: boolean, site: string) {
   return { error: enabled ? error : '', hold }
 }
 
-export function scenario(ladder: SimLadder) {
-  const labels: Record<string, string> = {
-    'ok: inspected this month': 'Prüfplakette gültig', 'inspection overdue': 'Prüfung überfällig',
-    'leaning too steep': 'Zu steil angestellt', 'leaning too flat': 'Zu flach angestellt',
-    'inspection grid empty': 'Prüfraster leer', 'label dirty': 'Prüfaufkleber verschmutzt',
-    'spreader loose': 'Spreizgurt lose', 'standing on a pallet': 'Auf Palette aufgestellt',
-    'rail bent': 'Holm verbogen', 'rung missing': 'Sprosse fehlt', 'step missing': 'Stufe fehlt',
-    'spreader missing': 'Spreizgurt fehlt', 'foot cap missing': 'Fußkappe fehlt', 'rust on the fittings': 'Rost an Beschlägen',
-    'label faces the wall': 'Prüfplakette zeigt zur Wand', 'inspection label missing': 'Prüfplakette fehlt',
-    'lying on the floor': 'Leiter liegt auf dem Boden', 'label torn': 'Prüfplakette eingerissen',
-  }
-  return labels[ladder.state] ?? ladder.state
+const outcomes = {
+  OK: { label: 'In Ordnung', css: 'green', color: '#287850' },
+  PLEASE_CHECK: { label: 'Bitte prüfen', css: 'amber', color: '#a86512' },
+  NOT_OK: { label: 'Nicht in Ordnung', css: 'red', color: '#b13d3d' },
 }
-
-export function outcome(ladder: SimLadder) {
-  if (ladder.truth_safe) return { label: 'In Ordnung', css: 'green', color: '#287850' }
-  if (ladder.sticker.dirty || ladder.sticker.facing_wall || ladder.sticker.torn) {
-    return { label: 'Bitte prüfen', css: 'amber', color: '#a86512' }
-  }
-  return { label: 'Nicht in Ordnung', css: 'red', color: '#b13d3d' }
-}
-export const outcomeColor = (ladder: SimLadder) => outcome(ladder).color
+export const outcome = (inspection?: SimInspection) => inspection ? outcomes[inspection.verdict] :
+  { label: 'Nicht geprüft', css: 'pending', color: '#647786' }
 export const zone = (room: string) => ({ hall: 'Halle', room_a: 'Raum A', room_b: 'Raum B' }[room] ?? room)
