@@ -60,6 +60,8 @@ def main() -> int:
     ap.add_argument("--arm", action="store_true", help="publish on the robot's command topic (needs ros.command_topic in the settings)")
     ap.add_argument("--ahead", type=float, help="first test: one goal this many metres straight ahead of where the robot stands, "
                                                 "instead of the taught route (at most 3)")
+    ap.add_argument("--click", action="store_true", help="goals come from /goal_pose (RViz's \"2D Goal Pose\") instead of the taught "
+                                                         "route: no goal, no motion; a new goal replaces the old one")
     ap.add_argument("--log", help="where the per-command lines go (default: ssp_follow_<time>.jsonl)")
     a, ros_args = ap.parse_known_args()
     settings = navconfig.load(a.config)
@@ -68,6 +70,9 @@ def main() -> int:
         topic = core.command_topic(cfg, a.arm)             # before anything of ROS is touched
     except core.NotArmed as e:
         print(f"REFUSED: {e}", file=sys.stderr)
+        return 2
+    if a.click and a.ahead is not None:
+        print("REFUSED: --click and --ahead are two different sources of goals. Nothing was started.", file=sys.stderr)
         return 2
     if a.ahead is not None and not 0.2 <= a.ahead <= 3.0:
         print("REFUSED: --ahead takes 0.2 to 3 metres. Nothing was started.", file=sys.stderr)
@@ -84,7 +89,8 @@ def main() -> int:
     from geometry_msgs.msg import PoseStamped, Twist
     from rclpy.executors import ExternalShutdownException
     from rclpy.node import Node
-    from rclpy.qos import QoSProfile, qos_profile_sensor_data
+    from nav_msgs.msg import Path as PathMsg
+    from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
     from sensor_msgs.msg import PointCloud2
     from std_msgs.msg import String
 
@@ -96,7 +102,7 @@ def main() -> int:
     class FollowNode(Node):
         def __init__(self):
             super().__init__("ssp_follow")
-            self.core = core.FollowCore(a.map, settings, cfg.limits, ahead_m=a.ahead)
+            self.core = core.FollowCore(a.map, settings, cfg.limits, ahead_m=a.ahead, click=a.click)
             self.armed = a.arm
             self.watchdog = Watchdog(cfg.limits, clock=self.now)
             self.log_file = open(a.log or f"ssp_follow_{time.strftime('%Y%m%d_%H%M%S')}.jsonl", "a", encoding="utf-8")
@@ -106,10 +112,17 @@ def main() -> int:
             self.create_subscription(PoseStamped, cfg.pose_topic, self.on_pose, 10)
             self.create_subscription(String, cfg.state_topic, self.on_state, 10)
             self.create_subscription(PointCloud2, cfg.scan_topic, self.on_scan, QoSProfile(depth=1, reliability=qos_profile_sensor_data.reliability))
+            if a.click:
+                latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE)
+                self.plan_pub = self.create_publisher(PathMsg, cfg.plan_topic, latched)
+                self.goal_pub = self.create_publisher(String, cfg.goal_state_topic, 10)
+                self.create_subscription(PoseStamped, cfg.goal_topic, self.on_goal, 10)
             self.create_timer(1.0 / cfg.command_rate_hz, self.on_timer)
             self.ticks = 0
             mode = f"ARMED: commands go to {topic}" if self.armed else f"DRY RUN: commands go to {core.DRY_TOPIC} only"
-            route = f"one goal {a.ahead:.1f} m straight ahead, planned at the first valid pose" if a.ahead is not None else f"{len(self.core.route)} waypoints from {a.map}"
+            route = (f"goals from {cfg.goal_topic}, none yet: the robot stands" if a.click else
+                     f"one goal {a.ahead:.1f} m straight ahead, planned at the first valid pose" if a.ahead is not None else
+                     f"{len(self.core.route)} waypoints from {a.map}")
             self.get_logger().warning(f"{mode}. Route: {route}. "
                                       f"Speed limits: {self.core.follower.max_vx:.2f}, {self.core.follower.max_vy:.2f} m/s, {self.core.follower.max_wz:.2f} rad/s.")
 
@@ -120,6 +133,33 @@ def main() -> int:
             q = msg.pose.orientation
             yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
             self.core.on_pose(seconds(msg.header.stamp), msg.pose.position.x, msg.pose.position.y, yaw, True)
+
+        def on_goal(self, msg) -> None:
+            """A goal clicked in RViz: planned at once, accepted or refused, and the answer published."""
+            if msg.header.frame_id not in ("", cfg.map_frame):
+                ok, why = False, f"goal in frame '{msg.header.frame_id}' refused: it must be given in '{cfg.map_frame}'"
+                self.core.route, self.core.goals, self.core.plan_points, self.core.plan_why = [], [], [], why      # the old goal is dropped too
+            else:
+                q = msg.pose.orientation
+                yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+                ok, why = self.core.set_goal(msg.pose.position.x, msg.pose.position.y, yaw, self.now())
+            path = PathMsg()                                # an empty path wipes the old plan from the screen
+            path.header.stamp, path.header.frame_id = self.get_clock().now().to_msg(), cfg.map_frame
+            for x, y in self.core.plan_points:
+                pose = PoseStamped()
+                pose.header = path.header
+                pose.pose.position.x, pose.pose.position.y, pose.pose.orientation.w = float(x), float(y), 1.0
+                path.poses.append(pose)
+            self.plan_pub.publish(path)
+            line = json.dumps({"t": round(self.now(), 3), "accepted": ok, "why": why,
+                               "goal": [round(msg.pose.position.x, 3), round(msg.pose.position.y, 3)], "waypoints": len(self.core.route)})
+            self.goal_pub.publish(String(data=line))
+            self.log_file.write(line + "\n")
+            self.log_file.flush()
+            if ok:
+                self.get_logger().info(why)
+            else:
+                self.get_logger().warning(why)
 
         def on_state(self, msg) -> None:
             try:
