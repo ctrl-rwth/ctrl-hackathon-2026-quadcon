@@ -123,6 +123,32 @@ the IMU, so "up" is taken from the floor plane in the depth image (`ssp/floor.py
 | `ssp/geometry.py` | `measure_scene`: ladder in a box -> leaning angle, base height. Not beyond 2 m. |
 | `ssp/odometry.py` | KISS-ICP wrapper, trajectory error, top-view map. |
 
+## Simulation: the whole patrol with the kit's B2, the motion guard and a 3D window
+
+One command, in the SMAROBIX kit's Docker container (kit containers up), from the repository root:
+
+```bash
+bash tools/sim_patrol_docker.sh            # site "default"; watch it on the kit's noVNC page
+bash tools/sim_patrol_docker.sh s1         # another site; the report lands in out/patrol/<site>-<time>/
+```
+
+It is `tools/run_patrol.py --source sim` (survey, detector, tracker, geometry, label close-ups,
+Java protocol, PDFs, evaluation) with the kit's B2 model and, set from `tools/sim_patrol_live.py`
+without changing `sim/` or `ssp/`:
+
+- every walking command goes through the motion guard (`ros2_ws/src/motion_guard`) fed with the
+  simulated LiDAR: PATROL profile (stop 0.45 m, 0.6 m/s) while travelling, INSPECT profile (stop
+  0.20 m, 0.25 m/s) at a ladder so the camera reaches the label;
+- a navigator made for the B2's size (`B2Navigator`): paths keep to the middle of aisles where the
+  1.2 m body can turn, pure pursuit instead of turning on every corner, arrival within 0.25 m,
+  back off and replan when stuck, survey points where the robot has room to look round. With the
+  guard, the original Navigator reached 2 of 23 survey points (it plans for a 0.42 m circle and
+  turns on the spot next to columns, which the guard refuses); `B2Navigator` reaches 21 of 23;
+- each ladder is inspected as soon as it is found (`--order as-found`), from up to 8 directions
+  all around it (`--views 8`), then the robot walks on; at the end it goes home and the report is
+  written. Options: `--headless`, `--nav oguz`, `--order survey-first`, and every option of
+  `tools/run_patrol.py`. Extra output: `guard_report.json` (stops, closest distance, contacts).
+
 ## Simulation: MuJoCo mock site
 
 The organisers' simulation only makes the B2 stand. `sim/` is our own mock site for testing the
