@@ -94,6 +94,12 @@ class Geometry:
 class MissionConfig:
     waypoint_every_m: float = 0.5            # (the owner's number)
     waypoint_every_deg: float = 20.0         # (the owner's number)
+    # Turning on the spot: one waypoint per this much turn. The camera (90 deg wide) still takes a
+    # frame every look_after_deg while turning; the waypoints only make the robot turn the whole way.
+    waypoint_spot_deg: float = 90.0          # CONFIRM
+    # After a waypoint was given up, the next ones this near to it are not walked to, only their heading
+    # is taken: they are the rest of the same blocked spot (typically a turn taught with the nose at a wall). CONFIRM
+    skip_after_blocked_m: float = 0.5
     stand_still_s: float = 1.0               # before every deliberate picture (the owner's number)
     look_every_s: float = 1.0                # on the route: at most one frame per second (as before) ...
     look_after_m: float = 0.3                # ... and only when the robot has moved this far or turned this much since
@@ -124,19 +130,25 @@ def centre_path(lidar_path: np.ndarray, geometry: Geometry) -> np.ndarray:
     return p
 
 
-def teach_waypoints(path: np.ndarray, every_m: float = 0.5, every_deg: float = 20.0) -> list[tuple[float, float, float]]:
+def teach_waypoints(path: np.ndarray, every_m: float = 0.5, every_deg: float = 20.0,
+                    spot_deg: float | None = None, spot_m: float = 0.15) -> list[tuple[float, float, float]]:
     """Waypoints (x, y, yaw) from a driven trajectory: the first pose, then every pose that is
     `every_m` away from the last waypoint or turned by `every_deg` against it, and the last pose.
     Distance and turn are measured against the last waypoint, not summed along the path: the
-    jitter of a robot that stands still would otherwise add up to waypoints."""
+    jitter of a robot that stands still would otherwise add up to waypoints.
+    spot_deg: while the robot turns within `spot_m` of the last waypoint (on the spot), a new one
+    only every `spot_deg` instead (None: every_deg). A full turn taught on the spot is then 4
+    waypoints, not 18, and still a full turn."""
     path = np.asarray(path, float).reshape(-1, 3)
     if not len(path):
         return []
     out = [tuple(float(v) for v in path[0])]
     turn = math.radians(every_deg)
+    spot_turn = math.radians(spot_deg if spot_deg is not None else every_deg)
     for x, y, yaw in path[1:]:
         lx, ly, lyaw = out[-1]
-        if math.hypot(x - lx, y - ly) >= every_m or abs(wrap(yaw - lyaw)) >= turn:
+        moved = math.hypot(x - lx, y - ly)
+        if moved >= every_m or abs(wrap(yaw - lyaw)) >= (spot_turn if moved < spot_m else turn):
             out.append((float(x), float(y), float(yaw)))
     last = tuple(float(v) for v in path[-1])
     if out[-1] != last:
@@ -419,11 +431,21 @@ class Mission:
         robot has walked before, so no plan is needed, except after a waypoint that could not
         be reached. Returns how many were reached."""
         reached, replan = 0, False
+        given_up: tuple[float, float] | None = None
         self.observing = True
         for k, (x, y, yaw) in enumerate(waypoints):
             if self.lost:
                 break
             what = f"waypoint {k + 1} of {len(waypoints)}"
+            if given_up is not None and math.dist((x, y), given_up) < self.config.skip_after_blocked_m:
+                # The same blocked spot: not walked to again (5 s each), but its heading is taken where the
+                # robot stands. Turning on the spot keeps the views, and it is often what frees the way on.
+                self._event("skipped", f"{what}: within {self.config.skip_after_blocked_m:.1f} m of a waypoint that was given up; "
+                                       "only its heading is taken")
+                if self.pose is not None:
+                    self.drive(Goal(self.pose[0], self.pose[1], yaw), what)
+                continue
+            given_up = None
             if replan or self.pose is None:
                 ok = self.go_to(x, y, yaw, what)
             else:
@@ -435,6 +457,8 @@ class Mission:
                     self._event("leg given up", f"{what}: {why}")
             reached += int(ok)
             replan = not ok
+            if not ok:
+                given_up = (x, y)
         self.observing = False
         return reached
 
@@ -471,7 +495,7 @@ class Mission:
         centre = centre_path(np.array([r[1:4] for r in self.track_log]).reshape(-1, 3), self.geometry)
         length = float(np.linalg.norm(np.diff(centre[:, :2], axis=0), axis=1).sum()) if len(centre) > 1 else 0.0
         stops = {k: self.counts.get(k, 0) for k in (follow.INVALID, follow.STALE, follow.WATCHDOG, follow.OBSTACLE, follow.HELD,
-                                                     "no progress", "leg given up", "no plan", "goal moved", "lost")}
+                                                     "no progress", "leg given up", "skipped", "no plan", "goal moved", "lost")}
         return {"waypoints": len(route), "waypoints_reached": reached, "frames": self.frames, "seconds": self.now,
                 "route_seconds": route_seconds, "metres_driven": length, "lost": self.lost, "stops": stops,
                 "fixes": len(self.track_log), "fixes_invalid": int(sum(1 for r in self.track_log if not r[4])),

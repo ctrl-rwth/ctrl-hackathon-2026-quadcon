@@ -24,6 +24,10 @@ DT = 0.1
 class MissionConfig:
     survey_spacing_m: float = 2.5
     plan_inflate_m: float = 0.5
+    # The mapping drive keeps this much between the body centre and anything: half the B2's length
+    # (0.55 m) plus 0.2 m, so that the nose stays off the walls in the full turns. A person with a
+    # joystick does the same. Where a door is too narrow for it, plan_inflate_m is used. CONFIRM
+    teach_inflate_m: float = 0.75
     speed: float = 0.5
     turn_rate: float = 0.9
 

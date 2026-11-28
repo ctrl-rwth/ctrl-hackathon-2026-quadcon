@@ -240,3 +240,18 @@ def test_a_record_on_a_person_is_counted_as_one(tmp_path):
     person = hardset.walker_rows(hardset.get("H18").walkers)[0]
     f = _folder(tmp_path, [_rec(person["centre"])], [], [person])
     assert evaluate.hardset_folder(f)["false_by_class"] == {"person": 1}
+
+
+def test_mapping_drive_keeps_the_nose_off_the_walls_and_still_reaches_every_room():
+    from sim import mission, nav
+    site = L.default_site()
+    cfg = mission.MissionConfig()
+    wide, tight = nav.Grid(site, cfg.teach_inflate_m), nav.Grid(site, cfg.plan_inflate_m)
+    assert cfg.teach_inflate_m >= 0.55 + 0.15                       # half the B2's length and a margin
+    start = site.start_pose[:2]
+    points = mission.survey_points(wide, start, cfg.survey_spacing_m)
+    assert len(points) >= 15
+    for room in ((14.4, 2.5), (14.4, 7.5), (11.2, 5.0)):            # both rooms and the corridor of the annex
+        assert any(math.dist(p, room) < 1.6 for p in points), room
+    for p in points:
+        assert wide.plan(start, p) or tight.plan(start, p), p
