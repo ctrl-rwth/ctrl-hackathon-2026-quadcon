@@ -535,6 +535,11 @@ def main() -> int:
     ap.add_argument("--headless", action="store_true", help="no window")
     ap.add_argument("--fast", action="store_true", help="as fast as the computer allows (no real-time pacing)")
     a, rest = ap.parse_known_args()
+    if not a.headless:
+        # Without a GPU the window is drawn by the CPU: leave it 3 cores, or YOLO takes them all
+        # and the picture freezes while the patrol goes on.
+        import torch
+        torch.set_num_threads(max(1, (os.cpu_count() or 4) - 3))
     LIVE["views_wanted"] = a.views
     LIVE["realtime"] = not a.fast
     LIVE["order"] = a.order
