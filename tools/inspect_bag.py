@@ -7,7 +7,7 @@ Prints, for the things our pipeline depends on:
   - every topic with type, message count and rate
   - camera intrinsics and image size from CameraInfo topics
   - the fields of each PointCloud2 (is there `ring`? a per-point time?)
-  - the frames in /tf_static
+  - the static transforms (the latched transform topic, found by its type and QoS, not by name)
 Message types the library does not know (for example unitree_go) are listed but not decoded.
 """
 from __future__ import annotations
@@ -64,7 +64,8 @@ def main(bag: str) -> int:
 
         print("\n== static transforms ==")
         for c in reader.connections:
-            if c.topic == "/tf_static":
+            # The static transform topic: a TFMessage topic that holds one or very few messages.
+            if c.msgtype == "tf2_msgs/msg/TFMessage" and c.msgcount <= 5:
                 for _, _, raw in reader.messages(connections=[c]):
                     for t in reader.deserialize(raw, c.msgtype).transforms:
                         tr = t.transform.translation

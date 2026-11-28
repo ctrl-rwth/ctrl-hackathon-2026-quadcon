@@ -1,0 +1,35 @@
+# Everything we do not know yet about the real robot. Copy to config/robot.yaml (not in git)
+# and fill in every value: the adapters refuse to start while one is empty and say which.
+# Ask the challenge lead (Timur Kuzu). Values seen in the organisers' bag are in config/bag.yaml.
+
+network:
+  robot_ip:            # address of the robot's computer (Jetson) on the robot network
+  interface:           # name of the laptop's network interface on that network
+  dds_domain_id:       # ROS_DOMAIN_ID used on the robot
+ros:
+  distro:              # ROS 2 distribution on the Jetson (the organisers' kit says humble)
+  rmw:                 # DDS implementation in use (rmw_cyclonedds_cpp or rmw_fastrtps_cpp)
+topics:
+  colour:              # colour image
+  colour_info:         # camera info of the colour image
+  depth:               # depth image (aligned to colour if the driver offers it)
+  depth_info:          # camera info of the depth image
+  cloud:               # LiDAR point cloud with ring and per-point time
+  imu:                 # IMU with orientation
+  odometry:            # robot odometry, if there is one
+  command:             # velocity command topic, or leave to the SDK call below
+command:
+  sdk_call:            # SDK call that moves the robot if no topic is used (for example SportClient.Move)
+  max_vx:              # m/s the supervisor allows forward
+  max_vy:              # m/s the supervisor allows sideways
+  max_wz:              # rad/s the supervisor allows turning
+frames:
+  base:                # body frame of the robot
+  lidar:               # frame of the point cloud
+  camera_colour:       # optical frame of the colour image
+  imu:                 # frame of the IMU
+extrinsics:
+  camera_in_lidar_xyz_m:      # camera position in the LiDAR frame; our tape measure says about [0.08, -0.012, 0.05]
+  camera_in_lidar_rpy_deg:    # camera rotation in the LiDAR frame; the floor fit says it is level: about [0, 0.4, 0]
+  lidar_in_base_xyz_m:        # LiDAR position in the body frame
+  imu_in_base_rpy_deg:        # how the Xsens is turned relative to the body
