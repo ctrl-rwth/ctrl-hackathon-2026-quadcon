@@ -18,7 +18,7 @@ is therefore **skipped**, and each item says what exactly.
 | 2 | Find, crop and straighten the label (`ssp/label_crop.py`) | done |
 | 3 | Label reading accuracy, crops against uncropped photos | **partly: paid part skipped, no usable key** |
 | 4 | PDF filled from the images; L4 overdue, "DO NOT USE" block | **partly**: adapter fixed and tested; reading from the image and the DO NOT USE case not shown |
-| 5 | Dirty is not defective: the question sent to the visual checker | not started |
+| 5 | Dirty is not defective: the question sent to the visual checker | **partly**: question changed, detector report done; before/after NOT measured (paid) |
 | 6 | Walk-by on the real bags again | not started |
 | 7 | Full patrol in simulation, one command | not started |
 | 8 | Robot handover: `env_robot.sh`, `env_sensors.sh`, `record.sh`, HANDOVER.md | done (taken before item 4, see log) |
@@ -120,7 +120,7 @@ came before 4. The times first written for items 1 to 3 were guesses of mine; th
   `domain_bridge` and `ros/sensor_bridge.yaml`. Neither was tried. The organisers' bring-up command is not
   known to us and is a placeholder in the text.
 
-### Item 4 — the PDF filled from the images (00:52; adapter fixed and tested, two things NOT shown)
+### Item 4 — the PDF filled from the images (00:48; adapter fixed and tested, two things NOT shown)
 
 **Why the PDFs that reached Telegram were empty** (traced on `out/walkby/conf_send/ladder_01`, files
 `walkby.json`, `ladders/001_UNIDENTIFIED-1.json`, `results.json`):
@@ -171,3 +171,44 @@ A side finding: the Java rules turn a label defect without a photo into PLEASE_C
   has blocked this ladder", and the nesseler checklist has no row for it; mapping the tag to an unrelated
   row (7.1 Betriebsanleitung) would be a new rule of mine. To decide with Paul and Mara: one new input in
   the Java protocol (for example `"blocked_by_tag": true` -> NOT_OK), which our adapter can then fill.
+
+### Item 5 — dirty is not defective (00:51; question changed, measurement SKIPPED, detector report done)
+
+**Changed: the question, not a threshold.** `ssp/site_prompt.py` = the team's prompt (untouched, in
+`ssp/visual_model.py`) plus one section; `ssp/walkby.py` now sends it. The section says:
+- a DEFECT is: rail/rung/step/platform bent, kinked, cracked, split or broken; a missing part (rung, step,
+  foot cap, hinge or locking part, spreader strap or chain); a foot cap hanging off or worn through; a
+  spreader strap torn, detached or slack with the ladder open; a makeshift repair (tape, wire, clamp, splint
+  holding a part together);
+- NOT a defect, and no reason for UNCLEAR: dried paint, plaster, mortar, dust; scratches and scuffs without
+  a dent or crack; stickers, tags and marking tape lying flat; a dirty strap;
+- `NO_CONTAMINATION` is DEFECT only for what a hand or shoe slips on (oil, grease, wet paint, mud);
+- no UNCLEAR for a part plainly in view, for four whole-part items only: `RAILS_DEFORMATION`,
+  `RUNGS_DEFORMATION`, `SPREADER_COMPLETE`, `FEET_COMPLETE` (my choice, CONFIRM with Paul and Mara). The team's
+  rule "an overview cannot establish OK" for sharp edges, wear, fine cracks, joints and small fittings is
+  kept word for word.
+
+**SKIPPED, needs a key: the before/after count** per checklist item (OK / DEFECT / UNCLEAR) on the full-view
+photos. Ready: `python tools/prompt_compare.py --max-calls 16 <8 full views> --defect <photo of a ladder
+with a real defect>` (two requests per photo; refuses over the limit).
+
+**"Nothing may make OK easier for a ladder with a real defect": I cannot show that.** Two parts of the
+section do make OK easier: dry paint under `NO_CONTAMINATION` (on purpose), and the four whole-part items
+when the part is in view (a rail bent in a direction the picture does not show could now be OK instead of
+UNCLEAR). Nothing was measured, and I know of no photo of a course ladder with a real structural defect to
+measure it on. Until that is done the section is untested. If in doubt, switch back with one line: pass
+`visual_checker=ssp.visual_model.analyze_ladder` to `WalkBy`.
+
+**Detector threshold: not lowered. Report** (`tools/detector_thresholds.py`, free; the team's Grounding
+DINO, prompt "a ladder.", run once at 0.15 and its boxes sorted into bands; 20 phone photos + the 7 robot
+full views = 27 images; sheets in `out/detector_thresholds/`; I judged the boxes by eye on the sheets):
+
+| Band | Boxes | What they are |
+|---|---|---|
+| >= 0.25 (today) | 41 | every ladder that is the subject of an image has a box, including the **lying wooden ladder** in all four of its photos (p10 p11 p12 p14: 0.93 whole, 0.74 oblique) and the **low step stool** (0.78..0.91 in the photos, 0.89 in robot image `conf_dry/ladder_02/000855_full`). Several ladders carry 2 or 3 boxes (sections of the extension ladder, a rail seen close). |
+| 0.20..0.25 (added by 0.20) | 11 | **2 are ladders missed at 0.25**: the lying wooden ladder in the background of p05 (0.23) and the low step stool in the background of robot image `conf_send/ladder_02/000534_full` (0.21). 8 are extra boxes on parts of a ladder that already has one. 1 (p15, top edge) is on furniture: a false box. |
+| 0.15..0.20 (added by 0.15) | 15 | **no further ladder**. All are extra boxes on parts of a boxed ladder or strips of wall and floor next to a rail (p13, p18, p19: false boxes). |
+
+Missed at every band: the step stool cut by the left image border in `conf_dry/ladder_01/000774_full`. So
+at 0.25 the detector misses the lying ladder and the low stool only when they are small in the background
+or cut by the border; 0.20 would recover two such sightings for 9 extra boxes, 0.15 adds 15 boxes and nothing.
