@@ -233,7 +233,7 @@ def main(argv=None) -> int:
     p.add_argument("--date", type=dt.date.fromisoformat, default=None, help="inspection date YYYY-MM-DD (default today)")
     p.add_argument("--site", default="", help="location on the protocol")
     p.add_argument("--label-runs", type=int, default=3, help="independent reads of the label (default 3)")
-    p.add_argument("--visual-runs", type=int, default=None, help="independent looks per photo (default SSP_VISUAL_RUNS or 3)")
+    p.add_argument("--visual-runs", type=int, default=None, help="independent looks per photo (default SSP_VISUAL_RUNS or 2)")
     p.add_argument("--model", help="model for the label reader (default: the Java default)")
     p.add_argument("--no-detect", action="store_true", help="photos are already cropped to the ladder")
     p.add_argument("--no-blur", action="store_true", help="do not pixelate people in the photos")

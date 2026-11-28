@@ -29,7 +29,9 @@ from .java_protocol import JAVA_TO_MATERIAL, JAVA_TO_TYPE
 
 MODEL_ID = "IDEA-Research/grounding-dino-tiny"
 INSPECTION_MODEL = os.environ.get("SSP_VISUAL_MODEL", "gpt-5.5")   # same model as the label reader
-RUNS = int(os.environ.get("SSP_VISUAL_RUNS", "3"))                  # CONFIRM: 3 runs, as for labels
+# 2 runs (29 Nov, was 3): a third of the time and cost. With 2 runs a defect needs both runs and
+# OK needs both; one of two seeing a defect is UNCLEAR, so OK never gets easier. CONFIRM
+RUNS = int(os.environ.get("SSP_VISUAL_RUNS", "2"))
 REQUEST_TIMEOUT_S = 120
 
 # A crop whose longer side is shorter than this cannot show cracks, wear or sharp edges. CONFIRM:
