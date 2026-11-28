@@ -1,6 +1,7 @@
 package quadcon.protocol.label;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
@@ -123,9 +124,9 @@ class LabelReaderTest {
     void lowestConfidenceWins() {
         JsonObject a = LabelTestData.answer();
         JsonObject b = LabelTestData.answer();
-        b.addProperty("confidence", 0.6);
+        b.addProperty("inspection_confidence", 0.6);
         JsonObject merged = LabelReader.merge(List.of(a, b), new ArrayList<>());
-        assertEquals(0.6, merged.get("confidence").getAsDouble());
+        assertEquals(0.6, merged.get("inspection_confidence").getAsDouble());
     }
 
     @Test
@@ -253,6 +254,105 @@ class LabelReaderTest {
         JsonObject merged = LabelReader.merge(List.of(a, b), dis);
         assertTrue(dis.contains("marked_months"), dis.toString());
         assertTrue(merged.get("marked_months").isJsonNull());
+    }
+
+    @Test
+    void masterDataNeedsAMajorityWithoutContradiction() {
+        JsonObject a = LabelTestData.answer();
+        JsonObject b = LabelTestData.answer();
+        JsonObject c = LabelTestData.answer();
+        c.add("ladder_id", com.google.gson.JsonNull.INSTANCE);
+        c.add("rungs", com.google.gson.JsonNull.INSTANCE);
+        List<String> dis = new ArrayList<>();
+        JsonObject merged = LabelReader.merge(List.of(a, b, c), dis);
+        assertEquals("LE734255", merged.get("ladder_id").getAsString(), "2 of 3, third unsure");
+        assertEquals(10, merged.get("rungs").getAsInt());
+        assertTrue(dis.isEmpty(), dis.toString());
+
+        c.addProperty("rungs", 19); // a different reading is a contradiction, not outvoted
+        dis.clear();
+        merged = LabelReader.merge(List.of(a, b, c), dis);
+        assertTrue(merged.get("rungs").isJsonNull());
+        assertTrue(dis.contains("rungs"));
+
+        JsonObject onlyOne = LabelTestData.answer();
+        JsonObject n1 = LabelTestData.answer();
+        n1.add("ladder_id", com.google.gson.JsonNull.INSTANCE);
+        JsonObject n2 = n1.deepCopy();
+        assertTrue(LabelReader.merge(List.of(onlyOne, n1, n2), new ArrayList<>()).get("ladder_id").isJsonNull(),
+                "1 of 3 is no majority");
+    }
+
+    @Test
+    void partialReadingDoesNotOutvoteAFullOne() {
+        JsonObject a = LabelTestData.answer();
+        JsonObject b = LabelTestData.answer();
+        JsonObject c = LabelTestData.answer();
+        for (JsonObject x : List.of(a, b, c)) {
+            x.addProperty("manufacturer", "euroline");
+        }
+        a.addProperty("article_number", "3017818");
+        b.addProperty("article_number", "3017?18");
+        c.addProperty("article_number", "3017818");
+        assertEquals("3017818", LabelReader.merge(List.of(a, b, c), new ArrayList<>()).get("article_number").getAsString());
+        b.addProperty("article_number", "3017?19"); // does not fit: a different reading
+        assertTrue(LabelReader.merge(List.of(a, b, c), new ArrayList<>()).get("article_number").isJsonNull());
+        assertTrue(LabelReader.fits("30?7", "3017"));
+        assertFalse(LabelReader.fits("30?7", "30171"));
+    }
+
+    @Test
+    void inspectionFieldsMustBeUnanimous() {
+        JsonObject a = LabelTestData.answer();
+        JsonObject b = LabelTestData.answer();
+        JsonObject c = LabelTestData.answer();
+        c.add("next_inspection_month", com.google.gson.JsonNull.INSTANCE);
+        List<String> dis = new ArrayList<>();
+        JsonObject merged = LabelReader.merge(List.of(a, b, c), dis);
+        assertTrue(merged.get("next_inspection_month").isJsonNull(), "safety field: no majority vote");
+        assertTrue(dis.contains("next_inspection_month"));
+    }
+
+    @Test
+    void misreadLayherSerialsAreRejected() {
+        assertEquals(null, LabelReader.invalidId("LE734255"));
+        assertTrue(LabelReader.invalidId("LET34255") != null, "T is no digit");
+        assertTrue(LabelReader.invalidId("LE73425") != null, "too short");
+        assertTrue(LabelReader.invalidId("LE7342?5") != null);
+        assertEquals(null, LabelReader.invalidId("105502"), "euroline serial");
+        assertEquals(null, LabelReader.invalidId("Nr. 1".replace(" ", "")));
+        JsonObject a = LabelTestData.answer();
+        a.addProperty("ladder_id", "LET34255");
+        List<String> notes = new ArrayList<>();
+        assertTrue(LabelReader.normalizeAnswer(a, notes).get("ladder_id").isJsonNull());
+        assertTrue(notes.get(0).contains("LE + 6 Ziffern"), notes.toString());
+    }
+
+    @Test
+    void idConfidenceComesFromTheAgreeingAnswers() {
+        JsonObject a = LabelTestData.answer();
+        JsonObject b = LabelTestData.answer();
+        b.addProperty("id_confidence", 0.85);
+        JsonObject c = LabelTestData.answer();
+        c.add("ladder_id", com.google.gson.JsonNull.INSTANCE);
+        c.addProperty("id_confidence", 0.0);
+        assertEquals(0.85, LabelReader.idConfidence(List.of(a, b, c), new com.google.gson.JsonPrimitive("LE734255")));
+    }
+
+    @Test
+    void serialCropIsSentInFourRotationsWithCaptions() throws IOException {
+        var client = new LabelTestData.FakeClient()
+                .add(resp(LabelTestData.regions(new double[] {0.1, 0.05, 0.7, 0.3}, new double[] {0.1, 0.5, 0.7, 0.8},
+                        new double[] {0.1, 0.1, 0.6, 0.3})))
+                .add(resp(LabelTestData.answer()))
+                .add(resp(LabelTestData.answer()));
+        var reader = new LabelReader(new BarcodeScanner(), new LabelVlm(client, "m"), 2, CLOCK, true);
+        LabelReader.Result r = reader.read(photo);
+        assertTrue(r.errors().isEmpty(), r.errors().toString());
+        String req = client.requests.get(1);
+        assertEquals(7, req.split("\"detail\"", -1).length - 1, "whole + type + inspection + 4 serial rotations");
+        assertTrue(req.contains("serial number, rotated 180 degrees"));
+        assertTrue(r.ladderJson().getAsJsonObject("label").get("ladder_id_confidence").getAsDouble() > 0.8);
     }
 
     @Test

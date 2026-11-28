@@ -27,15 +27,19 @@ import javax.imageio.ImageIO;
 
 /**
  * Reads all barcodes in a photo with ZXing. Deterministic, no AI: a decoded barcode is exact.
- * Tries the image as is and rotated by 90 degrees (labels are often glued vertically), with two
- * binarizers for different lighting.
+ * Tries the image at 12 angles and two sizes, with two binarizers for different lighting.
+ *
+ * <p>Only formats that occur on ladder labels and carry a check digit or strong framing are enabled:
+ * EAN-13 (product code), Code 128 / Code 39 (serial numbers), QR and Data Matrix. Short formats
+ * without enough redundancy (UPC-E, EAN-8, Codabar, ITF, Code 93) produced invented codes on
+ * enlarged crops of the nesseler photos and are therefore not read.
  */
 public final class BarcodeScanner {
 
     /** One decoded barcode. */
     public record Barcode(String format, String text) {
 
-        private static final Set<String> PRODUCT_FORMATS = Set.of("EAN_13", "EAN_8", "UPC_A", "UPC_E");
+        private static final Set<String> PRODUCT_FORMATS = Set.of("EAN_13");
 
         /** EAN/UPC identify the product model, not the individual ladder. */
         public boolean productCode() {
@@ -44,13 +48,12 @@ public final class BarcodeScanner {
     }
 
     private static final Map<DecodeHintType, Object> HINTS = new EnumMap<>(DecodeHintType.class);
+    private static final Set<BarcodeFormat> HINT_FORMATS = EnumSet.of(BarcodeFormat.EAN_13,
+            BarcodeFormat.CODE_128, BarcodeFormat.CODE_39, BarcodeFormat.QR_CODE, BarcodeFormat.DATA_MATRIX);
 
     static {
         HINTS.put(DecodeHintType.TRY_HARDER, Boolean.TRUE);
-        HINTS.put(DecodeHintType.POSSIBLE_FORMATS, EnumSet.of(
-                BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E,
-                BarcodeFormat.CODE_128, BarcodeFormat.CODE_39, BarcodeFormat.CODE_93, BarcodeFormat.ITF,
-                BarcodeFormat.CODABAR, BarcodeFormat.QR_CODE, BarcodeFormat.DATA_MATRIX));
+        HINTS.put(DecodeHintType.POSSIBLE_FORMATS, HINT_FORMATS);
     }
 
     public List<Barcode> scan(Path image) throws IOException {
@@ -81,7 +84,8 @@ public final class BarcodeScanner {
                             .decodeMultiple(new BinaryBitmap(b.apply(source)), HINTS);
                     for (Result r : results) {
                         String text = r.getText() == null ? "" : r.getText().strip();
-                        if (!text.isEmpty()) {
+                        // ZXing reports UPC-A codes found by the EAN-13 reader as UPC_A; not enabled
+                        if (!text.isEmpty() && HINT_FORMATS.contains(r.getBarcodeFormat())) {
                             found.putIfAbsent(r.getBarcodeFormat() + ":" + text,
                                     new Barcode(r.getBarcodeFormat().name(), text));
                         }

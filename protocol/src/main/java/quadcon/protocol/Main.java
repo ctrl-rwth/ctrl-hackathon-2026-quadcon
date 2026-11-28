@@ -39,6 +39,8 @@ public final class Main {
     static final int EXIT_FATAL = 1;
     static final int EXIT_PDF = 2;
     static final int EXIT_TELEGRAM = 3;
+    /** Longest wait for Telegram at the end of a run (many photos over a slow mobile network). */
+    static final java.time.Duration TELEGRAM_TIMEOUT = java.time.Duration.ofMinutes(5);
 
     private Main() {
     }
@@ -97,51 +99,67 @@ public final class Main {
 
         int exit = EXIT_OK;
 
+        // Telegram: prepared before the PDFs, so every ladder is sent as soon as its PDF exists.
+        TelegramNotifier notifier = null;
+        boolean telegramFailed = false;
+        if (o.telegram) {
+            List<String> problems = new ArrayList<>();
+            notifier = TelegramNotifier.fromEnvironment(env, problems, e -> err.println("Telegram: " + e));
+            if (notifier == null) {
+                problems.forEach(p -> err.println("Telegram: " + p));
+                telegramFailed = true;
+            }
+        }
+
         // 2. One PDF per ladder. A failure for one ladder does not stop the others.
-        List<Path> pdfs = new ArrayList<>();
+        PdfFormWriter writer = null;
         if (o.pdf) {
-            PdfFormWriter writer;
             try {
                 writer = new PdfFormWriter(o.location);
             } catch (IOException e) {
                 err.println("Fehler: " + e.getMessage());
-                writer = null;
                 exit = EXIT_PDF;
             }
-            for (int i = 0; i < results.size(); i++) {
-                Path pdf = null;
-                if (writer != null) {
-                    try {
-                        pdf = writer.write(results.get(i), o.output.resolve("pdf"), i + 1);
-                    } catch (IOException | RuntimeException e) {
-                        err.println("Fehler: PDF für " + results.get(i).ladderId() + " fehlgeschlagen: " + e);
-                        exit = EXIT_PDF;
-                    }
+        }
+        for (int i = 0; i < results.size(); i++) {
+            LadderResult result = results.get(i);
+            Path pdf = null;
+            if (writer != null) {
+                try {
+                    pdf = writer.write(result, o.output.resolve("pdf"), i + 1);
+                } catch (IOException | RuntimeException e) {
+                    err.println("Fehler: PDF für " + result.ladderId() + " fehlgeschlagen: " + e);
+                    exit = EXIT_PDF;
                 }
-                pdfs.add(pdf);
             }
+            // Here the final result, the PDF and the photo paths of this ladder are complete:
+            // hand them to Telegram. Returns at once, sending runs in the background.
+            if (notifier != null) {
+                notifier.notifyLadderAsync(result, pdf, o.location);
+            }
+        }
+        if (o.pdf) {
             out.println("PDF: " + o.output.resolve("pdf").toAbsolutePath());
         }
 
         printSummary(results, out);
 
-        // 3. Telegram last; it only notifies.
-        if (o.telegram) {
-            List<String> problems = new ArrayList<>();
-            TelegramNotifier notifier = TelegramNotifier.fromEnvironment(env, problems);
-            if (notifier == null) {
-                problems.forEach(p -> err.println("Telegram: " + p));
-                return exit == EXIT_OK ? EXIT_TELEGRAM : exit;
+        // 3. Telegram: the command line run must not end before the messages are out.
+        if (notifier != null) {
+            if (results.size() > 1) {
+                notifier.notifySummaryAsync(results, o.today);
             }
-            List<String> errors = notifier.notify(results, pdfs, o.today);
-            if (errors.isEmpty()) {
+            boolean inTime = notifier.awaitSent(TELEGRAM_TIMEOUT);
+            List<String> errors = notifier.errors();
+            notifier.close();
+            if (inTime && errors.isEmpty()) {
                 out.println("Telegram: gesendet");
             } else {
-                errors.forEach(e -> err.println("Telegram: " + e));
-                if (exit == EXIT_OK) {
-                    exit = EXIT_TELEGRAM;
-                }
+                telegramFailed = true;
             }
+        }
+        if (telegramFailed && exit == EXIT_OK) {
+            exit = EXIT_TELEGRAM;
         }
         return exit;
     }

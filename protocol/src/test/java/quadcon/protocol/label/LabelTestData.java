@@ -71,16 +71,23 @@ final class LabelTestData {
         a.add("marked_months", marked);
         a.addProperty("next_inspection_year", 2027);
         a.addProperty("next_inspection_month", 4);
-        a.addProperty("confidence", 0.9);
+        a.addProperty("inspection_confidence", 0.9);
+        a.addProperty("id_confidence", 0.9);
         a.add("notes", com.google.gson.JsonNull.INSTANCE);
         return a;
     }
 
     /** Answer of the locate stage. */
     static JsonObject regions(double[] typeLabel, double[] inspection) {
+        return regions(typeLabel, inspection, null);
+    }
+
+    /** Answer of the locate stage with serial number box. */
+    static JsonObject regions(double[] typeLabel, double[] inspection, double[] serial) {
         JsonObject a = new JsonObject();
         a.add("type_label_box", boxJson(typeLabel));
         a.add("inspection_box", boxJson(inspection));
+        a.add("serial_box", boxJson(serial));
         return a;
     }
 
@@ -120,13 +127,13 @@ final class LabelTestData {
         final Deque<Object> answers = new ArrayDeque<>();
         final java.util.List<String> requests = new java.util.ArrayList<>();
 
-        FakeClient add(Object o) {
+        synchronized FakeClient add(Object o) {
             answers.add(o);
             return this;
         }
 
         @Override
-        public String complete(String requestJson) throws IOException {
+        public synchronized String complete(String requestJson) throws IOException {
             requests.add(requestJson);
             Object a = answers.poll();
             if (a instanceof IOException e) {
