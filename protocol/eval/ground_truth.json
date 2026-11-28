@@ -1,0 +1,67 @@
+{
+  "_comment": [
+    "Ground truth for the label reader, read by hand from context/nesseler-data/photos (zoomed crops).",
+    "Please double-check. Rules: a field that is missing here is not evaluated.",
+    "A list means: any of these values is correct. null means: not legible, the reader must return null.",
+    "inspection: acceptable outcomes relative to reference_date: VALID, OVERDUE, EMPTY, UNKNOWN.",
+    "Predicting VALID when VALID is not acceptable is counted as a DANGEROUS error."
+  ],
+  "reference_date": "2026-11-28",
+  "photos": {
+    "ladder_01.jpg": {
+      "manufacturer": "Layher", "ladder_type": "STEPLADDER", "tread_type": "STEPS",
+      "rungs": 10, "length_m": 2.5, "article_number": "1043.010",
+      "ladder_id": ["LE734255", null],
+      "inspection": ["OVERDUE"],
+      "_note": "grid row 1: year 26, stroke over months 03 and 04 (ambiguous, both overdue)"
+    },
+    "ladder_02.jpg": { "ladder_id": [null],
+      "inspection": ["UNKNOWN"],
+      "_note": "whole stepladder, no label legible"
+    },
+    "ladder_04.jpg": { "ladder_id": [null],
+      "inspection": ["UNKNOWN"],
+      "_note": "whole leaning ladder at a container, no label legible"
+    },
+    "ladder_05.jpg": {
+      "manufacturer": "euroline", "ladder_type": "STEPLADDER", "tread_type": "STEPS", "material": "ALUMINIUM",
+      "rungs": 8, "length_m": 2.65, "article_number": "3257708",
+      "ladder_id": ["105502", null],
+      "inspection": ["UNKNOWN"],
+      "_note": "type label only, no inspection marking visible"
+    },
+    "ladder_06.jpg": {
+      "manufacturer": "euroline", "ladder_type": "LEANING_LADDER", "tread_type": "STEPS", "material": "ALUMINIUM",
+      "rungs": 18, "length_m": 4.65, "article_number": "3017818",
+      "ladder_id": ["107022", null],
+      "inspection": ["UNKNOWN"]
+    },
+    "ladder_08.jpg": { "ladder_id": [null],
+      "inspection": ["UNKNOWN"],
+      "_note": "stepladder with pictogram strip; round sticker too small to read"
+    },
+    "ladder_10.jpg": { "ladder_id": ["LE582631", null],
+      "manufacturer": "Layher", "ladder_type": "LEANING_LADDER", "tread_type": "STEPS",
+      "rungs": 18, "length_m": 4.75, "article_number": "1042.018",
+      "inspection": ["EMPTY"],
+      "_note": "inspection grid has no year and no month; serial on yellow sticker upside down, 7th character partly covered by dirt, under strong zoom it looks like 3 (LE582631)"
+    },
+    "ladder_11.jpg": { "ladder_id": ["NR.1", "NR1", null],
+      "manufacturer": "euroline",
+      "inspection": ["EMPTY", "UNKNOWN"],
+      "_note": "pictogram strip, round sticker 'nächster Prüftermin' without marking; 'Nr. 1' handwritten on the rail"
+    },
+    "ladder_13.jpg": {
+      "manufacturer": "euroline", "ladder_type": "STEPLADDER", "tread_type": "STEPS", "material": "ALUMINIUM",
+      "rungs": 8, "length_m": 2.65, "article_number": "3257708",
+      "ladder_id": ["105502", "NR.1", "NR1", null],
+      "inspection": ["UNKNOWN"],
+      "_note": "same ladder as ladder_05 (same serial number), 'Nr. 1' handwritten"
+    },
+    "ladder_14.jpg": { "ladder_id": [null],
+      "manufacturer": "euroline",
+      "inspection": ["EMPTY", "UNKNOWN"],
+      "_note": "pictogram strip, round sticker without visible marking"
+    }
+  }
+}
