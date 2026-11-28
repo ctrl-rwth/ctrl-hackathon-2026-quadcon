@@ -30,6 +30,9 @@ class Distances:
     back: float = math.inf
     left: float = math.inf
     right: float = math.inf
+    # Room (m) between the circle the body's corners sweep when turning on the spot and the
+    # closest obstacle. None = unknown: then it is estimated from the four sides (more cautious).
+    turn: float | None = None
 
     def closest(self) -> float:
         return min(self.front, self.back, self.left, self.right)
@@ -49,8 +52,13 @@ class GuardConfig:
     stop_distance: float = 0.45  # closer than this: no motion towards the obstacle
     slow_distance: float = 1.20  # between stop and slow: the allowed speed goes down linearly...
     approach_speed: float = 0.10  # ...to this speed (m/s) just before the stop line
-    turn_stop_distance: float = 0.20  # turning stops if anything is this close
-    turn_slow_distance: float = 0.50
+    # Turning on the spot: the body's corners sweep a circle. They reach only a few cm beyond the
+    # front and back edges, but about 0.40 m beyond the sides (1.2 x 0.5 m body). The room left
+    # after that sweep must be at least turn_stop_distance, and turning slows below turn_slow.
+    turn_end_reach: float = 0.05   # m the corners reach beyond the front/back edge
+    turn_side_reach: float = 0.40  # m the corners reach beyond the side edges
+    turn_stop_distance: float = 0.05
+    turn_slow_distance: float = 0.25
 
     # Data must be fresh, otherwise we are driving blind.
     cmd_timeout: float = 0.5     # s without a navigation command -> stop
@@ -106,6 +114,14 @@ def speed_cap(distance: float, stop: float, slow: float, v_min: float, v_max: fl
     if distance >= slow:
         return v_max
     return v_min + (v_max - v_min) * (distance - stop) / (slow - stop)
+
+
+def turn_room(d: Distances, c: GuardConfig) -> float:
+    """Clearance (m) left after the corners sweep round while turning on the spot."""
+    if d.turn is not None:
+        return d.turn  # measured on the point cloud: exact
+    return min(d.front - c.turn_end_reach, d.back - c.turn_end_reach,
+               d.left - c.turn_side_reach, d.right - c.turn_side_reach)
 
 
 def zone_factor(distance: float, stop: float, slow: float) -> float:
@@ -211,10 +227,11 @@ class MotionGuard:
         cmd.y, why = self._limit_axis(cmd.y, d.left, d.right, "LEFT", "RIGHT", c.max_vy)
         reasons += why
         if cmd.wz != 0.0:
-            turn = zone_factor(d.closest(), c.turn_stop_distance, c.turn_slow_distance)
+            room = turn_room(d, c)
+            turn = zone_factor(room, c.turn_stop_distance, c.turn_slow_distance)
             if turn < 1.0:
                 cmd.wz *= turn
-                reasons.append(f"TURN_LIMITED {d.closest():.2f}m")
+                reasons.append(f"TURN_LIMITED {room:.2f}m")
 
         if cmd.is_zero() and not inputs.cmd.is_zero():
             return Decision(cmd, "STOP", reasons)

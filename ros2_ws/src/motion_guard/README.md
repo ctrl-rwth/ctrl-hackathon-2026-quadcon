@@ -28,7 +28,7 @@ is a second line of defence, it does not replace a person holding the remote.
 | Speed | max 0.6 m/s forward, 0.3 m/s sideways, 0.8 rad/s turning | clamped |
 | Soft start | speeds grow by at most 0.8 m/s² (stopping is always immediate) | smoothed |
 | Obstacles | from the body edge, in the direction of travel: < 0.45 m stop; from 1.2 m down to 0.45 m the speed limit drops from 0.6 to 0.1 m/s, so the robot still reaches the stop line. Moving *away* is always allowed | STOP / SLOW |
-| Turning | slows if anything is < 0.5 m from the body, stops < 0.2 m | SLOW / STOP |
+| Turning | on the spot the corners sweep ~0.05 m beyond the front/back and ~0.40 m beyond the sides; turning slows when less than 0.25 m is left after that sweep, stops below 0.05 m | SLOW / STOP |
 | People | `/safety/person_detected` true (from the camera team) → 30 % speed | SLOW |
 | Guard crash | `sport_bridge` stops the robot if `/cmd_vel_safe` is silent for 0.3 s | STOP |
 | Bridge shut down | Ctrl-C or `kill` on `sport_bridge` → sends `StopMove` before exiting | STOP |
@@ -97,6 +97,40 @@ Stopping is the right reaction; on the real robot MuJoCo is not running.
 
 **For the jury, film the real thing too:** B2 + real wall or ladder + `guard_view` on the laptop,
 filmed together with a phone, and a tape measure showing the stop distance.
+
+## Closest to the real robot: the kit's B2, walking, with a LiDAR
+
+`test/kit_b2_sim.py` takes the SMAROBIX kit's B2 (Unitree's model and the kit's scene) and adds
+the two things the kit does not simulate: Unitree's sport service (it obeys the real
+`/api/sport/request` Move/StopMove messages; the body moves kinematically, no leg physics) and a
+LiDAR with the bag's 32 rings on the B2's head (`/scan_cloud`). It also publishes `/lowstate` and
+`/sportmodestate`. The guard and the bridge run **unchanged with `drive:=true`**, on DDS domain 2
+so they never touch the kit's own simulator (domain 1).
+
+```bash
+# once: the robot side runs in the kit's robot container, which has the virtual desktop
+docker exec unitree-robot mkdir -p /tmp/live
+docker cp ros2_ws/src/motion_guard/test/kit_b2_sim.py unitree-robot:/tmp/live/
+docker exec unitree-robot bash -c 'python3 -m venv --system-site-packages /tmp/live/rosvenv && /tmp/live/rosvenv/bin/pip install mujoco "numpy<2"'
+
+# robot side: window on the kit desktop, route played by itself (drop --auto to drive with the arrows)
+docker exec -d unitree-robot bash -c 'source /opt/ros/humble/setup.bash; source /opt/unitree_ws/install/setup.bash; export ROS_DOMAIN_ID=2 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp CYCLONEDDS_URI=file:///opt/kit/cyclonedds-lo.xml DISPLAY=:2; cd /tmp/live && exec /tmp/live/rosvenv/bin/python kit_b2_sim.py --auto > /tmp/live/kit_b2.log 2>&1'
+
+# our side, exactly as on the robot, really driving
+docker exec -it -e ROS_DOMAIN_ID=2 unitree-ros bash -ic "source /ws/install/setup.bash && ros2 launch motion_guard guard.launch.py drive:=true"
+docker exec -it -e ROS_DOMAIN_ID=2 unitree-ros bash -ic "source /ws/install/setup.bash && ros2 run motion_guard guard_view"
+
+# stop the robot side (the window ignores a plain kill)
+docker exec unitree-robot pkill -9 -f "python kit_b2_sim"
+```
+
+Watch it on the kit's noVNC page. The route: walk over three 8 cm bars (stepped over, not
+obstacles), stop 0.44 m before the stairs while navigation still asks 0.5 m/s, turn round (slowly
+while the stairs are close), stop 0.44 m before the big block. Without the guard
+(`ros2 run motion_guard sport_bridge --ros-args -p dry_run:=false -p cmd_topic:=/cmd_vel_nav`)
+the B2 walks into the stairs after 2.6 s and stays stuck there.
+
+Assumption to check on the real B2: a Move keeps the robot walking for 0.5 s (`MOVE_HOLD`).
 
 ## Closed loop in Oguz's site simulator
 

@@ -23,8 +23,10 @@ motion_guard:
     stop_distance: 0.45
     slow_distance: 1.20
     approach_speed: 0.10            # m/s allowed right before the stop line
-    turn_stop_distance: 0.20
-    turn_slow_distance: 0.50
+    turn_end_reach: 0.05            # turning on the spot: corners pass this far beyond front/back
+    turn_side_reach: 0.40           # ... and this far beyond the sides
+    turn_stop_distance: 0.05        # room left after that sweep: stop turning below
+    turn_slow_distance: 0.25        # ... slow turning below
 
     # --- Robot body and what counts as an obstacle (body frame, metres) ---
     body_half_length: 0.60          # B2 is about 1.10 m long + margin for the head
