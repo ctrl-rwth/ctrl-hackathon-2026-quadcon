@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Site Safety Patrol Pipeline Planı</title>
+<!--MJ-->
+<script>
+window.MathJax = { tex: { inlineMath: [['$','$']], displayMath: [['$$','$$']] }, svg: { fontCache: 'global' } };
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.js"></script>
+<!--/MJ-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a field manual. Sticky section index on the left, one reading column, wide tables scroll on their own. */
+:root{
+  --bg:#f1f3ef; --surface:#ffffff; --ink:#1c2320; --muted:#57625c; --line:#d3d8d2;
+  --accent:#0b6b5e; --accent-soft:#deeeea;
+  --ok:#1b7745; --ok-soft:#e0f1e6;
+  --warn:#8f5400; --warn-soft:#faedd3;
+  --rec:#6a3c98; --rec-soft:#eee5f6;
+  --danger:#ad2a20; --danger-soft:#fae3e0;
+  --code-bg:#e8ebe6;
+  --display:"Barlow Semi Condensed","Arial Narrow",Arial,sans-serif;
+  --body:"IBM Plex Sans","Segoe UI",Helvetica,Arial,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#141816; --surface:#1c2220; --ink:#e5ebe7; --muted:#9aa7a0; --line:#313a35;
+    --accent:#62c9b8; --accent-soft:#16312c;
+    --ok:#72d39b; --ok-soft:#152f1f;
+    --warn:#f0b655; --warn-soft:#382b10;
+    --rec:#c5a3ec; --rec-soft:#291f39;
+    --danger:#f28b81; --danger-soft:#391a17;
+    --code-bg:#252d29;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#141816; --surface:#1c2220; --ink:#e5ebe7; --muted:#9aa7a0; --line:#313a35;
+  --accent:#62c9b8; --accent-soft:#16312c;
+  --ok:#72d39b; --ok-soft:#152f1f;
+  --warn:#f0b655; --warn-soft:#382b10;
+  --rec:#c5a3ec; --rec-soft:#291f39;
+  --danger:#f28b81; --danger-soft:#391a17;
+  --code-bg:#252d29;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.6}
+a{color:var(--accent);text-underline-offset:2px}
+a:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.shell{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;max-width:1220px;margin:0 auto;padding:24px 16px 64px}
+@media (min-width:1080px){.shell{grid-template-columns:230px minmax(0,1fr);gap:40px;padding:36px 28px 80px}}
+nav.toc{font-size:14px}
+nav.toc .lbl{font-family:var(--display);font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:13px;color:var(--muted);margin:0 0 8px}
+nav.toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 14px}
+nav.toc a{text-decoration:none;color:var(--ink);display:block;padding:3px 0}
+nav.toc a:hover{color:var(--accent)}
+nav.toc .sub{color:var(--muted)}
+@media (min-width:1080px){
+  nav.toc{position:sticky;top:24px;align-self:start;max-height:calc(100vh - 48px);overflow:auto}
+  nav.toc ol{display:block}
+  nav.toc .sub{padding-left:12px;font-size:13px}
+}
+main{min-width:0}
+header.top{border-bottom:3px solid var(--ink);padding-bottom:18px;margin-bottom:26px}
+header.top .eyebrow{font-family:var(--mono);font-size:13px;color:var(--muted);margin:0 0 6px}
+h1{font-family:var(--display);font-weight:700;font-size:clamp(30px,5vw,44px);line-height:1.08;margin:0 0 10px;text-wrap:balance}
+h2{font-family:var(--display);font-weight:700;font-size:28px;line-height:1.15;margin:56px 0 14px;padding-top:10px;border-top:1px solid var(--line);text-wrap:balance}
+h3{font-family:var(--display);font-weight:600;font-size:22px;line-height:1.2;margin:38px 0 10px;text-wrap:balance}
+h4{font-family:var(--body);font-weight:600;font-size:16px;margin:24px 0 6px}
+p,li{max-width:72ch}
+p{margin:0 0 12px}
+ul,ol{padding-left:22px;margin:0 0 14px}
+li{margin:3px 0}
+li>ul,li>ol{margin:4px 0 6px}
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{font-family:var(--mono);font-size:13px;line-height:1.5;background:var(--code-bg);padding:14px 16px;border-radius:8px;overflow-x:auto;margin:0 0 16px}
+pre code{background:none;padding:0;font-size:inherit;overflow-wrap:normal}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;color:var(--muted);margin:0}
+.tag{display:inline-block;font-family:var(--mono);font-size:11.5px;font-weight:500;line-height:1;padding:3px 6px;border-radius:4px;border:1px solid currentColor;white-space:nowrap;vertical-align:1px}
+.tag.v{color:var(--ok);background:var(--ok-soft)}
+.tag.h{color:var(--warn);background:var(--warn-soft)}
+.tag.o{color:var(--rec);background:var(--rec-soft)}
+.tag.x{color:var(--danger);background:var(--danger-soft)}
+.bluf{background:var(--surface);border:1px solid var(--line);border-left:6px solid var(--accent);padding:18px 20px;margin:0 0 18px}
+.bluf p{max-width:78ch}
+.bluf p:last-child{margin-bottom:0}
+.note{background:var(--rec-soft);border-left:4px solid var(--rec);padding:12px 16px;margin:14px 0 18px}
+.note .who{font-family:var(--mono);font-size:12px;color:var(--rec);margin:0 0 4px;font-weight:500}
+.note p:last-child,.note ul:last-child,.note ol:last-child{margin-bottom:0}
+.fail{background:var(--danger-soft);border-left:4px solid var(--danger);padding:12px 16px;margin:14px 0 18px}
+.fail .who{font-family:var(--mono);font-size:12px;color:var(--danger);margin:0 0 4px;font-weight:500}
+.fail p:last-child,.fail ul:last-child{margin-bottom:0}
+.tw{overflow-x:auto;margin:0 0 18px;border:1px solid var(--line);background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:14.5px;line-height:1.45}
+th,td{text-align:left;vertical-align:top;padding:9px 11px;border-bottom:1px solid var(--line)}
+th{font-family:var(--display);font-weight:600;font-size:15px;letter-spacing:.02em;background:var(--accent-soft);white-space:nowrap}
+tr:last-child td{border-bottom:none}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+td.k{font-weight:600;white-space:nowrap}
+table.wide{min-width:880px}
+table.mid{min-width:640px}
+.stage{display:flex;align-items:baseline;gap:12px;margin:46px 0 10px;padding-top:14px;border-top:1px solid var(--line)}
+.stage .id{font-family:var(--mono);font-weight:500;font-size:14px;background:var(--ink);color:var(--bg);padding:3px 8px;border-radius:4px;flex:none}
+.stage h3{margin:0}
+dl.spec{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 16px;margin:0 0 14px;font-size:15px;max-width:78ch}
+dl.spec dt{font-family:var(--display);font-weight:600;color:var(--muted);letter-spacing:.02em}
+dl.spec dd{margin:0}
+@media (max-width:520px){dl.spec{grid-template-columns:minmax(0,1fr);gap:0 0}dl.spec dd{margin-bottom:8px}}
+ul.ck{list-style:none;padding:0}
+ul.ck li{display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-bottom:1px dashed var(--line)}
+ul.ck input{margin:5px 0 0;width:17px;height:17px;flex:none;accent-color:var(--accent)}
+ul.ck label{cursor:pointer}
+td input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent);margin:2px 0 0}
+ul.tree{list-style:none;padding-left:0}
+ul.tree ul{list-style:none;padding-left:18px;border-left:2px solid var(--line);margin:6px 0 6px 6px}
+ul.tree li{margin:6px 0}
+ul.tree .q{font-weight:600}
+ul.tree .a{font-family:var(--mono);font-size:13px;color:var(--accent);margin-right:4px}
+.lvls{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:0 0 18px}
+.lvl{background:var(--surface);border:1px solid var(--line);padding:10px 12px}
+.lvl b{font-family:var(--mono);font-weight:500;color:var(--accent)}
+.lvl span{display:block;font-size:14.5px}
+mjx-container[jax="SVG"][display="true"]{overflow-x:auto;overflow-y:hidden;max-width:100%;margin:12px 0 14px !important;padding:2px 0}
+.small{font-size:14px;color:var(--muted)}
+.photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:0 0 18px;max-width:660px}
+.photos figure{margin:0}
+.photos img{display:block;width:100%;height:auto;border:1px solid var(--line)}
+.photos figcaption{font-size:13.5px;color:var(--muted);margin-top:6px}
+ol.src{font-size:14px;columns:2 340px;column-gap:32px}
+ol.src li{break-inside:avoid;overflow-wrap:anywhere}
+footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-size:13.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="shell">
+
+<nav class="toc" aria-label="İçindekiler">
+  <p class="lbl">İçindekiler</p>
+  <ol>
+    <li><a href="#ozet">Özet</a></li>
+    <li><a href="#pipeline">Pipeline tek sayfa</a></li>
+    <li><a href="#bu-aksam">Bu akşam: sorular ve karar ağacı</a></li>
+    <li><a href="#program">40 saatlik program</a></li>
+    <li><a href="#robot">Robot: bilinen ve bilinmeyen</a></li>
+    <li><a href="#asamalar">Aşamalar</a></li>
+    <li class="sub"><a href="#t0">T0 Bring-up, güvenlik</a></li>
+    <li class="sub"><a href="#t1">T1 LiDAR driver</a></li>
+    <li class="sub"><a href="#t2">T2 Lokalizasyon</a></li>
+    <li class="sub"><a href="#t3">T3 Navigasyon</a></li>
+    <li class="sub"><a href="#t4">T4 Detection</a></li>
+    <li class="sub"><a href="#t5">T5 3D konum ve açı</a></li>
+    <li class="sub"><a href="#t6">T6 Dedup</a></li>
+    <li class="sub"><a href="#t7">T7 Kurallar, VLM</a></li>
+    <li class="sub"><a href="#t8">T8 Canlı veri</a></li>
+    <li class="sub"><a href="#t9">T9 Mission FSM</a></li>
+    <li class="sub"><a href="#t10">T10 Offline geliştirme</a></li>
+    <li><a href="#repolar">GitHub kısa listesi</a></li>
+    <li><a href="#pitch">Pitch</a></li>
+    <li><a href="#kaynaklar">Kaynaklar</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="top">
+  <p class="eyebrow">CTRL Construction Robotics Hackathon 2026 · Aachen · 27–29 Kasım · plan tarihi 27 Kasım 2026</p>
+  <h1>Site Safety Patrol: Unitree B2 ile ladder devriyesi için uçtan uca plan</h1>
+  <p class="legend">
+    <span><span class="tag v">Doğrulandı</span> kaynağından okundu</span>
+    <span><span class="tag h">Hipotez</span> makul ama teyit edilmedi</span>
+    <span><span class="tag o">Öneri</span> tasarım tercihi</span>
+  </p>
+</header>
+
+<section id="ozet">
+<div class="bluf">
+  <p><strong>Bu gece locomotion'a ve sıfırdan SLAM kurmaya zaman harcamayın.</strong> Robotta çalışan bir ROS 2 stack'i (RoboTUNN ya da MYBOTSHOP) varsa onu kullanın. Mimari: robotun kendi odometry/SLAM'ı (yoksa KISS-ICP) + öğretilmiş waypoint devriyesi + YOLOE/YOLO ile ladder detection + LiDAR/depth üzerinde RANSAC/PCA ile açı ölçümü + Foxglove/JSON canlı liste.</p>
+  <p>Puanı getiren şey: her ladder için <strong>ölçülmüş açı ± belirsizlik, fotoğraf, harita konumu ve kural referansı</strong> (TRBS 2121-2 / BG BAU B 131) içeren canlı bir kayıt.</p>
+</div>
+<ul>
+  <li><strong>Ana yol.</strong> Cuma 20:00–24:00 arası robotta hazır ne olduğunu tespit edin (driver, SLAM, Nav2, TF). İlk robot oturumunda her şeyi rosbag'e kaydedin. Geliştirmenin büyük kısmını bag replay üzerinde yapın. Sıra: L0 → L1 → L2 → L3.</li>
+  <li><strong>Robot.</strong> RoboTUNN, RWTH ICoM'un koordine ettiği bir mFUND projesi (U-Bahn tünel denetimi). Ekibin B2'sine LiDAR, RGB, termal kamera, aydınlatma, IMU ve Jetson içeren bir sensör kutusu entegre edilmiş ve ROS 2 üzerinden test edilmiş. <strong>Kesin LiDAR modeli, ROS 2 distro'su ve SLAM stack'i kamuya açık değil</strong>; plan bu yüzden dallı. Organizatörlerin robot sheet'i (27 Kasım) sensörleri veriyor: RoboSense Helios-32 LiDAR ve Intel RealSense D457 depth kamera <span class="tag v">Doğrulandı</span>. Helios-32'nin hangi varyantı (5515 mi 1615 mi) olduğu hâlâ açık.</li>
+  <li><strong>Ölçüm fiziği.</strong> RealSense depth hatası $\propto Z^2$ büyür (D435, 2 m'de ≈ 1,5 cm RMS). Robot durağanken, 1,5–3 m mesafeden, LiDAR + IMU gravity ile ±2–3° açı doğruluğu gerçekçi <span class="tag h">Hipotez</span>. Kural bandı 10° geniş, yani bu doğruluk karar için yeterli.</li>
+</ul>
+<div class="lvls">
+  <div class="lvl"><b>L0</b><span>Teleop + detection + fotoğraf/poz kaydı + canlı liste</span></div>
+  <div class="lvl"><b>L1</b><span>Açı ölçümü + kural kararı</span></div>
+  <div class="lvl"><b>L2</b><span>Otonom waypoint devriye + dedup</span></div>
+  <div class="lvl"><b>L3</b><span>VLM nitel kontroller + BCF/rapor export</span></div>
+</div>
+
+<div class="note">
+  <p class="who">Advisor notu: araştırma raporunda düzelttiklerim</p>
+  <ol>
+    <li><strong>"Yan görüş" tanımı.</strong> Rapor bir yerde "rail düzlemine dik bakış" diyordu. İki rail'i içeren düzleme dik bakmak önden bakıştır, yani tersidir. Doğrusu: rung (basamak) yönü boyunca, duvara paralel bakış. <a href="#t5">T5</a>'te iki düzlemi ayrı adlandırdım.</li>
+    <li><strong>"Önden bakış güvenilmez" genellemesi.</strong> Bu, stereo depth kamerası için geçerli. LiDAR menzili doğrudan ölçtüğü için önden ve çapraz bakış LiDAR'la da çalışabilir. İlk bag'de iki bakışı da inklinometreyle karşılaştırıp seçin.</li>
+    <li><strong>İki sayı.</strong> Depth örneğindeki açı hatası 0,07° değil ≈ 0,11°. LiDAR örneğindeki "~40 halka" raporun kendi FOV hesabıyla çelişiyor; gerçekçi değer 10–20 halka ve ≈ 0,5–0,7°. Sonuç değişmiyor: rastgele gürültü değil sistematik hata baskın.</li>
+    <li><strong>Üst taşma için geri çekilme mesafesi</strong> artık formülle ve sensör yüksekliği varsayımıyla veriliyor (≈ 8 m ve ≈ 12 m; raporda ~7 m yazıyordu).</li>
+    <li><strong>Notasyon.</strong> Estimator denklemleri dersindeki gibi ($\tilde P,\tilde Q,\tilde R,L,\hat A,\hat C$, transpose için $'$). Predictor ve filter formu arasındaki farkı <a href="#t2">T2</a>'de not ettim.</li>
+    <li><strong>Numaralandırma.</strong> Aşama numaraları (T0–T10) önceki "methods by sensor and task" dokümanından farklı. Bundan sonra bu sayfadaki geçerli.</li>
+    <li><strong>Yakın çekim fotoğraftan sonra eklenenler (27 Kasım, 15:30).</strong> Kamera D457 ve içinde IMU var (yayınının açık olup olmadığı bag'de kontrol edilmeli): gravity'yi kameranın kendi çerçevesinde alıp extrinsic hatasını açı ölçümünden çıkarabilirsin (<a href="#t5">T5 d</a>). Üst taşma kontrolünün sensörü LiDAR değil kamera: 4–6 m'den bakınca görüş alanına giriyor (<a href="#t5">T5 e</a>). Sensör tablosu <a href="#robot">Robot</a> bölümünde.</li>
+  </ol>
+</div>
+</section>
+
+<section id="pipeline">
+<h2>Pipeline tek sayfa</h2>
+<p class="small">Kutucuklar yalnızca bu tarayıcıda saklanır. Sahipler 4 kişilik takıma göre (A–D); diğer takım boyutları <a href="#program">programda</a>.</p>
+<div class="tw"><table class="wide">
+<thead><tr><th></th><th>Aşama</th><th>Primary</th><th>Fallback</th><th>Repo</th><th>Sahibi</th><th>Bitti kriteri</th></tr></thead>
+<tbody>
+<tr><td><input type="checkbox" id="f-t0" aria-label="T0 bitti"></td><td class="k"><a href="#t0">T0</a> Bring-up, güvenlik</td><td>Hazır stack'in cmd_vel'i + twist_mux + watchdog</td><td>Kumandayla teleop</td><td>unitree_ros2, b2_driver (okuma)</td><td>A</td><td>E-stop 2 kez test edildi; 0,3 m/s Move çalışıyor</td></tr>
+<tr><td><input type="checkbox" id="f-t1" aria-label="T1 bitti"></td><td class="k"><a href="#t1">T1</a> LiDAR</td><td>Hazır driver / rslidar_sdk</td><td>Depth-only</td><td>rslidar_sdk</td><td>A</td><td>PointCloud2 10 Hz, doğru frame_id</td></tr>
+<tr><td><input type="checkbox" id="f-t2" aria-label="T2 bitti"></td><td class="k"><a href="#t2">T2</a> Lokalizasyon</td><td>Hazır SLAM / KISS-ICP</td><td>Leg odometry + ArUco</td><td>kiss-icp</td><td>A</td><td>Kapalı turda &lt; 0,5 m kapanış hatası <span class="tag o">Öneri</span></td></tr>
+<tr><td><input type="checkbox" id="f-t3" aria-label="T3 bitti"></td><td class="k"><a href="#t3">T3</a> Navigasyon</td><td>Waypoint P-kontrol + engelde dur</td><td>Teleop; Nav2 MPPI Omni</td><td>navigation2</td><td>A</td><td>5 waypoint'li tur, arka arkaya 2 kez</td></tr>
+<tr><td><input type="checkbox" id="f-t4" aria-label="T4 bitti"></td><td class="k"><a href="#t4">T4</a> Detection</td><td>YOLOE → fine-tuned YOLO</td><td>Manuel tetikleme (buton)</td><td>ultralytics, yolo_ros</td><td>B</td><td>Sahadaki ladder'ların ≥ %90'ı; false positive &lt; 1/tur</td></tr>
+<tr><td><input type="checkbox" id="f-t5" aria-label="T5 bitti"></td><td class="k"><a href="#t5">T5</a> 3D + açı</td><td>Mask → LiDAR/depth, RANSAC + PCA, IMU gravity</td><td>Depth-only, yan görüş</td><td>Open3D, yolo_ros Detect3D</td><td>C</td><td>İnklinometreye göre ±3° (3 ladder)</td></tr>
+<tr><td><input type="checkbox" id="f-t6" aria-label="T6 bitti"></td><td class="k"><a href="#t6">T6</a> Dedup</td><td>Mahalanobis gate + statik KF + 3/5 onay</td><td>Euclid 1 m gate</td><td>go2-ros2-inspection (okuma)</td><td>C</td><td>Tur başına ladder sayısı = gerçek sayı</td></tr>
+<tr><td><input type="checkbox" id="f-t7" aria-label="T7 bitti"></td><td class="k"><a href="#t7">T7</a> Kural + VLM</td><td>Geometri kuralları + JSON VLM (uncertain → insan)</td><td>Sadece geometri</td><td>—</td><td>B</td><td>Her kayıtta verdict + rule_refs</td></tr>
+<tr><td><input type="checkbox" id="f-t8" aria-label="T8 bitti"></td><td class="k"><a href="#t8">T8</a> Canlı veri</td><td>Foxglove + <code>/ladders</code> JSON + JPG</td><td>rosbridge :9090 + HTML</td><td>foxglove_bridge / MYBOTSHOP webserver</td><td>D</td><td>Laptop ya da telefonda canlı liste güncelleniyor</td></tr>
+<tr><td><input type="checkbox" id="f-t9" aria-label="T9 bitti"></td><td class="k"><a href="#t9">T9</a> FSM</td><td>Python FSM + timeout + SAFE_STOP</td><td>Teleop + yarı otomatik</td><td>—</td><td>A</td><td>İnsan müdahalesiz 1 tam tur</td></tr>
+<tr><td><input type="checkbox" id="f-t10" aria-label="T10 bitti"></td><td class="k"><a href="#t10">T10</a> Offline</td><td>MCAP bag + replay</td><td>—</td><td>rosbag2</td><td>Herkes</td><td>İlk oturumda bag + ground truth açıları</td></tr>
+<tr><td><input type="checkbox" id="f-pitch" aria-label="Pitch bitti"></td><td class="k"><a href="#pitch">Pitch</a></td><td>Kanıt kartı + hata analizi + BCF</td><td>Video</td><td>—</td><td>D</td><td>5 dk prova 2 kez</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="bu-aksam">
+<h2>Bu akşam: sorular ve karar ağacı</h2>
+<p>18:00'deki challenge sunumunda ve mentörlere sorulacaklar. Sıra, cevabın planı ne kadar değiştirdiğine göre.</p>
+<ul class="ck">
+  <li><input type="checkbox" id="q1"><label for="q1"><strong>"Check" ne demek, jüri ne ölçecek?</strong> Sadece bulmak mı; açı, 1 m taşma, emniyet mi? Canlı veri nereye gidecek: nesseler'in sistemi, bir ekran, BIM/CDE?</label></li>
+  <li><input type="checkbox" id="q2"><label for="q2"><strong>Robotta hangi stack hazır?</strong> RoboTUNN, MYBOTSHOP QRE, yoksa çıplak Unitree mi? SLAM, lokalizasyon, Nav2 çalışıyor mu? Hangi <code>ROS_DOMAIN_ID</code>, hangi topic'ler; TF ağacı ve URDF var mı?</label></li>
+  <li><input type="checkbox" id="q3"><label for="q3"><strong>Takım başına robot süresi</strong> ne kadar? Otonomi zorunlu mu, teleop kabul mü?</label></li>
+  <li><input type="checkbox" id="q4"><label for="q4"><strong>LiDAR modeli</strong> ne (Helios'un hangi varyantı?), driver çalışıyor mu? Per-point time var mı? LiDAR'da IMU var mı?</label></li>
+  <li><input type="checkbox" id="q5"><label for="q5"><strong>Depth kamera</strong> D457 (organizatör sheet'i). Kalibrasyonu? Kameranın IMU (accel/gyro) yayını açık mı? Kamera–LiDAR extrinsic'i URDF'te mi?</label></li>
+  <li><input type="checkbox" id="q6"><label for="q6"><strong>Saha:</strong> kaç ladder, hangi tipler; kat planı ya da BIM verilecek mi? Tag yapıştırmak serbest mi?</label></li>
+  <li><input type="checkbox" id="q7"><label for="q7"><strong>Kod nerede çalışacak?</strong> Robotun üstünde (Jetson / i7) mi, laptop'tan Wi-Fi ile mi? Bant genişliği ne?</label></li>
+  <li><input type="checkbox" id="q8"><label for="q8">OpenAI API kredisi var mı?</label></li>
+</ul>
+
+<h3>Karar ağacı</h3>
+<ul class="tree">
+  <li><span class="q">Soru 2: SLAM + Nav2 hazır mı?</span>
+    <ul>
+      <li><span class="a">Evet →</span> T2/T3'ü atla, <code>map</code> TF'ini tüket; ekip gücünü T4–T8'e ver. En iyi dal.</li>
+      <li><span class="a">Hayır →</span> <span class="q">LiDAR driver çalışıyor mu?</span>
+        <ul>
+          <li><span class="a">Evet →</span> KISS-ICP + kendi waypoint follower'ınız (L2 hedefi).</li>
+          <li><span class="a">Hayır →</span> rslidar_sdk için 2 saat timebox. Olmazsa leg odometry + ArUco; açı sadece depth'ten.</li>
+        </ul>
+      </li>
+      <li><span class="a">Otonomi zorunlu değil ya da robot süresi &lt; 1,5 saat/takım →</span> teleop devriye + tam algı, ölçüm ve rapor (L1 + L3 odaklı).</li>
+    </ul>
+  </li>
+  <li><span class="q">Soru 5: depth kamera yok ya da kalibre değil</span> <span class="a">→</span> açı yalnızca LiDAR'dan; RGB için B2 <code>FrontVideoClient</code>.</li>
+  <li><span class="q">Soru 1: "check" sadece varlık + fotoğraf</span> <span class="a">→</span> L0 + L2 + dashboard; açı bonus.</li>
+  <li><span class="q">Soru 1: açı ve 1 m isteniyor</span> <span class="a">→</span> L1 öncelikli; inceleme pozu zorunlu.</li>
+</ul>
+</section>
+
+<section id="program">
+<h2>40 saatlik program</h2>
+<div class="tw"><table class="mid">
+<thead><tr><th>Zaman</th><th>Blok</th><th>Milestone / checkpoint</th></tr></thead>
+<tbody>
+<tr><td class="n">Cu 15:00–17:00</td><td>Detector ağırlıkları ve Humble Docker image'ı hazır; soruları telefona al; telefona inklinometre (eğim ölçer) uygulaması kur <span class="tag o">Öneri</span></td><td>Wi-Fi'a bağımlı hiçbir indirme kalmadı</td></tr>
+<tr><td class="n">Cu 20:00–21:00</td><td>Sorular; robot keşfi: <code>ros2 topic list</code>, <code>tf2_tools view_frames</code>, Docker Humble ağ testi</td><td>Robotun ne yayınladığı yazıya döküldü</td></tr>
+<tr><td class="n">Cu 21:00–23:00</td><td><strong>İlk robot oturumu</strong> (checklist aşağıda)</td><td>Bag kaydedildi, e-stop test edildi</td></tr>
+<tr><td class="n">Cu 23:00–02:00</td><td>Paralel: YOLOE node; bag üzerinde KISS-ICP; JSON şeması + Foxglove; cmd_vel bridge + watchdog</td><td><strong>L0 (bag üzerinde):</strong> detection + 3D nokta + canlı liste</td></tr>
+<tr><td class="n">Cu 02:00–07:30</td><td><strong>Uyku</strong> (vardiyalı; en az 2 kişi 02–07 tam uyur)</td><td>—</td></tr>
+<tr><td class="n">Ct 08:00–12:00</td><td>RANSAC/PCA açı (bag), N-of-M dedup, waypoint follower</td><td><strong>Checkpoint 12:00:</strong> açı inklinometreye göre ±5° içinde değilse depth-only ve yan görüşe odaklan, LiDAR füzyonunu bırak</td></tr>
+<tr><td class="n">Ct 12:00–13:30</td><td>Robot oturumu 2: L0 canlı + inceleme pozundan ölçüm</td><td><strong>L1</strong> canlı</td></tr>
+<tr><td class="n">Ct 13:30</td><td>Mentor check-in</td><td>Kapsama ve "check" tanımını tekrar teyit et</td></tr>
+<tr><td class="n">Ct 14:00–19:00</td><td>FSM + waypoint devriye; YOLO fine-tune (sahadan frame'ler); VLM JSON</td><td><strong>Checkpoint 19:00:</strong> otonom tur 2 kez başarısızsa teleop devriye + otomatik ölçüm (L2'yi düşür)</td></tr>
+<tr><td class="n">Ct 19:00–21:00</td><td>Robot oturumu 3: tam devriye, video kaydı (yedek demo)</td><td><strong>L2</strong></td></tr>
+<tr><td class="n">Ct 21:00–01:00</td><td>L3: VLM kontrolleri, BCF/rapor export, hata analizi grafiği</td><td>Freeze: 01:00'den sonra yeni özellik yok</td></tr>
+<tr><td class="n">Pz 01:00–07:00</td><td>Uyku</td><td>—</td></tr>
+<tr><td class="n">Pz 07:00–10:00</td><td>Demo videosu (yedek tur + ekran kaydı), slaytlar</td><td>—</td></tr>
+<tr><td class="n">Pz 10:00–11:30</td><td>Son robot denemesi (varsa), prova</td><td>—</td></tr>
+<tr><td class="n">Pz 12:00</td><td>Teslim: kod + slayt + video</td><td>—</td></tr>
+</tbody></table></div>
+<p class="small">Robot oturumu saatleri varsayım; gerçek slotlar Cuma akşamı belli olacak. Blokların sırası korunmalı, saatleri kaydırın.</p>
+
+<h3>İlk robot oturumu checklist</h3>
+<ul class="ck">
+  <li><input type="checkbox" id="s1"><label for="s1">E-stop'u (kumandada damping + yazılımda <code>StopMove</code>) robot ayaktayken test et.</label></li>
+  <li><input type="checkbox" id="s2"><label for="s2"><code>ROS_DOMAIN_ID</code>, NIC ve CycloneDDS ayarlarını doğrula; bir <code>echo</code> ile gecikmeyi gör.</label></li>
+  <li><input type="checkbox" id="s3"><label for="s3">TF ağacını kaydet: <code>base_link</code> → lidar → camera var mı?</label></li>
+  <li><input type="checkbox" id="s4"><label for="s4">Mount'ları cetvelle ölç: LiDAR merkezi, kamera ve LED yükseklikleri. Fotoğraf çek.</label></li>
+  <li><input type="checkbox" id="s5"><label for="s5">Bag kaydı (<a href="#t10">T10 listesi</a>): ladder başına 3 görüş × 10 s durağan; 1 kapalı tur (başa dönüş); her ladder'ın açısını inklinometreyle ölçüp not et.</label></li>
+  <li><input type="checkbox" id="s6"><label for="s6">Bir checkerboard ya da ArUco'yu LiDAR ve kamerada aynı anda kaydet (extrinsic kontrolü için).</label></li>
+  <li><input type="checkbox" id="s7"><label for="s7">Hız sınırı 0,3–0,4 m/s; bir kişi sadece e-stop'tan sorumlu.</label></li>
+  <li><input type="checkbox" id="s8"><label for="s8">Modelleri kesinleştir: LiDAR'ın gövde etiketini ve driver config'indeki <code>lidar_type</code>'ı oku; RealSense'in modelini ve IMU topic'lerini kontrol et (<code>ros2 topic list | grep -i -E "imu|accel|gyro"</code>).</label></li>
+</ul>
+
+<h3>Rol dağılımı</h3>
+<div class="tw"><table class="mid">
+<thead><tr><th>Kişi</th><th>3 kişi</th><th>4 kişi</th><th>5 kişi</th></tr></thead>
+<tbody>
+<tr><td class="k">A</td><td>Robot/nav + FSM + güvenlik</td><td>Robot/nav + güvenlik</td><td>Robot bring-up + güvenlik</td></tr>
+<tr><td class="k">B</td><td>Perception + VLM</td><td>Perception (detection, fine-tune)</td><td>Lokalizasyon + waypoint/FSM</td></tr>
+<tr><td class="k">C</td><td>Geometri/ölçüm + dashboard + pitch</td><td>Geometri/ölçüm + dedup</td><td>Perception</td></tr>
+<tr><td class="k">D</td><td>—</td><td>Dashboard/rapor + pitch</td><td>Geometri/ölçüm + dedup</td></tr>
+<tr><td class="k">E</td><td>—</td><td>—</td><td>Dashboard + BCF + VLM + pitch/video</td></tr>
+</tbody></table></div>
+<p>Sen (control ve estimation geçmişiyle) geometri, ölçüm ve dedup'ı (T5–T6) al <span class="tag o">Öneri</span>. Puanı belirleyen kısım bu ve Kalman bilgin doğrudan burada kullanılıyor.</p>
+</section>
+
+<section id="robot">
+<h2>Robot: bilinen ve bilinmeyen</h2>
+<!--PHOTOS-->
+<h4>Fotoğraflardan okunanlar</h4>
+<p class="small">Model tahminleri görünüşe dayanıyor; ilk robot oturumunda etiketten ve topic listesinden kesinleştirin.</p>
+<div class="tw"><table class="wide">
+<thead><tr><th>Parça</th><th>Gözlem</th><th>Çıkarım ve plana etkisi</th></tr></thead>
+<tbody>
+<tr><td class="k">3D LiDAR</td><td>Uzun silindirik siyah gövde, oluklu gümüş taban, "robosense" yazısı</td><td><span class="tag h">Hipotez</span> RS-Helios ailesi. Airy ve Bpearl kubbe biçimli olduğu için onlar değil. Varyant (16P, 32/5515, 1615) fotoğraftan ayırt edilemiyor. Etkisi: dahili IMU büyük olasılıkla yok, yani LiDAR-only (KISS-ICP) ana yol doğru seçim.</td></tr>
+<tr><td class="k">Depth kamera</td><td>Geniş gövde; iki uçta birer mercek, ortada yan yana iki mercek</td><td><span class="tag v">Doğrulandı</span> RealSense D457 (organizatör sheet'i; üretici verisi): GMSL/FAKRA arayüz, IP65 gövde, baseline 95 mm, dahili IMU, depth FOV 87° × 58°, RGB FOV 90° × 65° (global shutter, en fazla 1280 × 800), 124 × 29 × 36 mm, 4 m'de derinlik hatası %2'nin altında, tam depth çözünürlüğünde minimum derinlik mesafesi yaklaşık 52 cm. Etkisi: depth gürültüsü D435'in yaklaşık yarısı; gravity kameranın kendi IMU'sundan alınabilir; <strong>tam çözünürlükte yaklaşık yarım metreden yakında geçerli depth yok</strong>, yani etiket yakın çekimi sadece RGB ile yapılır.</td></tr>
+<tr><td class="k">Mount</td><td>Kamera, 3D baskı bir parçayla LiDAR'ın tam üstünde; braket LiDAR'ın arkasından iniyor</td><td><span class="tag h">Hipotez</span> Extrinsic için iyi bir başlangıç: iki sensör aynı yöne bakıyor, öteleme ağırlıklı düşey; cetvelle ölçün. Braket arkaya doğru bir azimut dilimini kapatır; üstteki plaka öne doğru en üst ışınları kesebilir. Point cloud'da kontrol edin, yakın noktaları kırpın.</td></tr>
+<tr><td class="k">LED paneli</td><td>9 LED'li, 12/24 V iş lambası</td><td>Karanlık alanda RGB için ışık. Alüminyum ladder parlak bir yüzey: doğrudan ışıkta RGB'de parlama olabilir, pozlamayı kontrol edin.</td></tr>
+<tr><td class="k">Dahili ön kamera</td><td>B2'nin başında</td><td>Depth kamera kullanılamazsa RGB yedeği (<code>FrontVideoClient</code>).</td></tr>
+<tr><td class="k">Sırttaki kutu</td><td>İki anten; RoboTUNN, mFUND, DB InfraGO, KVB, BVG, Wiener Linien etiketleri</td><td><span class="tag h">Hipotez</span> RoboTUNN ölçüm kutusu ya da hesaplama/ağ kutusu. İçinde ne çalıştığı sorulacak.</td></tr>
+</tbody></table></div>
+<h4>Kaynaklardan bilinenler</h4>
+<div class="tw"><table class="mid">
+<thead><tr><th>Konu</th><th>Durum</th><th>Bilgi</th></tr></thead>
+<tbody>
+<tr><td class="k">RoboTUNN</td><td><span class="tag v">Doğrulandı</span></td><td>U-Bahn tünellerinin robot destekli envanter çıkarımı. Süre 08/2024–07/2027. Koordinasyon: ICoM (RWTH). Ortaklar: INATECH (Uni Freiburg), StatSoft, LAT Funkanlagen, albert.ing, ISAC. Associated: Wiener Linien, BVG, KVB, DB InfraGO. <a href="https://blog.rwth-aachen.de/robotunn/ueber-uns/">Proje sayfası</a></td></tr>
+<tr><td class="k">Robot</td><td><span class="tag v">Doğrulandı</span> (arama snippet'i)</td><td>Sensör kutusunda LiDAR, RGB kameralar, termal kamera, aydınlatma ünitesi ve NVIDIA Jetson var. Kutu ICoM'un B2'sine entegre edilmiş ve ROS 2 üzerinden veri alışverişi test edilmiş. Robotun adı "Byte".</td></tr>
+<tr><td class="k">Sensör kutusu</td><td><span class="tag v">Doğrulandı</span> (arama snippet'i)</td><td>Kutuda ayrıca bir <strong>IMU</strong> var. SLAM tabanlı lokalizasyondan Freiburg / Fraunhofer IPM tarafı sorumlu.</td></tr>
+<tr><td class="k">Navigasyon araştırması</td><td><span class="tag v">Doğrulandı</span></td><td>ICoM'un navigasyon çalışması tünelde tren rayı (Schienen) tespitine dayanıyor. Ölçüm kutusunun robota ilk entegrasyonu Q1 2026'ya planlanmıştı.</td></tr>
+<tr><td class="k">LiDAR modeli, ROS distro, SLAM, Nav2</td><td><span class="tag x">Bilinmiyor</span></td><td>Kamuya açık hiçbir kaynakta yok. LiDAR ve kamera için fotoğraftan tahmin yukarıda; ROS distro, SLAM ve Nav2 organizatöre sorulacak.</td></tr>
+<tr><td class="k">LED paneli</td><td><span class="tag h">Hipotez</span></td><td>Sensör kutusunun aydınlatma ünitesiyle uyumlu.</td></tr>
+<tr><td class="k">Stok B2 (MYBOTSHOP)</td><td><span class="tag v">Doğrulandı</span></td><td>Sensörler: RS-Helios 5515 + 2× RealSense D435i. Hesaplama: i5 (Unitree motion control için ayrılmış) + i7 (geliştirme) + opsiyonel Orin NX. <a href="https://www.docs.mybotshop.de/b2.html">MYBOTSHOP docs</a></td></tr>
+<tr><td class="k">MYBOTSHOP QRE B2</td><td><span class="tag v">Doğrulandı</span></td><td>ROS 2 Humble, CycloneDDS, <code>ROS_DOMAIN_ID</code> 10. Paketler: <code>b2_platform</code> (SDK2 hardware interface, leg odometry, video), <code>b2_control</code> (twist_mux, 9 öncelik katmanı + EKF), <code>b2_nav2</code> (slam_toolbox, AMCL + Nav2, odometry-only nav), webserver :9000 + rosbridge :9090. Kaynak kod NDA altında.</td></tr>
+</tbody></table></div>
+<h4>Çelişkiler ve sahada doğrulanacaklar</h4>
+<ul>
+  <li><strong>Helios 5515 dikey FOV.</strong> MYBOTSHOP 59° diyor; RoboSense kılavuzu −55°…+15° = 70° veriyor. RoboSense'i esas alın.</li>
+  <li><strong>E-stop tuşu.</strong> MYBOTSHOP sayfası bir yerde "L1 + A", tuş tablosunda "L2 + B = damping mode" yazıyor. Kumandada sahada test edin.</li>
+  <li><strong>DDS domain.</strong> Sim kit 1, gerçek Unitree 0, MYBOTSHOP 10. Hangisi geçerli, ilk dakikada <code>ros2 topic list</code> ile doğrulayın.</li>
+  <li><strong>LiDAR modelini gözle ayırt etme</strong> <span class="tag h">Hipotez</span>: Helios gövdesi φ100 × 100 mm, Airy φ60 × 63 mm. Çapı ölçün.</li>
+</ul>
+</section>
+
+<section id="asamalar">
+<h2>Aşamalar</h2>
+<p>Her aşama aynı sırayla: amaç, girdi → çıktı, primary, fallback, research-grade (jüri sorusu için), neden çalışır, nasıl bozulur ve bunu nasıl anlarsınız, ilk sonuca süre.</p>
+
+<!-- ================= T0 ================= -->
+<div class="stage" id="t0"><span class="id">T0</span><h3>Robot arayüzü, bring-up, güvenlik</h3></div>
+<dl class="spec">
+  <dt>Amaç</dt><dd>Robotu güvenli biçimde ayağa kaldırmak, <code>/cmd_vel</code> → <code>SportClient.Move(vx, vy, vyaw)</code> hattını kurmak, e-stop'u test etmek.</dd>
+  <dt>Girdi → çıktı</dt><dd>Ağ + SDK → hız komutu verilebilen, state'i okunabilen robot.</dd>
+  <dt>Primary <span class="tag o">Öneri</span></dt><dd>Robotta MYBOTSHOP ya da RoboTUNN stack'i varsa onların <code>cmd_vel</code> topic'i (MYBOTSHOP'ta teleop <code>cmd_vel:=/b2_unit_001/hardware/cmd_vel</code> <span class="tag v">Doğrulandı</span>). Hiçbir stack yoksa <code>unitree_ros2</code> + kendi ~50 satırlık bridge'iniz: <code>/cmd_vel</code> → <code>/api/sport/request</code> (<code>unitree_api/msg/Request</code>, Move).</dd>
+  <dt>Fallback</dt><dd>Kumandayla teleop; yazılım yalnızca algı yapar (L0). Meşru bir demo.</dd>
+  <dt>Süre</dt><dd>1–3 saat <span class="tag h">Hipotez</span></dd>
+</dl>
+<p><strong>Neden çalışır.</strong> Unitree'nin sport controller'ı gövde hız referansını takip eder; dinamik denge onun işi. Biz yalnızca kinematik bir referans veriyoruz.</p>
+<p><strong>Güvenlik mimarisi</strong> <span class="tag o">Öneri</span>: <code>twist_mux</code> (e-stop &gt; teleop &gt; autonomy) → hız sınırlayıcı (ör. $|v|\le 0{,}4$ m/s) → <strong>watchdog</strong>: 0,3 s komut gelmezse <code>StopMove</code>. Son hız komutunun robotta ne kadar süre geçerli kaldığını doğrulayamadım; bu yüzden watchdog'u kendi tarafınızda kurun ve robotla test edin.</p>
+<div class="fail">
+  <p class="who">Nasıl bozulur</p>
+  <ul>
+    <li><strong>Request id tuzağı.</strong> Go2'de, <code>cmd_vel</code> → sport köprüsünde Request <code>id</code> set edilmezse sabit Twist'te sürekli hız kontrolü kesiliyor; unitree_ros2 örneği <code>cmd_vel_control.cpp</code> de id'yi set etmiyor <span class="tag v">Doğrulandı</span> (<a href="https://github.com/kokekokko481576/Go2_deploy/pull/72">Go2_deploy PR #72</a>). Her mesajda id'yi artırın. B2 için <span class="tag h">Hipotez</span>.</li>
+    <li><strong>İki bridge aynı anda.</strong> Gating bridge'in önündeki twist_mux'ta yapılmalı; iki bridge'in birlikte çalışması tehlikeli <span class="tag v">Doğrulandı</span> (<a href="https://github.com/sbgisen/go2_driver/pull/4">go2_driver PR #4</a>). Kendi bridge'inizi başlatmadan önce <code>ros2 topic info -v /api/sport/request</code> ile publisher sayısına bakın.</li>
+    <li><strong>DDS discovery.</strong> Farklı domain, yanlış NIC, kapalı multicast. <code>CYCLONEDDS_URI</code> içinde <code>NetworkInterfaceAddress</code> olarak 192.168.123.x arayüzünü verin <span class="tag h">Hipotez</span>. Docker'da <code>--net=host</code> unutulursa discovery çalışmaz.</li>
+  </ul>
+</div>
+<p><strong>Okunacak repo</strong> <span class="tag v">Doğrulandı</span>: <a href="https://github.com/juno-wego/b2_driver">juno-wego/b2_driver</a>. SDK2 <code>SportClient::Move()</code> doğrudan <code>/cmd_vel</code>'den çağrılıyor; <code>/b2/odom</code>, <code>/b2/imu/data</code>, <code>/b2/foot_force</code> ve TF <code>odom→base_link</code> yayınlanıyor. Lisans görülmedi.</p>
+
+<!-- ================= T1 ================= -->
+<div class="stage" id="t1"><span class="id">T1</span><h3>LiDAR driver</h3></div>
+<dl class="spec">
+  <dt>Girdi → çıktı</dt><dd>LiDAR UDP paketleri → <code>PointCloud2</code> (per-point time ile).</dd>
+  <dt>Primary <span class="tag v">Doğrulandı</span></dt><dd><a href="https://github.com/RoboSense-LiDAR/rslidar_sdk">rslidar_sdk</a>: Humble destekli, BSD lisanslı, son sürüm v1.5.20. v1.5.18 Humble'da frame rate düşmesi için bir düzeltme, v1.5.17 Airy/E1 için IMU parsing ekledi.</dd>
+  <dt>Fallback</dt><dd>Depth-only pipeline; lokalizasyon için leg odometry + tag.</dd>
+</dl>
+<p><strong>Per-point time.</strong> Deskew için config'de zaman alanlı nokta tipini seçin (<code>XYZIRT</code>) <span class="tag h">Hipotez</span>: alan adı SDK config'inde doğrulanmalı.</p>
+<div class="tw"><table class="mid">
+<thead><tr><th>Model</th><th>Dahili IMU</th><th>Kaynak</th></tr></thead>
+<tbody>
+<tr><td class="k">RS-Helios 5515 / 1615 / 16P</td><td><strong>Yok</strong> <span class="tag h">Hipotez, güçlü</span>: resmi kılavuzda IMU paketi, register'ı ya da pini yok; sadece MSOP/DIFOP var</td><td><a href="https://cdn.robosense.cn/20220629182658_75342.pdf">Helios kılavuzu</a></td></tr>
+<tr><td class="k">RS-Airy</td><td><strong>Var</strong> <span class="tag v">Doğrulandı</span>: IMU stream protokolü ve IMU→LiDAR kalibrasyon register'ı</td><td><a href="https://robosense-robotics.github.io/product-manual/en/Airy/">Airy kılavuzu</a></td></tr>
+<tr><td class="k">RS-Bpearl, RS-LiDAR-16/32</td><td>Doğrulanmadı</td><td>—</td></tr>
+</tbody></table></div>
+<p><strong>Fotoğraftaki birim</strong> <span class="tag h">Hipotez</span>: görünüşü Helios ailesine uyuyor, yani tablonun ilk satırı. Driver config'inde <code>lidar_type</code> alanı modeli söyler.</p>
+<p><strong>LiDAR'da IMU yoksa.</strong> B2 gövde IMU'su (<code>SportModeState.imu_state</code> / <code>/lowstate</code>) ya da sensör kutusunun IMU'su kullanılabilir. FAST-LIO harici IMU'yu destekliyor; extrinsic, LiDAR'ın IMU gövde çerçevesindeki pozu olarak tanımlı (<code>extrinsic_T</code>, <code>extrinsic_R</code>) <span class="tag v">Doğrulandı</span>.</p>
+<div class="fail">
+  <p class="who">Nasıl bozulur</p>
+  <p>IMU ve LiDAR farklı saatlerde damgalanır (DDS stamp ve LiDAR stamp ayrı). Ofset birkaç 10 ms'yi geçerse LIO ıraksar <span class="tag h">Hipotez</span>. Belirtisi: yerinde dönüşte haritada "çift duvar". <strong>Bu yüzden ana yol LiDAR-only.</strong></p>
+</div>
+
+<!-- ================= T2 ================= -->
+<div class="stage" id="t2"><span class="id">T2</span><h3>Odometry, SLAM, lokalizasyon</h3></div>
+<dl class="spec">
+  <dt>Girdi → çıktı</dt><dd>Point cloud (+ IMU, leg odometry) → <code>map→base_link</code> TF'i.</dd>
+  <dt>Süre</dt><dd>Hazır stack varsa 1 saat; KISS-ICP için 2–4 saat <span class="tag h">Hipotez</span></dd>
+</dl>
+<p><strong>Karar</strong> <span class="tag o">Öneri</span></p>
+<ol>
+  <li><strong>Robotta çalışan SLAM varsa</strong> (RoboTUNN ya da MYBOTSHOP slam_toolbox/AMCL) onu kullanın; sadece <code>map→base_link</code> TF'ini tüketin.</li>
+  <li>Yoksa <strong>primary: KISS-ICP</strong> (LiDAR-only; ROS 2 wrapper'ı var; v1.3.0'da yaml'dan parametre okuma ve odometry reset servisi geldi) <span class="tag v">Doğrulandı</span>. IMU, extrinsic ve zaman senkronu gerektirmediği için 40 saatte en düşük riskli seçenek.</li>
+  <li><strong>Fallback:</strong> robotun leg odometry'si + ArUco/AprilTag düzeltmesi. Harita için kaydedilmiş bag üzerinde KISS-ICP offline.</li>
+  <li><strong>Research-grade:</strong> FAST-LIO2 / Point-LIO (Humble portu: <a href="https://github.com/Taeyoung96/FAST_LIO_ROS2">Taeyoung96/FAST_LIO_ROS2</a>); leg odometry ile sıkı birleştirme (Leg-KILO, VILENS tipi).</li>
+</ol>
+<p><strong>LIO-SAM kullanmayın:</strong> 9 eksenli IMU istiyor <span class="tag v">Doğrulandı</span>.</p>
+
+<h4>Neden çalışır: ICP çekirdeği</h4>
+<p>Her yeni scan'in noktaları $\{p_j\}$, haritaya rijit bir dönüşümle $T=(R,t)$ hizalanır:</p>
+$$T^{*}=\arg\min_{T}\ \sum_j \rho\big(\lVert T\,p_j-q_j\rVert^2\big)$$
+<p>Düz okuma: "Scan'i öyle döndür ve ötele ki her noktası haritadaki en yakın komşusuna mümkün olduğunca yaklaşsın." $q_j$ haritadaki en yakın nokta; $\rho$ robust kernel, yani büyük hatalı eşleşmelerin ağırlığını kısan fonksiyon (hareketli insan gibi outlier'lar çözümü çekmesin diye). Çıktı $T^{*}$ odometry'dir; sonraki adım ladder konumunu bununla <code>map</code>'e taşır. KISS-ICP point-to-point ICP kullanır; deskew için sabit hız modeli, eşleştirme için adaptif mesafe eşiği vardır <span class="tag h">Hipotez</span> (makaleden bilinen; bu çalışmada okunmadı).</p>
+
+<h4>LIO, dersindeki notasyonla</h4>
+<p>State $x=(R,p,v,b_g,b_a,g)$: yönelim, konum, hız, gyro ve accelerometer bias'ları, gravity. Girdi $u$ = IMU ölçümü.</p>
+$$\hat x(k+1|k)=f\big(\hat x(k|k),u(k)\big),\qquad \tilde P(k+1|k)=\hat A(k)\,\tilde P(k|k)\,\hat A(k)'+\tilde Q$$
+<p>Ölçüm tarafında her LiDAR noktası bir point-to-plane koşulu verir: nokta, haritadaki yerel düzlemin üstünde olmalı.</p>
+$$g_j(x)=n_j'\big(T(x)\,p_j-q_j\big),\qquad y_j=0,\qquad L(k)=\tilde P\,\hat C'\big(\hat C\,\tilde P\,\hat C'+\tilde R\big)^{-1}$$
+<p>$n_j$ düzlem normali, $\hat C=\partial g/\partial x$. Innovation $y_j-g_j(\hat x)=-g_j(\hat x)$: noktanın düzleme olan işaretli mesafesi. IEKF bu güncellemeyi aynı scan için birkaç kez tekrarlar, çünkü $\hat C$ lineerleştirme noktasına bağlı.</p>
+<div class="note">
+  <p class="who">Advisor notu: predictor ve filter formu</p>
+  <p>Dersindeki EKF predictor formundaydı: tek denklem, kazanç $\hat L(k)=\hat A\,\tilde P\,\hat C'[\hat C\tilde P\hat C'+\tilde R]^{-1}$. Burada iki adımlı filter formu var (önce düzelt, sonra ilerlet), bu yüzden kazancın başında $\hat A$ yok. İkisi aynı filtredir; predictor formu düzeltme ve tahmini tek adımda birleştirir.</p>
+</div>
+<div class="fail">
+  <p class="who">Bacaklı robotta nasıl bozulur</p>
+  <ol>
+    <li><strong>Gövde titreşimi ve pitch/roll.</strong> Scan içi bozulma oluşur; LiDAR-only yöntem bunu sabit hız modeliyle yakalayamaz.</li>
+    <li><strong>Ayak kayması.</strong> Leg odometry'yi bozar. EKF'de $\tilde R_{\text{leg}}$'i büyük tutun.</li>
+    <li><strong>Dejenerasyon.</strong> Uzun koridor ya da düz duvar. $H=\hat C'\tilde R^{-1}\hat C$ matrisinde $\lambda_{\min}/\lambda_{\max}$ küçülür; o özvektör yönünde konum gözlemlenemez. Sesli konuşmadaki koridor örneği bu.</li>
+    <li><strong>Dinamik nesneler.</strong> İnsanlar ve diğer takımların robotları.</li>
+    <li><strong>Robotun kendi gövdesi scan'de.</strong> Mount noktasına göre 0,3–0,8 m içini kırpın <span class="tag h">Hipotez</span>.</li>
+  </ol>
+  <p><strong>Nasıl anlarsınız:</strong> KISS-ICP hızını leg odometry hızıyla karşılaştırın; fark &gt; 0,3 m/s ise alarm <span class="tag o">Öneri</span>. Turun sonunda başlangıç noktasına dönüp kapanış hatasını ölçün.</p>
+</div>
+<p><strong>Kaydedilmiş haritada lokalizasyon.</strong> MYBOTSHOP stack'inde AMCL var <span class="tag v">Doğrulandı</span>. 3D NDT/ICP için <code>lidar_localization_ros2</code> gibi paketler var ama bu çalışmada açılmadı; doğrulanmadı.</p>
+<p><strong>Leg odometry füzyonu</strong> <span class="tag o">Öneri</span>. <code>robot_localization</code> EKF: girdiler leg odometry ($v_x,v_y,\omega_z$) ve KISS-ICP poz farkı; state $x=(x,y,\psi,v_x,v_y,\omega)$; $f$ sabit hız modeli. Hackathonda "KISS-ICP odometry + tag düzeltmesi" daha basit.</p>
+<p><strong>AprilTag/ArUco düzeltmesi</strong> <span class="tag o">Öneri</span>. Sahaya 3–5 tag yapıştırın (izin alın), haritadaki pozlarını bir kez ölçün. Tag görülünce:</p>
+$$T_{\mathrm{map}\leftarrow\mathrm{base}}=T_{\mathrm{map}\leftarrow\mathrm{tag}}\;T_{\mathrm{tag}\leftarrow\mathrm{cam}}\;T_{\mathrm{cam}\leftarrow\mathrm{base}}$$
+<p>Sağdan sola okuyun: base'den kameraya (mount, sabit), kameradan tag'e (tag detection'ın tersi), tag'den haritaya (sizin ölçtüğünüz). Sonuçla <code>map→odom</code> düzeltilir. Drone hackathon'ından bildiğin zincir. <code>apriltag_ros</code> bu çalışmada açılmadı.</p>
+
+<!-- ================= T3 ================= -->
+<div class="stage" id="t3"><span class="id">T3</span><h3>Navigasyon ve "her ladder" garantisi</h3></div>
+<dl class="spec">
+  <dt>Girdi → çıktı</dt><dd><code>map→base_link</code> pozu + waypoint listesi → $(v_x,v_y,\omega)$ komutu.</dd>
+  <dt>Primary <span class="tag o">Öneri</span></dt><dd>Öğretilmiş waypoint'ler + kendi go-to-goal kontrolcünüz. Her waypoint'te ladder bölgesine bakan yaw ile durulur.</dd>
+  <dt>Fallback</dt><dd>Teleop: operatör sürer, yazılım algı ve rapor yapar.</dd>
+  <dt>Research-grade</dt><dd>BIM'den viewpoint planlama + next-best-view. Tuomisto et al. 2026 bunu Spot + ROS 2 + ICP SLAM + Nav2 Smac Hybrid-A* + VLM ile yapıyor <span class="tag v">Doğrulandı</span>.</dd>
+  <dt>Süre</dt><dd>Waypoint follower 3–4 saat; Nav2 + tuning 6–10 saat <span class="tag h">Hipotez</span></dd>
+</dl>
+<h4>P kontrolcü</h4>
+$$e=\begin{bmatrix}e_x\\ e_y\end{bmatrix}=R(\psi)'\begin{bmatrix}x_g-x\\ y_g-y\end{bmatrix}$$
+$$v_x=\mathrm{sat}(k_p\,e_x),\qquad v_y=\mathrm{sat}(k_p\,e_y),\qquad \omega=\mathrm{sat}\big(k_\psi\,\mathrm{wrap}(\psi_g-\psi)\big)$$
+<p>Düz okuma: "Hedefe olan konum farkını robotun kendi eksenlerine çevir; ileri hatayla orantılı ileri hız, yan hatayla orantılı yan hız, yön hatasıyla orantılı dönme hızı ver; hepsini bir üst sınırla kes."</p>
+<div class="tw"><table class="mid">
+<thead><tr><th>Sembol</th><th>Ne</th><th>Neden burada</th></tr></thead>
+<tbody>
+<tr><td class="k">$(x,y,\psi)$</td><td>Robotun <code>map</code>'teki pozu (state)</td><td>T2'nin çıktısı</td></tr>
+<tr><td class="k">$(x_g,y_g,\psi_g)$</td><td>Hedef waypoint</td><td>Öğretilmiş liste</td></tr>
+<tr><td class="k">$R(\psi)'$</td><td>map → gövde dönüşü</td><td><code>Move</code> gövde çerçevesinde hız istiyor; hatayı oraya taşır. Bu olmazsa robot döndükçe yanlış yöne yürür</td></tr>
+<tr><td class="k">$\mathrm{sat}$</td><td>Doygunluk (hız sınırı)</td><td>Uzak hedefte büyük hata, güvensiz hıza dönüşmesin</td></tr>
+<tr><td class="k">$\mathrm{wrap}$</td><td>Açıyı $(-\pi,\pi]$'ye sarar</td><td>359° yerine −1° dönsün</td></tr>
+</tbody></table></div>
+<p><strong>Neden çalışır.</strong> Robot hız komutunu takip ediyorsa konum hatası $\dot e=-k_p\,e$ olur: hata $1/k_p$ zaman sabitiyle üstel olarak söner. Robot omni olduğu için $v_y$ serbest; ayrı bir "önce dön, sonra git" mantığı gerekmez.</p>
+<div class="fail">
+  <p class="who">Nasıl bozulur</p>
+  <ul>
+    <li><strong>Gecikme.</strong> Bacaklı kontrolcünün hız tepkisi ve Wi-Fi gecikmesi toplamı $\tau$ ise, $k_p\,\tau$ 1'e yaklaştıkça salınım başlar. $k_p\approx 0{,}5$–$1\ \mathrm{s}^{-1}$ ile başlayın <span class="tag o">Öneri</span>.</li>
+    <li><strong>Hedefte yerinde tepinme.</strong> Lokalizasyon gürültüsü yüzünden hata hiç tam sıfır olmaz. Tolerans koyun (ör. 0,15 m ve 5°) <span class="tag o">Öneri</span>.</li>
+    <li><strong>Engel.</strong> Bu kontrolcü engel görmez. LiDAR'da gövde önündeki koridorda en yakın nokta &lt; 0,6 m ise dur <span class="tag o">Öneri</span>.</li>
+  </ul>
+</div>
+<p><strong>Nav2 kullanılacaksa.</strong> MPPI, <code>motion_model: "Omni"</code>. Nav2 MPPI Omni modelini destekliyor ve tuning rehberi MPPI'yi legged robotlar için de listeliyor <span class="tag v">Doğrulandı</span>. Footprint: B2 ayakta 1098 × 450 mm <span class="tag v">Doğrulandı</span>; dikdörtgen footprint + 0,15 m inflation <span class="tag o">Öneri</span>. Costmap: <code>pointcloud_to_laserscan</code> ya da voxel layer. MYBOTSHOP'ta hazır <code>b2_nav2</code> varsa onu kullanın.</p>
+<h4>"Her ladder" argümanı <span class="tag o">Öneri</span></h4>
+<ul>
+  <li>Tam garanti verilemez. Kanıtlanabilir olan <strong>kapsama</strong> (coverage) iddiasıdır.</li>
+  <li>Waypoint'leri görünürlük kapsamasıyla seçin: 2D haritadaki serbest alanın %X'i, en az bir viewpoint'ten ≤ 4 m mesafede ve görüş hattında kalsın.</li>
+  <li>Jüriye "kapsanan alan yüzdesi + görülmemiş bölgeler haritası" gösterin.</li>
+  <li>Frontier exploration (m-explore-ros2) 40 saat için riskli <span class="tag h">Hipotez</span>.</li>
+</ul>
+
+<!-- ================= T4 ================= -->
+<div class="stage" id="t4"><span class="id">T4</span><h3>Ladder detection (RGB)</h3></div>
+<dl class="spec">
+  <dt>Girdi → çıktı</dt><dd>RGB görüntü → bounding box ya da mask + güven skoru.</dd>
+  <dt>Primary <span class="tag o">Öneri</span></dt><dd><strong>YOLOE</strong> (open-vocabulary; text prompt <code>"ladder"</code>, <code>"step ladder"</code>) ile başlayın. İlk 6 saatte sahadan ~150–300 frame toplayın, auto-label + elle düzeltme yapıp <strong>YOLO11/YOLO26 fine-tune</strong> edin.</dd>
+  <dt>Fallback</dt><dd>Manuel tetikleme: operatör butona basar, ölçüm ve rapor otomatik.</dd>
+  <dt>Research-grade</dt><dd>Grounding DINO / OWLv2 + SAM 2 maskeleriyle auto-label → closed-set modele distilasyon.</dd>
+  <dt>Süre</dt><dd>YOLOE ile ilk detection 1 saat; fine-tune 3–4 saat (RTX A5500) <span class="tag h">Hipotez</span></dd>
+</dl>
+<div class="tw"><table class="mid">
+<thead><tr><th>Dataset (Roboflow Universe)</th><th>Görüntü</th><th>Lisans</th></tr></thead>
+<tbody>
+<tr><td><a href="https://universe.roboflow.com/maddi-w3masterio-tech-gmail-com/ladder-3">ladder-3</a> <span class="tag v">Doğrulandı</span></td><td class="n">612</td><td>Public Domain</td></tr>
+<tr><td><a href="https://universe.roboflow.com/new-workspace-wfilj/ladder-mxjbs">ladder-mxjbs</a> <span class="tag v">Doğrulandı</span></td><td class="n">382</td><td>Public Domain</td></tr>
+<tr><td><a href="https://universe.roboflow.com/saim-noj6a/ladder-xncsm">ladder-xncsm</a> <span class="tag v">Doğrulandı</span></td><td class="n">298</td><td>Sayfada görülmedi</td></tr>
+<tr><td><a href="https://universe.roboflow.com/ai-sense-ltd/ladder-safety-v4xbj">ladder-safety</a> <span class="tag v">Doğrulandı</span></td><td class="n">223</td><td><code>ladder_safe</code> / <code>ladder_unsafe</code> sınıfları var; sınıf tanımı belirsiz, kural kararı için kullanmayın</td></tr>
+<tr><td><a href="https://universe.roboflow.com/asd-0clcl/ladder_detection">ladder_detection</a> (önceki aramada görüldü)</td><td class="n">3115</td><td>Kontrol edilmedi; araştırma raporu bu seti ayrıca doğrulayamadı</td></tr>
+</tbody></table></div>
+<p><strong>ROS 2 wrapper</strong> <span class="tag v">Doğrulandı</span>: <a href="https://github.com/mgonzs13/yolo_ros">mgonzs13/yolo_ros</a>. Detect3D kısmı depth'i bbox ya da mask ile kırpıp 3D kutu çıkarıyor; opsiyonel PCA tabanlı yönelim var. Dikkat: PR #124 (Eylül 2026) pipeline'ı C++/ONNX'e taşıdı ve repoyu MIT yaptı; aynı PR'a göre yeni pipeline <strong>YOLOE ve YOLO-World'ü desteklemiyor</strong>. Sonuç: open-vocab için kendi Python node'unuzu yazın (ultralytics, ~50 satır); fine-tune sonrası yolo_ros C++ kullanılabilir.</p>
+<p><strong>Lisans</strong> <span class="tag v">Doğrulandı</span>: Ultralytics'e göre eğitilmiş modeller de varsayılan olarak AGPL-3.0 kapsamında; yani fine-tune ettiğiniz ladder modeli de. Hackathon için sorun değil; ürünleştirmede Enterprise lisans gerekir. Pitch'te sorulursa böyle söyleyin.</p>
+<p><strong>Neden çalışır.</strong> Open-vocab modeller görüntü bölgelerinin embedding'ini metin embedding'iyle eşleştirir. Ladder, iki paralel rail ve düzenli rung'lardan oluşan güçlü bir görsel desendir.</p>
+<div class="fail">
+  <p class="who">Nasıl bozulur</p>
+  <ul>
+    <li>İskele, korkuluk, merdiven (stairs), raf ve çit aynı paralel çizgi desenini taşır → false positive.</li>
+    <li>İnce yapılar uzakta &lt; 20 px genişliğe düşer.</li>
+    <li>Kısmi görüş.</li>
+    <li>Yandan bakışta iki rail üst üste biner; ladder tek bir eğik çizgi gibi görünür ve detector onu tanımayabilir (<a href="#t5">T5 g</a>).</li>
+  </ul>
+  <p><strong>Önlem:</strong> T5'teki geometriyle doğrulayın: iki paralel rail, rail arası 0,3–0,6 m <span class="tag h">Hipotez</span> (EN 131 iç genişliği doğrulanmadı), yere temas, eğim 50–85°. Geçemeyen detection "aday" olarak kalsın.</p>
+</div>
+
+<!-- ================= T5 ================= -->
+<div class="stage" id="t5"><span class="id">T5</span><h3>3D konumlandırma ve metrik ölçüm</h3></div>
+<dl class="spec">
+  <dt>Girdi → çıktı</dt><dd>Mask + depth/LiDAR + TF + IMU → <code>map</code>'te taban noktası $b$, açı $\alpha\pm\sigma$, görülebiliyorsa üst taşma.</dd>
+  <dt>Süre</dt><dd>L1 açı ölçümü için 6–8 saat (bag üzerinde) <span class="tag h">Hipotez</span></dd>
+</dl>
+<h4>Tanımlar</h4>
+<div class="tw"><table class="mid">
+<thead><tr><th>Sembol</th><th>Ne</th></tr></thead>
+<tbody>
+<tr><td class="k">rail, rung</td><td>Ladder'ın iki uzun yan kirişi; basamak</td></tr>
+<tr><td class="k">$d$</td><td>Rail boyunca birim vektör (ölçmek istediğimiz doğrultu)</td></tr>
+<tr><td class="k">$\hat g$</td><td>Birim düşey vektör (yukarı)</td></tr>
+<tr><td class="k">$w$</td><td>Rung yönü: yatay, duvara paralel</td></tr>
+<tr><td class="k">$\Pi_L$, $n$</td><td>Ladder düzlemi: iki rail'i içeren düzlem ve normali</td></tr>
+<tr><td class="k">$\Pi_V$</td><td>Lean düzlemi: $d$ ve $\hat g$'yi içeren düşey düzlem (duvara dik). Eğim açısı $\alpha$ bu düzlemde yaşar</td></tr>
+<tr><td class="k">$b$</td><td>Taban noktası: rail'lerin yere değdiği yerin ortası</td></tr>
+</tbody></table></div>
+
+<h4>(a) Depth back-projection</h4>
+$$X=\frac{(u-c_x)\,Z}{f_x},\qquad Y=\frac{(v-c_y)\,Z}{f_y}$$
+<p>Düz okuma: "Pikselin görüntü merkezine uzaklığı, derinlikle çarpılıp focal length'e bölününce metreye döner" (benzer üçgenler). $(u,v)$ piksel; $Z$ optik eksen boyunca derinlik [m]; $f_x,f_y$ focal length [px] ve $c_x,c_y$ principal point [px], ikisi de <code>camera_info</code>'dan. Çıktı $(X,Y,Z)$ kamera çerçevesinde bir nokta; mask içindeki tüm pikseller bir point cloud verir ve TF ile <code>map</code>'e taşınır.</p>
+<p>Bozulma: RGB ile hizalanmamış depth görüntüsünde RGB mask'i yanlış piksellere düşer. Hizalanmış (aligned) depth topic'ini kullanın. $Z=0$ olan geçersiz pikselleri atın.</p>
+
+<h4>(b) LiDAR noktalarını mask'e projekte etme</h4>
+<p>$p_c=R\,p_l+t$, sonra $u=f_x X_c/Z_c+c_x$, $v=f_y Y_c/Z_c+c_y$. Mask'in içine düşen LiDAR noktaları ladder'a aittir. Bu, (a)'nın tersidir: 3D'den piksele.</p>
+<ul>
+  <li>Extrinsic $(R,t)$ için en hızlı yol: mount ölçüsü (cetvel/CAD) + RViz'de overlay ile elle ince ayar <span class="tag o">Öneri</span>. Robotta URDF/TF varsa onu kullanın.</li>
+  <li>Hata duyarlılığı: 1° rotasyon hatası 3 m'de $3\cdot\tan 1^\circ\approx 5$ cm kayma demek. 4–6 cm genişliğindeki bir rail'i ıskalamak için yeterli.</li>
+</ul>
+
+<h4>(c) Rail uydurma: RANSAC + PCA</h4>
+<ol>
+  <li>Mask noktalarında RANSAC ile ladder düzlemi $\Pi_L$ bulunur. Arka plandaki duvar noktaları outlier olarak düşer.</li>
+  <li>Düzlem içi noktaların kovaryansı: $C=\frac{1}{N}\sum_i (p_i-\bar p)(p_i-\bar p)'$. En büyük özdeğerin özvektörü $d$'dir.</li>
+  <li>İki rail ayrı ayrı RANSAC-line ile de uydurulabilir; paralellik kontrolü T4'ün false positive filtresi olur.</li>
+</ol>
+<p><strong>Neden çalışır.</strong> PCA, noktaların en çok yayıldığı doğrultuyu bulur. $L$ uzunluğunda ve $W$ genişliğinde düzgün dağılmış bir dikdörtgende iki varyans $L^2/12$ ve $W^2/12$'dir; oranları $(L/W)^2$. Görünen kısım 1,6 m ve genişlik 0,4 m ise oran 16: uzun eksen net.</p>
+<p><strong>Ne zaman bozulur.</strong> Görünen kısım kısaysa (ör. 0,5 m) oran 1,6'ya düşer ve en büyük özvektör rung yönüne kayabilir. Kontrol: $\lambda_1/\lambda_2 \gt 4$ değilse ölçümü reddedin <span class="tag o">Öneri</span>.</p>
+<p>Open3D'nin <code>segment_plane(distance_threshold, ransac_n, num_iterations)</code> fonksiyonu yeterli; düzlemi $(a,b,c,d)$ ve inlier indeksleri olarak döndürür. Tutorial örneği <code>0.01, 3, 1000</code> kullanıyor <span class="tag v">Doğrulandı</span>.</p>
+
+<h4>(d) Yatayla açı</h4>
+$$\alpha=\arcsin\big(|d\cdot\hat g|\big)$$
+<p>Düz okuma: "Rail doğrultusunun düşeye izdüşümü, yatayla yaptığı açının sinüsüdür." $d\cdot\hat g$, $d$'nin düşey bileşeni; $d$ birim vektör olduğu için bu doğrudan $\sin\alpha$. Mutlak değer, $d$'nin yukarı ya da aşağı bakmasından bağımsız olsun diye. Çıktı $\alpha$, T7'de kural bandıyla karşılaştırılır.</p>
+<p><strong>$\hat g$ nereden gelir.</strong> Robot dururken accelerometer yalnızca yerçekimine karşı tepkiyi ölçer; normalize edilmiş ivme vektörü gövde çerçevesinde "yukarı"yı verir. Robot hızlanırken bu ölçüme hareket ivmesi karışır, bu yüzden <strong>durağanken</strong> (BalanceStand) ölçün. SLAM haritası gravity ile hizalıysa <code>map</code> z-ekseni de kullanılabilir.</p>
+<div class="note">
+  <p class="who">Advisor notu: gravity'yi kameranın kendi IMU'sundan al</p>
+  <p>D457'nin içinde IMU var <span class="tag v">Doğrulandı</span>. $d$'yi depth'ten kamera çerçevesinde buluyorsun. $\hat g$'yi de aynı çerçevede, kameranın accelerometer'ından alırsan, kamera ile robot gövdesi arasındaki extrinsic rotasyon hatası hesaba hiç girmez. İki vektör arasındaki açı çerçeveden bağımsızdır; <code>map</code>'e taşımak gerekmez.</p>
+  <ul>
+    <li><strong>Koşul.</strong> Driver'da accel yayını açık olmalı ve IMU çerçevesinden depth optik çerçevesine dönüşüm (driver'ın yayınladığı TF) uygulanmalı. Robotta açık mı, bilinmiyor <span class="tag h">Hipotez</span>.</li>
+    <li><strong>Nasıl bozulur.</strong> Accelerometer bias'ı: $0{,}1\ \mathrm{m/s^2}$ bias, $\arctan(0{,}1/9{,}81)\approx0{,}6^\circ$ eğim hatası demek. Robot ayakta hafifçe salınır; 2–5 s ortalama alın.</li>
+    <li>LiDAR noktalarından bulunan $d$ için bu kısayol yok: orada kamera–LiDAR extrinsic'i yine gerekir.</li>
+  </ul>
+</div>
+<p><strong>Kural</strong> <span class="tag v">Doğrulandı</span>: Sprossen (rung'lu) anlege ladder'da $65^\circ\le\alpha\le75^\circ$; Stufen (basamaklı) anlege ladder'da 60°–70° (BG BAU B 131; BGHM).</p>
+
+<h4>(e) Çıkış noktasının üstündeki taşma</h4>
+<ul>
+  <li>Üst platformu RANSAC ile düzlem olarak bulun (yükseklik $h_L$). Rail'lerin en üst noktası $h_T$.</li>
+  <li>Düşey taşma $\Delta h=h_T-h_L$; rail boyunca taşma $\Delta s=\Delta h/\sin\alpha$.</li>
+  <li>TRBS 2121-2: ladder çıkış noktasını en az 1 m aşmalı ("mindestens 1 m über die Austrittsstelle hinausragen"), başka tutunma imkânı yoksa <span class="tag v">Doğrulandı</span>.</li>
+  <li><strong>Belirsizlik:</strong> metin 1 m'nin düşey mi yoksa rail boyunca mı ölçüleceğini söylemiyor. İkisini de raporlayın, mentöre sorun.</li>
+</ul>
+<p><strong>Zorluk: FOV.</strong> Üst kenar çoğu zaman robotun görüş açısının dışındadır. Sensör yüksekliği $h_s$ ve üst FOV açısı $\theta_{\mathrm{up}}$ ise, $h$ yüksekliğini görmek için gereken yatay mesafe:</p>
+$$D=\frac{h-h_s}{\tan\theta_{\mathrm{up}}}$$
+<p>Helios 5515'te $\theta_{\mathrm{up}}=15^\circ$ <span class="tag v">Doğrulandı</span>. $h_s\approx 0{,}8$ m varsayımıyla <span class="tag h">Hipotez</span>: 3 m'deki çıkış kenarı için $D\approx 8{,}2$ m; üstündeki 1 m'yi de görmek için ($h=4$ m) $D\approx 11{,}9$ m. Bu mesafede LiDAR noktaları çok seyrek; LiDAR bu kontrol için uygun değil.</p>
+<p><strong>Kamerayla.</strong> D457'nin depth dikey FOV'u 58°, yani optik eksenin 29° üstü ve altı <span class="tag v">Doğrulandı</span>. Kamera yatay duruyorsa ve yüksekliği $h_c\approx0{,}8$ m ise <span class="tag h">Hipotez</span>, aynı formülle ($\theta_{\mathrm{up}}=29^\circ$): 3 m'deki kenar için $D\approx4{,}0$ m; $h=4$ m için $D\approx5{,}8$ m. İkisi de kameranın 6 m'lik menzili içinde. Yani taşma kontrolü ladder'a 4–6 m'den, önden bakarak kamerayla yapılır.</p>
+<p>Bu mesafede derinlik gürültüsü 3–7 cm. Taşma, yaklaşık aynı derinlikteki iki noktanın yükseklik farkı olduğu için bu hatanın büyük kısmı ortaktır ve farkta götürür. 1 m'lik eşiğe karşı ±10 cm mertebesi beklenir <span class="tag h">Hipotez</span>. Sonuç: taşma <strong>kısmen otomatik</strong>; sınırdaki ya da görülemeyen durumlarda "doğrulanamadı → insan kontrolü" yazın.</p>
+
+<h4>(f) Hata analizi</h4>
+<p><strong>Stereo depth gürültüsü</strong> <span class="tag v">Doğrulandı</span> (RealSense tuning dokümanı):</p>
+$$\sigma_Z=\frac{Z^2\,\sigma_{\mathrm{sub}}}{f\,B}$$
+<div class="tw"><table class="mid">
+<thead><tr><th>Sembol</th><th>Ne</th><th>Değer (D435)</th></tr></thead>
+<tbody>
+<tr><td class="k">$\sigma_Z$</td><td>Derinlik RMS hatası (çıktı)</td><td>—</td></tr>
+<tr><td class="k">$Z$</td><td>Mesafe</td><td>—</td></tr>
+<tr><td class="k">$\sigma_{\mathrm{sub}}$</td><td>Subpixel disparity RMS hatası</td><td>0,07–0,11; örnek 0,08</td></tr>
+<tr><td class="k">$f$</td><td>Focal length [px]</td><td>HFOV 90°, 848 px için 424</td></tr>
+<tr><td class="k">$B$</td><td>Baseline: iki kamera arası mesafe</td><td>D435 için 50 mm; bizim D457: 95 mm</td></tr>
+</tbody></table></div>
+<p><strong>Neden $Z^2$.</strong> Stereo, derinliği disparity'den hesaplar: $Z=fB/\delta$. Türevi $|dZ/d\delta|=fB/\delta^2=Z^2/(fB)$. Yani sabit bir piksel eşleştirme hatası, uzakta karesel büyüyen bir derinlik hatasına dönüşür. $\sigma_{\mathrm{sub}}=0{,}08$ ile: 1 m → 3,8 mm; 2 m → 15 mm; 3 m → 34 mm; 4 m → 60 mm.</p>
+<p>Bizim D457 için ($B=95$ mm <span class="tag v">Doğrulandı</span>; HFOV 87° ve 848 px için $f\approx447$ px): 1 m → 1,9 mm; 2 m → 7,5 mm; 3 m → 17 mm; 4 m → 30 mm. Aşağıdaki örnek D435 değerleriyle, yani kötümser tarafta.</p>
+<p><strong>Gürültüden açı hatasına.</strong> $L$ uzunluğuna düzgün yayılmış $N$ noktaya en küçük karelerle doğru uydurulursa eğimin standart sapması:</p>
+$$\sigma_\theta\approx\frac{\sigma}{L}\sqrt{\frac{12}{N}}$$
+<p>Nereden geliyor: eğim varyansı $\sigma^2/\sum_i(s_i-\bar s)^2$; düzgün dağılımda $\sum_i(s_i-\bar s)^2\approx N L^2/12$. Okuması: daha uzun görünen parça ($L$) ve daha çok nokta ($N$) hatayı küçültür.</p>
+<ul>
+  <li><strong>Depth, 2 m:</strong> $\sigma=15$ mm, $L=2$ m, $N=200$ → $0{,}0075\cdot0{,}245=0{,}0018$ rad ≈ 0,11°.</li>
+  <li><strong>LiDAR (Helios 5515 varsayımıyla, 3 m):</strong> menzil doğruluğu ±2 cm; yatay çözünürlük 0,2°/0,4°; dikey çözünürlük en iyi 1,33° (merkezde yoğun, uçlarda seyrek) <span class="tag v">Doğrulandı</span>. Üst FOV 15° olduğu için 3 m'den yalnızca $h_s+0{,}8\approx1{,}6$ m yüksekliğe kadar görülür: $L\approx1{,}7$ m ve 10–20 halka. $\sigma_\theta\approx(0{,}02/1{,}7)\sqrt{12/15}\approx0{,}0105$ rad ≈ 0,6° <span class="tag h">Hipotez</span>.</li>
+</ul>
+<p>İki durumda da <strong>rastgele gürültü baskın değil</strong>. Baskın olan sistematik hatalar <span class="tag h">Hipotez</span>:</p>
+<ol>
+  <li><strong>Gravity hizası.</strong> IMU roll/pitch hatası açıya 1:1 eklenir.</li>
+  <li><strong>Extrinsic hatası.</strong> Kamera ya da LiDAR'ın gövdeye göre rotasyon hatası 1:1 eklenir.</li>
+  <li><strong>Stereo depth'in ince yapılardaki artefaktları.</strong> Rail kenarlarında ön plan ve arka plan derinliği karışır (mixed pixel). Rung'lar yatay kenardır ve stereo baseline'a paraleldir; bu yüzden üzerlerinde eşleştirme zayıftır.</li>
+  <li><strong>Kısmi görüş.</strong> Sadece alt 1,5 m görünürse $L$ küçülür.</li>
+</ol>
+<p><strong>Sonuç</strong> <span class="tag h">Hipotez</span>: 1,5–3 m mesafe, robot durağan, LiDAR + depth birlikte: ±2–3° gerçekçi. Kural bandı 10° geniş; sınıra 3°'den yakın sonuçları "sınırda → tekrar ölç / insan" diye işaretleyin. Gerçek sayıyı inklinometre ground truth'u verecek; bu hipotezi ilk bag'de test edin.</p>
+
+<h4>(g) Hangi bakıştan ölçmeli, inceleme pozu</h4>
+<p><strong>Yan görüş</strong> = kameranın optik ekseni $\Pi_V$'ye dik, yani $w$ (rung yönü) boyunca, duvara paralel bakış. Bu bakışta eğim görüntü düzleminde kalır: açı piksel geometrisinden gelir ve derinlik hatası yalnızca ölçeği etkiler.</p>
+<p><strong>Önden görüş</strong> = $\Pi_L$'ye yaklaşık dik bakış. Eğim derinlik yönündedir: açı, ladder boyunca derinliğin nasıl değiştiğinden çıkar. Stereo depth için bu en zayıf eksendir (yukarıdaki 3. madde).</p>
+<div class="note">
+  <p class="who">Advisor notu: yan görüş dogma değil</p>
+  <ul>
+    <li>LiDAR menzili doğrudan ölçer (±2 cm, yönden bağımsız). Önden ya da çapraz bakışta iki rail de görünür, nokta sayısı artar ve $\Pi_L$ düzlem uydurması sağlamlaşır. LiDAR için önden/çapraz bakış yan görüşten daha iyi çıkabilir.</li>
+    <li>Tam yandan bakışta detector ladder'ı tanımayabilir. Bu yüzden: önce önden ya da çaprazdan tespit edin, 3D konumu kaydedin; yandan ölçerken ROI'yi detector'dan değil, bilinen 3D konumdan alın.</li>
+    <li>Karar veriyle verilsin: ilk bag'de her ladder için önden, 45° ve yandan ölçümü inklinometreyle karşılaştırın; en küçük hatayı veren bakışı seçin.</li>
+  </ul>
+</div>
+<p><strong>İnceleme pozu</strong> <span class="tag o">Öneri</span>. $n_h$, $\Pi_L$ normalinin yataya izdüşümü olsun (duvara dik). Robotun duracağı nokta:</p>
+$$p^{*}=b+r\,\hat m,\qquad \hat m=\pm\frac{n_h\times\hat g}{\lVert n_h\times\hat g\rVert},\qquad r\approx2{,}5\ \text{m}$$
+<p>$n_h\times\hat g$ hem yatay hem $n_h$'ye dik bir vektördür, yani duvara paraleldir ($w$ ile aynı doğrultu). $\pm$: ladder'ın sağı ya da solu; engelli tarafı LiDAR/costmap ile eleyin. Yaw, $b$'ye bakacak şekilde seçilir. Duvara paralel yön kapalıysa 45° çapraz poz kullanın.</p>
+
+<!-- ================= T6 ================= -->
+<div class="stage" id="t6"><span class="id">T6</span><h3>Data association, dedup</h3></div>
+<dl class="spec">
+  <dt>Girdi → çıktı</dt><dd><code>map</code>'te ladder adayı ölçümleri → tekil, onaylı ladder listesi.</dd>
+  <dt>Primary <span class="tag o">Öneri</span></dt><dd>Ladder başına statik bir Kalman filtresi + Mahalanobis gating + N-of-M onayı.</dd>
+  <dt>Fallback</dt><dd>Euclid mesafesiyle 1 m gate + ortalama.</dd>
+  <dt>Süre</dt><dd>2–3 saat <span class="tag h">Hipotez</span></dd>
+</dl>
+<p>Her ladder statik bir nesne: state $x=(x_b,y_b)$, model $x(k+1)=x(k)+v_x(k)$ ve $\tilde Q\approx0$ (ör. $10^{-4}\ \mathrm{m}^2$). Ölçüm $y=x+v_y$, yani $\hat C=I$. $\tilde R$: depth/LiDAR kovaryansının <code>map</code>'e taşınmış hali + lokalizasyon belirsizliği (ör. $(0{,}2\ \mathrm{m})^2$).</p>
+$$\nu=y-\hat x,\qquad S=\tilde P+\tilde R,\qquad d^2=\nu'\,S^{-1}\,\nu\ \lt\ \chi^2_{2,\,0.99}=9{,}21$$
+<p>Düz okuma: "Yeni ölçüm, bu ladder'ın tahmininden, toplam belirsizliğe göre ne kadar uzakta?" $\nu$ innovation; $S$ innovation kovaryansı (tahminin ve ölçümün belirsizliği toplanır); $d^2$ Mahalanobis mesafesinin karesi. 2 boyutta doğru eşleşmelerin %99'u 9,21'in altında kalır. Koşul sağlanıyorsa aynı ladder'dır ve güncellenir:</p>
+$$L=\tilde P\,S^{-1},\qquad \hat x^{+}=\hat x+L\,\nu,\qquad \tilde P^{+}=(I-L)\,\tilde P$$
+<p>Sağlanmıyorsa yeni bir "aday" açılır. <strong>N-of-M onayı:</strong> aday, son 5 gözlemin 3'ünde görülürse "onaylı" olur; tek karelik false positive'ler böyle elenir.</p>
+<p><strong>Neden Euclid yerine Mahalanobis.</strong> Belirsizlik yönlü olabilir: 3 m uzaktan bakarken derinlik yönünde hata, yana doğru hatadan büyüktür. Sabit yarıçaplı bir daire bunu bilmez; $S$ bilir.</p>
+<p><strong>Neden çalışır.</strong> Statik nesnede KF, gözlemlerin belirsizlikle ağırlıklı ortalamasıdır; $\tilde P$ her ölçümle küçülür.</p>
+<div class="fail">
+  <p class="who">Nasıl bozulur</p>
+  <ul>
+    <li><strong>Lokalizasyon drift'i</strong> aynı ladder'ı iki kez yaratır. Belirtisi: iki onaylı ladder birbirine &lt; 1 m.</li>
+    <li><strong>Yan yana iki ladder</strong> birleştirilir. Önlem: gate'i &lt; 0,7 m tutun.</li>
+    <li>$\tilde P$ çok küçülürse gate de küçülür ve drift sonrası aynı ladder yeni aday olur. $\tilde Q$'yu sıfır yapmayın.</li>
+  </ul>
+</div>
+<p><strong>Okunacak</strong> <span class="tag v">Doğrulandı</span>: go2-ros2-inspection'daki <code>zone_inspector</code> her detection'ı depth üzerinden haritaya yerleştiriyor ve tekrar görülen nesneleri teke indiriyor.</p>
+
+<!-- ================= T7 ================= -->
+<div class="stage" id="t7"><span class="id">T7</span><h3>Kural değerlendirmesi ve VLM nitel kontroller</h3></div>
+<div class="tw"><table class="wide">
+<thead><tr><th>Kural</th><th>Eşik</th><th>Kaynak</th><th>Sensör / yöntem</th><th>Otomatik?</th></tr></thead>
+<tbody>
+<tr><td class="k">Anlege açısı (Sprossen)</td><td>65–75°</td><td><span class="tag v">Doğrulandı</span> BG BAU B 131; BGHM</td><td>LiDAR/depth PCA + IMU gravity</td><td><strong>Evet</strong></td></tr>
+<tr><td class="k">Anlege açısı (Stufen)</td><td>60–70°</td><td><span class="tag v">Doğrulandı</span> DGUV; BGHM</td><td>Aynı + basamak tipi sınıflandırması</td><td>Kısmen</td></tr>
+<tr><td class="k">Çıkış noktasının üstünde taşma</td><td>≥ 1 m (başka tutunma yeri yoksa)</td><td><span class="tag v">Doğrulandı</span> TRBS 2121-2 §4.2.3; DGUV I 208-016</td><td>Üst platform düzlemi + rail tepesi</td><td>Kısmen (FOV)</td></tr>
+<tr><td class="k">Erişim yolu olarak yükseklik farkı</td><td>≤ 5 m (çok seyrek kullanımda istisna)</td><td><span class="tag v">Doğrulandı</span> TRBS 2121-2 §4.2.3</td><td>Taban ve platform yüksekliği</td><td>Evet (görülebiliyorsa)</td></tr>
+<tr><td class="k">Kayma/devrilme emniyeti (ayak, baş bağlantısı)</td><td>Var / yok</td><td><span class="tag v">Doğrulandı</span> TRBS 2121-2 §4.2.2</td><td>VLM + yakın fotoğraf</td><td>Kısmen; uncertain → insan</td></tr>
+<tr><td class="k">&gt; 3000 mm anlege ladder'da Quertraverse (taban genişletici)</td><td>Var / yok</td><td><span class="tag v">Doğrulandı</span> DGUV I 208-016</td><td>Uzunluk ölçümü + VLM</td><td>Kısmen</td></tr>
+<tr><td class="k">Stehleiter anlege ladder olarak kullanılmış mı</td><td>Yasak</td><td><span class="tag v">Doğrulandı</span> BGHM</td><td>Detection sınıfı + VLM</td><td>Kısmen</td></tr>
+<tr><td class="k">Hasar (kırık rung, eğik rail)</td><td>—</td><td>Genel</td><td>VLM + yakın fotoğraf</td><td>Hayır / kısmen</td></tr>
+<tr><td class="k">Muayene etiketi (Prüfplakette)</td><td>Var / yok</td><td><span class="tag h">Hipotez</span> firma pratiği; muayene zorunlu ama etiket formu standart değil</td><td>Yakın RGB + VLM/OCR</td><td>Kısmen</td></tr>
+<tr><td class="k">Tabanda engel, zemin</td><td>—</td><td>TRBS 2121-2 (taşıma kapasitesi, kurulum yüzeyi)</td><td>LiDAR zemin düzlemi + VLM</td><td>Kısmen</td></tr>
+</tbody></table></div>
+<h4>VLM <span class="tag o">Öneri</span></h4>
+<ul>
+  <li><strong>Girdi:</strong> 2–3 fotoğraf (tam görüş, taban yakın, üst kısım). <strong>Çıktı:</strong> sabit JSON şeması; her alan için <code>{"value": "yes|no|uncertain", "evidence": "…", "confidence": 0–1}</code>.</li>
+  <li><strong>Prompt kuralları:</strong> görmediğin şeye "uncertain" yaz; açı tahmini yapma (açı yalnızca geometriden gelir); sadece verilen anahtarları döndür.</li>
+  <li><strong>Halüsinasyonu azaltma:</strong> aynı soruyu 2 farklı fotoğrafla sorun; tutarsızsa <code>uncertain</code>. Her VLM çıktısının yanına fotoğrafı koyun; jüri kanıtı görsün.</li>
+  <li><strong>Neden böyle.</strong> VLM bir ölçüm cihazı değil; kalibre edilmiş hata modeli yok. Bu yüzden sayısal karar geometride, VLM yalnızca "var / yok / emin değilim" sorularında.</li>
+  <li>OpenAI kredisi belirsiz <span class="tag h">Hipotez</span>. Lokal alternatif: 16 GB VRAM'e sığan küçük açık VLM'ler (Qwen2.5-VL 7B sınıfı) <span class="tag h">Hipotez</span>; test edilmedi.</li>
+</ul>
+
+<!-- ================= T8 ================= -->
+<div class="stage" id="t8"><span class="id">T8</span><h3>Canlı veri ve rapor</h3></div>
+<dl class="spec">
+  <dt>Primary <span class="tag o">Öneri</span></dt><dd><strong>Foxglove</strong> (<code>foxglove_bridge</code>): canlı harita + ladder marker'ları + fotoğraf paneli. Ek olarak <code>/ladders</code> topic'inde JSON (<code>std_msgs/String</code>) ve her onaylı ladder için diske JSON + JPG. Foxglove ayrıntıları bu çalışmada doğrulanmadı.</dd>
+  <dt>Fallback</dt><dd>MYBOTSHOP webserver'ındaki rosbridge WebSocket (port 9090) <span class="tag v">Doğrulandı</span> + ~100 satırlık bir HTML tablo.</dd>
+</dl>
+<h4>Ladder kayıt şeması <span class="tag o">Öneri</span></h4>
+<pre><code>{"ladder_id": "L-003",
+ "first_seen": "2026-11-28T14:02:11Z", "last_seen": "…",
+ "pose_map": {"x": 12.41, "y": -3.08, "cov_xx": 0.02, "cov_yy": 0.03},
+ "type": "anlegeleiter_sprossen|stufen|stehleiter|unknown",
+ "angle_deg": {"value": 71.8, "sigma": 1.6, "n_views": 3, "view": "side"},
+ "overhang_m": {"value": null, "status": "not_observable"},
+ "checks": {"angle": "pass", "overhang": "human_check",
+            "foot_secured": "uncertain", "damage": "no",
+            "inspection_tag": "uncertain"},
+ "verdict": "needs_human_check",
+ "rule_refs": ["TRBS 2121-2 4.2.3", "BG BAU B 131"],
+ "evidence": ["L-003_side.jpg", "L-003_base.jpg"],
+ "robot_pose": {"x": 10.1, "y": -5.2, "yaw": 1.2}}</code></pre>
+<p><strong>İnşaat entegrasyonu</strong> <span class="tag o">Öneri</span>. Her "fail / needs_human_check" kaydını bir <strong>BCF issue</strong>'ya dönüştürün (topic + viewpoint + snapshot). BIM/IFC verilirse ladder konumunu IFC koordinatına bağlayın. BCF ve IfcOpenShell kütüphaneleri bu çalışmada doğrulanmadı. 40 saatte gerçekçi olan JSON → BCF zip export'u; IFC hizalaması için bina modeli ve ortak referans noktaları gerekir. RoboTUNN da ölçüm kutusu → CDE (Common Data Environment) iletişimini çalışıyor <span class="tag v">Doğrulandı</span>; pitch'te "aynı veri yoluna uyumlu" diye anılabilir.</p>
+
+<!-- ================= T9 ================= -->
+<div class="stage" id="t9"><span class="id">T9</span><h3>Mission FSM</h3></div>
+<p><strong>Primary</strong> <span class="tag o">Öneri</span>: Python'da elle yazılmış FSM (drone hackathon'ındaki deneyim). YASMIN, py_trees ve Nav2 BT bu süre için fazla.</p>
+<ol>
+  <li><code>IDLE</code></li>
+  <li><code>GOTO_WAYPOINT</code> (timeout 60 s)</li>
+  <li><code>SCAN</code>: yerinde 2 × 45° yaw tarama (10 s)</li>
+  <li><code>APPROACH_CANDIDATE</code> (30 s)</li>
+  <li><code>MEASURE</code>: inceleme pozunda durağan, 5 s veri</li>
+  <li><code>ASSESS</code>: VLM asenkron</li>
+  <li><code>PUBLISH</code></li>
+  <li><code>NEXT</code></li>
+  <li><code>RETURN_HOME</code></li>
+  <li><code>SAFE_STOP</code>: her durumdan girilir (e-stop, lokalizasyon kaybı, cmd timeout)</li>
+</ol>
+<p><strong>Recovery.</strong> Hedefe ulaşılamazsa bir sonraki viewpoint'e geçin ve ladder'ı "kısmi ölçüm" diye işaretleyin. Timeout'suz bir durum, demoda takılıp kalan robot demektir.</p>
+
+<!-- ================= T10 ================= -->
+<div class="stage" id="t10"><span class="id">T10</span><h3>Offline geliştirme</h3></div>
+<p>Robot zamanı kıt: 3 takım aynı challenge'da. Geliştirmenin çoğu bag üzerinde yapılmalı.</p>
+<h4>rosbag2 kayıt listesi <span class="tag o">Öneri</span></h4>
+<ul>
+  <li><code>/tf</code> ve <code>/tf_static</code></li>
+  <li>LiDAR <code>PointCloud2</code> (ham)</li>
+  <li>Kamera RGB (compressed) + depth (raw, 16UC1) + iki <code>camera_info</code></li>
+  <li>IMU (gövde + varsa LiDAR ya da sensör kutusu)</li>
+  <li><code>/sportmodestate</code> / odometry</li>
+  <li>Joystick / <code>cmd_vel</code></li>
+</ul>
+<p>Komut: <code>ros2 bag record -s mcap …</code>. Boyut ~1–2 GB/dk olabilir <span class="tag h">Hipotez</span>; disk alanını kontrol edin.</p>
+<p><strong>Ground truth.</strong> Her ladder için 3 açıdan (önden, yandan, 45°) 10 s durağan kayıt alın ve açıyı inklinometreyle (telefon) elle ölçüp not edin. T5'teki bütün hipotezlerin testi bu sayıya dayanıyor.</p>
+<h4>Simülatör</h4>
+<ul>
+  <li>Kit'in MuJoCo modelinde kamera, LiDAR ve walking yok <span class="tag v">Doğrulandı</span>.</li>
+  <li>MYBOTSHOP <code>b2_gazebo</code> (Gazebo Fortress) aynı topic yüzeyini vadediyor ama kaynak kod NDA altında <span class="tag v">Doğrulandı</span>.</li>
+  <li>go2-ros2-inspection Jazzy / Gazebo Harmonic + CHAMP ile Go2 için çalışıyor <span class="tag v">Doğrulandı</span>.</li>
+</ul>
+<p><strong>Karar</strong> <span class="tag o">Öneri</span>: sim kurmayın. Bag replay + birkaç gerçek ladder fotoğrafı yeterli; kurulum maliyeti 40 saatte geri dönmez.</p>
+</section>
+
+<section id="repolar">
+<h2>GitHub kısa listesi</h2>
+<p>Yalnızca araştırma sırasında açılıp görülen repolar. "Görülmedi" yazan lisansları klonladıktan sonra <code>LICENSE</code> dosyasından kontrol edin; lisans dosyası yoksa kod yeniden kullanılamaz, sadece okunabilir.</p>
+<div class="tw"><table class="wide">
+<thead><tr><th>Repo</th><th>Ne alınır</th><th>Distro</th><th>Lisans</th><th>Durum</th><th>Kullanım</th></tr></thead>
+<tbody>
+<tr><td class="k"><a href="https://github.com/RoboSense-LiDAR/rslidar_sdk">RoboSense-LiDAR/rslidar_sdk</a></td><td>LiDAR driver, config.yaml</td><td>Humble / Jazzy</td><td>BSD</td><td>v1.5.20, aktif</td><td>As-is</td></tr>
+<tr><td class="k"><a href="https://github.com/PRBonn/kiss-icp">PRBonn/kiss-icp</a></td><td><code>ros/</code> wrapper, odometry</td><td>ROS 2</td><td>MIT</td><td>v1.3.0</td><td>As-is</td></tr>
+<tr><td class="k"><a href="https://github.com/Taeyoung96/FAST_LIO_ROS2">Taeyoung96/FAST_LIO_ROS2</a></td><td>FAST-LIO2 Humble + Docker</td><td>Humble</td><td>Upstream GPL-2.0</td><td>Fork, 119 commit</td><td>Fallback / okuma</td></tr>
+<tr><td class="k"><a href="https://github.com/hku-mars/fast_lio">hku-mars/fast_lio</a></td><td>Extrinsic konvansiyonu, harici IMU</td><td>ROS 1 (+ ROS 2 branch)</td><td>GPL-2.0</td><td>—</td><td>Sadece okuma</td></tr>
+<tr><td class="k"><a href="https://github.com/mgonzs13/yolo_ros">mgonzs13/yolo_ros</a></td><td>Detect3D (depth → 3D bbox, PCA yönelimi)</td><td>ROS 2</td><td>MIT (PR #124 sonrası)</td><td>Aktif (Eylül 2026)</td><td>Kod al; YOLOE için kendi node'unuz</td></tr>
+<tr><td class="k"><a href="https://github.com/Adyansh04/go2-ros2-inspection">Adyansh04/go2-ros2-inspection</a></td><td><code>go2_inspection/zone_inspector</code> (YOLOE + depth → map + dedup), <code>go2_exploration/self_filter</code>, rapor yapısı</td><td>Jazzy</td><td>Görülmedi</td><td>4 commit, 3 yıldız</td><td>Oku; kod almak için lisansı kontrol et, Humble'a port gerekir</td></tr>
+<tr><td class="k"><a href="https://github.com/juno-wego/b2_driver">juno-wego/b2_driver</a></td><td><code>/cmd_vel</code> → SDK2 <code>SportClient::Move</code>, <code>/b2/odom</code> TF</td><td>ROS 2 (distro belirtilmemiş)</td><td>Görülmedi</td><td>—</td><td>Okuma</td></tr>
+<tr><td class="k"><a href="https://github.com/sbgisen/go2_driver/pull/4">sbgisen/go2_driver (PR #4)</a></td><td>cmd_vel → sport bridge tasarımı, twist_mux notu</td><td>ROS 2</td><td>Görülmedi</td><td>—</td><td>Sadece okuma</td></tr>
+<tr><td class="k"><a href="https://github.com/kokekokko481576/Go2_deploy/pull/72">kokekokko481576/Go2_deploy (PR #72)</a></td><td>Request id tuzağı, e-stop/jog scriptleri</td><td>ROS 2</td><td>Görülmedi</td><td>—</td><td>Sadece okuma</td></tr>
+<tr><td class="k"><a href="https://github.com/ros-navigation/navigation2/tree/main/nav2_mppi_controller">ros-navigation/navigation2</a></td><td>MPPI Omni config</td><td>Humble+</td><td>Karma: Apache-2.0, bazı kısımlar LGPL-2.1+ / BSD-3</td><td>Aktif</td><td>As-is (Nav2 dalında)</td></tr>
+<tr><td class="k"><a href="https://github.com/JunJie1213855/Fast-LIO2_ROS2">JunJie1213855/Fast-LIO2_ROS2</a></td><td>FAST-LIO2 + RoboSense Airy config</td><td>Humble</td><td>Görülmedi</td><td>Küçük repo</td><td>Sadece LiDAR Airy çıkarsa</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="pitch">
+<h2>Pitch (5 dakika)</h2>
+<ul>
+  <li><strong>Müteahhit (nesseler) ne ister</strong> <span class="tag h">Hipotez</span>: denetim kanıtı (kim, ne zaman, nerede, hangi kurala göre); az false alarm; mevcut iş akışına bağlanma (BCF/CDE, günlük devriye).</li>
+  <li><strong>Robotik jürisi ne ister</strong> <span class="tag h">Hipotez</span>: ölçüm belirsizliğinin dürüst analizi, failure tespiti, sistem mimarisi.</li>
+</ul>
+<h4>Kanıt formatı: ladder başına tek kart</h4>
+<ul>
+  <li>Fotoğraf + harita pini.</li>
+  <li>Açı: "71,8° ± 1,6° (3 görüş)".</li>
+  <li>Kural referansı: "TRBS 2121-2 / B 131: 65–75° → uygun".</li>
+  <li>Taşma görülemediyse açıkça: "doğrulanamadı → insan kontrolü".</li>
+  <li>İnklinometre ground truth'u ile karşılaştırma grafiği.</li>
+</ul>
+<p><strong>Sınırlamalar, kendiniz söyleyin:</strong> FOV yüzünden üst taşma her zaman görülemez; VLM kararları tavsiye niteliğinde; kapsama %100 değil.</p>
+<p><strong>Deployment yolu:</strong> günlük devriye → BCF issue → BIM'de ladder konumu → trend.</p>
+</section>
+
+<section id="kaynaklar">
+<h2>Kaynaklar</h2>
+<ol class="src">
+  <li><a href="https://ctrl-rwth.de/events/ctrl-hackathon-2026">CTRL Hackathon 2026 etkinlik sayfası</a></li>
+  <li><a href="https://github.com/smarobix/ctrl-hackathon-2026-kit">SMAROBIX simulation kit</a></li>
+  <li><a href="https://blog.rwth-aachen.de/robotunn/ueber-uns/">RoboTUNN: proje hakkında</a></li>
+  <li><a href="https://blog.rwth-aachen.de/robotunn/">RoboTUNN blogu</a></li>
+  <li><a href="https://daten.plus/projekte/robo-tunn">daten.plus: RoboTUNN proje kaydı</a></li>
+  <li><a href="https://www.gim-international.com/article/creating-urban-digital-twins-in-gnss-denied-environments">GIM International: GNSS'siz ortamlarda dijital ikiz</a></li>
+  <li><a href="https://www.docs.mybotshop.de/b2.html">MYBOTSHOP B2 dokümantasyonu</a></li>
+  <li><a href="https://cdn.robosense.cn/20220629182658_75342.pdf">RoboSense RS-Helios kılavuzu</a></li>
+  <li><a href="https://robosense-robotics.github.io/product-manual/en/Airy/">RoboSense Airy kılavuzu</a></li>
+  <li><a href="https://github.com/RoboSense-LiDAR/rslidar_sdk/releases">rslidar_sdk sürümleri</a></li>
+  <li><a href="https://index.ros.org/p/rslidar_sdk/">ROS Index: rslidar_sdk</a></li>
+  <li><a href="https://github.com/PRBonn/kiss-icp">KISS-ICP</a></li>
+  <li><a href="https://github.com/hku-mars/fast_lio">FAST-LIO</a></li>
+  <li><a href="https://github.com/Taeyoung96/FAST_LIO_ROS2">FAST_LIO_ROS2</a></li>
+  <li><a href="https://docs.autoware.org/1.7.0/tutorials/integrating-autoware/creating-maps/open-source-slam/lio-sam/">Autoware: LIO-SAM gereksinimleri</a></li>
+  <li><a href="https://docs.nav2.org/tuning/index.html">Nav2 tuning rehberi</a></li>
+  <li><a href="https://github.com/ros-navigation/navigation2/tree/main/nav2_mppi_controller">Nav2 MPPI controller</a></li>
+  <li><a href="https://research.aalto.fi/en/publications/automating-on-site-object-inspection-with-a-quadruped-robot-and-b/">Tuomisto et al. 2026: quadruped + BIM ile inspection</a></li>
+  <li><a href="https://www.mdpi.com/2218-6581/15/10/204">Robotics (MDPI): sistematik derleme</a></li>
+  <li><a href="https://github.com/Adyansh04/go2-ros2-inspection">go2-ros2-inspection</a></li>
+  <li><a href="https://github.com/mgonzs13/yolo_ros">yolo_ros</a> ve <a href="https://github.com/mgonzs13/yolo_ros/pull/124">PR #124</a></li>
+  <li><a href="https://www.ultralytics.com/license">Ultralytics lisans sayfası</a></li>
+  <li><a href="https://github.com/juno-wego/b2_driver">b2_driver</a></li>
+  <li><a href="https://github.com/sbgisen/go2_driver/pull/4">go2_driver PR #4</a></li>
+  <li><a href="https://github.com/kokekokko481576/Go2_deploy/pull/72">Go2_deploy PR #72</a></li>
+  <li><a href="https://www.realsenseai.com/wp-content/uploads/2019/11/BKMs_Tuning_RealSense_D4xx_Cam.pdf">RealSense D4xx tuning dokümanı</a></li>
+  <li><a href="https://www.intelrealsense.com/depth-camera-d457">RealSense D457 teknik özellikleri</a></li>
+  <li><a href="https://www.baua.de/DE/Angebote/Regelwerk/TRBS/pdf/TRBS-2121-Teil-2.pdf?__blob=publicationFile">TRBS 2121 Teil 2</a></li>
+  <li><a href="https://www.bgbau.de/fileadmin/Medien-Objekte/Medien/Bausteine/b_131/b_131.pdf">BG BAU Baustein B 131: Anlegeleitern</a></li>
+  <li><a href="https://www.bgbau.de/fileadmin/Medien-Objekte/Medien/DGUV-Informationen/208_016/208_016.pdf">DGUV Information 208-016</a></li>
+  <li><a href="https://publikationen.dguv.de/widgets/pdf/download/article/3633">DGUV: basamaklı anlege ladder yorumu</a></li>
+  <li><a href="https://www.bghm-magazin.de/ausgabe/05-2023/schwerpunktthema-einsatz-von-leitern">BGHM Magazin 05/2023: ladder kullanımı</a></li>
+</ol>
+<footer>
+  Bu sayfa, 27 Kasım 2026'da çalıştırılan araştırma raporunun düzeltilmiş ve yeniden sıralanmış halidir. Son güncelleme: 27 Kasım 2026, 15:30 (yakın çekim fotoğraftaki sensör bilgileri eklendi).
+</footer>
+</section>
+</main>
+</div>
+
+<script>
+(function(){
+  var KEY='ssp-plan-checks-v1', state={};
+  try{ state=JSON.parse(localStorage.getItem(KEY)||'{}')||{}; }catch(e){ state={}; }
+  Array.prototype.forEach.call(document.querySelectorAll('input[type=checkbox][id]'),function(b){
+    if(state[b.id]) b.checked=true;
+    b.addEventListener('change',function(){
+      state[b.id]=b.checked;
+      try{ localStorage.setItem(KEY,JSON.stringify(state)); }catch(e){}
+    });
+  });
+})();
+</script>
+</body>
+</html>

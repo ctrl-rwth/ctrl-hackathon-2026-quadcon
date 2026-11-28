@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Site Safety Patrol Pipeline Plan</title>
+<!--MJ-->
+<script>
+window.MathJax = { tex: { inlineMath: [['$','$']], displayMath: [['$$','$$']] }, svg: { fontCache: 'global' } };
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.js"></script>
+<!--/MJ-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a field manual. Sticky section index on the left, one reading column, wide tables scroll on their own. */
+:root{
+  --bg:#f1f3ef; --surface:#ffffff; --ink:#1c2320; --muted:#57625c; --line:#d3d8d2;
+  --accent:#0b6b5e; --accent-soft:#deeeea;
+  --ok:#1b7745; --ok-soft:#e0f1e6;
+  --warn:#8f5400; --warn-soft:#faedd3;
+  --rec:#6a3c98; --rec-soft:#eee5f6;
+  --danger:#ad2a20; --danger-soft:#fae3e0;
+  --code-bg:#e8ebe6;
+  --display:"Barlow Semi Condensed","Arial Narrow",Arial,sans-serif;
+  --body:"IBM Plex Sans","Segoe UI",Helvetica,Arial,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#141816; --surface:#1c2220; --ink:#e5ebe7; --muted:#9aa7a0; --line:#313a35;
+    --accent:#62c9b8; --accent-soft:#16312c;
+    --ok:#72d39b; --ok-soft:#152f1f;
+    --warn:#f0b655; --warn-soft:#382b10;
+    --rec:#c5a3ec; --rec-soft:#291f39;
+    --danger:#f28b81; --danger-soft:#391a17;
+    --code-bg:#252d29;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#141816; --surface:#1c2220; --ink:#e5ebe7; --muted:#9aa7a0; --line:#313a35;
+  --accent:#62c9b8; --accent-soft:#16312c;
+  --ok:#72d39b; --ok-soft:#152f1f;
+  --warn:#f0b655; --warn-soft:#382b10;
+  --rec:#c5a3ec; --rec-soft:#291f39;
+  --danger:#f28b81; --danger-soft:#391a17;
+  --code-bg:#252d29;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.6}
+a{color:var(--accent);text-underline-offset:2px}
+a:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.shell{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;max-width:1220px;margin:0 auto;padding:24px 16px 64px}
+@media (min-width:1080px){.shell{grid-template-columns:230px minmax(0,1fr);gap:40px;padding:36px 28px 80px}}
+nav.toc{font-size:14px}
+nav.toc .lbl{font-family:var(--display);font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:13px;color:var(--muted);margin:0 0 8px}
+nav.toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 14px}
+nav.toc a{text-decoration:none;color:var(--ink);display:block;padding:3px 0}
+nav.toc a:hover{color:var(--accent)}
+nav.toc .sub{color:var(--muted)}
+@media (min-width:1080px){
+  nav.toc{position:sticky;top:24px;align-self:start;max-height:calc(100vh - 48px);overflow:auto}
+  nav.toc ol{display:block}
+  nav.toc .sub{padding-left:12px;font-size:13px}
+}
+main{min-width:0}
+header.top{border-bottom:3px solid var(--ink);padding-bottom:18px;margin-bottom:26px}
+header.top .eyebrow{font-family:var(--mono);font-size:13px;color:var(--muted);margin:0 0 6px}
+h1{font-family:var(--display);font-weight:700;font-size:clamp(30px,5vw,44px);line-height:1.08;margin:0 0 10px;text-wrap:balance}
+h2{font-family:var(--display);font-weight:700;font-size:28px;line-height:1.15;margin:56px 0 14px;padding-top:10px;border-top:1px solid var(--line);text-wrap:balance}
+h3{font-family:var(--display);font-weight:600;font-size:22px;line-height:1.2;margin:38px 0 10px;text-wrap:balance}
+h4{font-family:var(--body);font-weight:600;font-size:16px;margin:24px 0 6px}
+p,li{max-width:72ch}
+p{margin:0 0 12px}
+ul,ol{padding-left:22px;margin:0 0 14px}
+li{margin:3px 0}
+li>ul,li>ol{margin:4px 0 6px}
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{font-family:var(--mono);font-size:13px;line-height:1.5;background:var(--code-bg);padding:14px 16px;border-radius:8px;overflow-x:auto;margin:0 0 16px}
+pre code{background:none;padding:0;font-size:inherit;overflow-wrap:normal}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;color:var(--muted);margin:0}
+.tag{display:inline-block;font-family:var(--mono);font-size:11.5px;font-weight:500;line-height:1;padding:3px 6px;border-radius:4px;border:1px solid currentColor;white-space:nowrap;vertical-align:1px}
+.tag.v{color:var(--ok);background:var(--ok-soft)}
+.tag.h{color:var(--warn);background:var(--warn-soft)}
+.tag.o{color:var(--rec);background:var(--rec-soft)}
+.tag.x{color:var(--danger);background:var(--danger-soft)}
+.bluf{background:var(--surface);border:1px solid var(--line);border-left:6px solid var(--accent);padding:18px 20px;margin:0 0 18px}
+.bluf p{max-width:78ch}
+.bluf p:last-child{margin-bottom:0}
+.note{background:var(--rec-soft);border-left:4px solid var(--rec);padding:12px 16px;margin:14px 0 18px}
+.note .who{font-family:var(--mono);font-size:12px;color:var(--rec);margin:0 0 4px;font-weight:500}
+.note p:last-child,.note ul:last-child,.note ol:last-child{margin-bottom:0}
+.fail{background:var(--danger-soft);border-left:4px solid var(--danger);padding:12px 16px;margin:14px 0 18px}
+.fail .who{font-family:var(--mono);font-size:12px;color:var(--danger);margin:0 0 4px;font-weight:500}
+.fail p:last-child,.fail ul:last-child{margin-bottom:0}
+.tw{overflow-x:auto;margin:0 0 18px;border:1px solid var(--line);background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:14.5px;line-height:1.45}
+th,td{text-align:left;vertical-align:top;padding:9px 11px;border-bottom:1px solid var(--line)}
+th{font-family:var(--display);font-weight:600;font-size:15px;letter-spacing:.02em;background:var(--accent-soft);white-space:nowrap}
+tr:last-child td{border-bottom:none}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+td.k{font-weight:600;white-space:nowrap}
+table.wide{min-width:880px}
+table.mid{min-width:640px}
+.stage{display:flex;align-items:baseline;gap:12px;margin:46px 0 10px;padding-top:14px;border-top:1px solid var(--line)}
+.stage .id{font-family:var(--mono);font-weight:500;font-size:14px;background:var(--ink);color:var(--bg);padding:3px 8px;border-radius:4px;flex:none}
+.stage h3{margin:0}
+dl.spec{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 16px;margin:0 0 14px;font-size:15px;max-width:78ch}
+dl.spec dt{font-family:var(--display);font-weight:600;color:var(--muted);letter-spacing:.02em}
+dl.spec dd{margin:0}
+@media (max-width:520px){dl.spec{grid-template-columns:minmax(0,1fr);gap:0 0}dl.spec dd{margin-bottom:8px}}
+ul.ck{list-style:none;padding:0}
+ul.ck li{display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-bottom:1px dashed var(--line)}
+ul.ck input{margin:5px 0 0;width:17px;height:17px;flex:none;accent-color:var(--accent)}
+ul.ck label{cursor:pointer}
+td input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent);margin:2px 0 0}
+ul.tree{list-style:none;padding-left:0}
+ul.tree ul{list-style:none;padding-left:18px;border-left:2px solid var(--line);margin:6px 0 6px 6px}
+ul.tree li{margin:6px 0}
+ul.tree .q{font-weight:600}
+ul.tree .a{font-family:var(--mono);font-size:13px;color:var(--accent);margin-right:4px}
+.lvls{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:0 0 18px}
+.lvl{background:var(--surface);border:1px solid var(--line);padding:10px 12px}
+.lvl b{font-family:var(--mono);font-weight:500;color:var(--accent)}
+.lvl span{display:block;font-size:14.5px}
+mjx-container[jax="SVG"][display="true"]{overflow-x:auto;overflow-y:hidden;max-width:100%;margin:12px 0 14px !important;padding:2px 0}
+.small{font-size:14px;color:var(--muted)}
+.photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:0 0 18px;max-width:660px}
+.photos figure{margin:0}
+.photos img{display:block;width:100%;height:auto;border:1px solid var(--line)}
+.photos figcaption{font-size:13.5px;color:var(--muted);margin-top:6px}
+ol.src{font-size:14px;columns:2 340px;column-gap:32px}
+ol.src li{break-inside:avoid;overflow-wrap:anywhere}
+footer{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-size:13.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="shell">
+
+<nav class="toc" aria-label="Contents">
+  <p class="lbl">Contents</p>
+  <ol>
+    <li><a href="#summary">Summary</a></li>
+    <li><a href="#pipeline">Pipeline at a glance</a></li>
+    <li><a href="#tonight">Tonight: questions and decision tree</a></li>
+    <li><a href="#schedule">40-hour schedule</a></li>
+    <li><a href="#robot">Robot: known and unknown</a></li>
+    <li><a href="#stages">Stages</a></li>
+    <li class="sub"><a href="#t0">T0 Bring-up, safety</a></li>
+    <li class="sub"><a href="#t1">T1 LiDAR driver</a></li>
+    <li class="sub"><a href="#t2">T2 Localization</a></li>
+    <li class="sub"><a href="#t3">T3 Navigation</a></li>
+    <li class="sub"><a href="#t4">T4 Detection</a></li>
+    <li class="sub"><a href="#t5">T5 3D position and angle</a></li>
+    <li class="sub"><a href="#t6">T6 Dedup</a></li>
+    <li class="sub"><a href="#t7">T7 Rules, VLM</a></li>
+    <li class="sub"><a href="#t8">T8 Live data</a></li>
+    <li class="sub"><a href="#t9">T9 Mission FSM</a></li>
+    <li class="sub"><a href="#t10">T10 Offline development</a></li>
+    <li><a href="#repos">GitHub shortlist</a></li>
+    <li><a href="#pitch">Pitch</a></li>
+    <li><a href="#sources">Sources</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="top">
+  <p class="eyebrow">CTRL Construction Robotics Hackathon 2026 · Aachen · 27–29 Nov · plan dated 27 Nov 2026</p>
+  <h1>Site Safety Patrol: end-to-end plan for a ladder patrol with a Unitree B2</h1>
+  <p class="legend">
+    <span><span class="tag v">Verified</span> read from a source</span>
+    <span><span class="tag h">Hypothesis</span> plausible, not confirmed</span>
+    <span><span class="tag o">Recommendation</span> design choice</span>
+  </p>
+</header>
+
+<section id="summary">
+<div class="bluf">
+  <p><strong>Do not spend tonight on locomotion or on building SLAM from scratch.</strong> If the robot already runs a ROS 2 stack (RoboTUNN or MYBOTSHOP), use it. Architecture: the robot's own odometry/SLAM (KISS-ICP if there is none) + taught waypoint patrol + ladder detection with YOLOE/YOLO + angle measurement with RANSAC/PCA on LiDAR/depth + a live list via Foxglove/JSON.</p>
+  <p>What scores: a live record for every ladder with a <strong>measured angle ± uncertainty, a photo, a map position and a rule reference</strong> (TRBS 2121-2 / BG BAU B 131).</p>
+</div>
+<ul>
+  <li><strong>Main path.</strong> Friday 20:00–24:00: find out what already runs on the robot (driver, SLAM, Nav2, TF). Record everything to a rosbag in the first robot session. Do most of the development on bag replay. Order: L0 → L1 → L2 → L3.</li>
+  <li><strong>Robot.</strong> RoboTUNN is an mFUND project coordinated by RWTH ICoM (metro tunnel inspection). A sensor box with LiDAR, RGB, thermal camera, lighting, IMU and a Jetson has been integrated on the team's B2 and tested over ROS 2. <strong>The exact LiDAR model, ROS 2 distro and SLAM stack are not public</strong>, so the plan has branches. The organisers' robot sheet (27 Nov) names the sensors: RoboSense Helios-32 LiDAR and Intel RealSense D457 depth camera <span class="tag v">Verified</span>. Which Helios-32 variant (5515 or 1615) is still open.</li>
+  <li><strong>Measurement physics.</strong> RealSense depth error grows $\propto Z^2$ (D435: ≈ 1.5 cm RMS at 2 m). With the robot standing still, from 1.5–3 m, using LiDAR + IMU gravity, ±2–3° angle accuracy is realistic <span class="tag h">Hypothesis</span>. The rule band is 10° wide, so that is enough for a verdict.</li>
+</ul>
+<div class="lvls">
+  <div class="lvl"><b>L0</b><span>Teleop + detection + photo/pose log + live list</span></div>
+  <div class="lvl"><b>L1</b><span>Angle measurement + rule verdict</span></div>
+  <div class="lvl"><b>L2</b><span>Autonomous waypoint patrol + dedup</span></div>
+  <div class="lvl"><b>L3</b><span>VLM qualitative checks + BCF/report export</span></div>
+</div>
+
+<div class="note">
+  <p class="who">Advisor notes: points where this plan differs from the first research draft</p>
+  <ol>
+    <li><strong>Definition of "side view".</strong> Looking perpendicular to the plane that contains both rails is a front view. The side view is along the rung direction, parallel to the wall. <a href="#t5">T5</a> names the two planes separately.</li>
+    <li><strong>"Front view is unreliable"</strong> holds for a stereo depth camera. A LiDAR measures range directly, so front and oblique views can work with LiDAR too. Compare the views against an inclinometer on the first bag and choose from data.</li>
+    <li><strong>Random noise is not the dominant error.</strong> The worked examples give ≈ 0.1° (depth) and ≈ 0.6° (LiDAR). Systematic errors dominate: gravity alignment and extrinsics.</li>
+    <li><strong>Stand-off distance to see the top overhang</strong> is given by a formula with an explicit sensor-height assumption.</li>
+    <li><strong>Notation.</strong> Estimator equations use $\tilde P,\tilde Q,\tilde R,L,\hat A,\hat C$ and $'$ for transpose (Scattolini's convention). <a href="#t2">T2</a> notes the difference between predictor and filter form.</li>
+    <li><strong>Added after the close-up photo (27 Nov, 15:30).</strong> The camera is a D457 and has an IMU (whether its stream is published has to be checked in the bag): take gravity in the camera's own frame and the extrinsic error drops out of the angle measurement (<a href="#t5">T5 d</a>). The sensor for the top-overhang check is the camera, not the LiDAR: the top comes into view from 4–6 m (<a href="#t5">T5 e</a>). Sensor table in <a href="#robot">Robot</a>.</li>
+  </ol>
+</div>
+</section>
+
+<section id="pipeline">
+<h2>Pipeline at a glance</h2>
+<p class="small">Ticks are stored in this browser only. Owners are for a team of 4 (A–D); other team sizes are in the <a href="#schedule">schedule</a>.</p>
+<div class="tw"><table class="wide">
+<thead><tr><th></th><th>Stage</th><th>Primary</th><th>Fallback</th><th>Repo</th><th>Owner</th><th>Done when</th></tr></thead>
+<tbody>
+<tr><td><input type="checkbox" id="f-t0" aria-label="T0 done"></td><td class="k"><a href="#t0">T0</a> Bring-up, safety</td><td>Existing stack's cmd_vel + twist_mux + watchdog</td><td>Teleop with the controller</td><td>unitree_ros2, b2_driver (read)</td><td>A</td><td>E-stop tested twice; Move at 0.3 m/s works</td></tr>
+<tr><td><input type="checkbox" id="f-t1" aria-label="T1 done"></td><td class="k"><a href="#t1">T1</a> LiDAR</td><td>Existing driver / rslidar_sdk</td><td>Depth-only</td><td>rslidar_sdk</td><td>A</td><td>PointCloud2 at 10 Hz, correct frame_id</td></tr>
+<tr><td><input type="checkbox" id="f-t2" aria-label="T2 done"></td><td class="k"><a href="#t2">T2</a> Localization</td><td>Existing SLAM / KISS-ICP</td><td>Leg odometry + ArUco</td><td>kiss-icp</td><td>A</td><td>&lt; 0.5 m closure error on a closed loop <span class="tag o">Recommendation</span></td></tr>
+<tr><td><input type="checkbox" id="f-t3" aria-label="T3 done"></td><td class="k"><a href="#t3">T3</a> Navigation</td><td>Waypoint P-control + stop on obstacle</td><td>Teleop; Nav2 MPPI Omni</td><td>navigation2</td><td>A</td><td>5-waypoint loop, twice in a row</td></tr>
+<tr><td><input type="checkbox" id="f-t4" aria-label="T4 done"></td><td class="k"><a href="#t4">T4</a> Detection</td><td>YOLOE → fine-tuned YOLO</td><td>Manual trigger (button)</td><td>ultralytics, yolo_ros</td><td>B</td><td>≥ 90% of ladders on site; false positives &lt; 1 per loop</td></tr>
+<tr><td><input type="checkbox" id="f-t5" aria-label="T5 done"></td><td class="k"><a href="#t5">T5</a> 3D + angle</td><td>Mask → LiDAR/depth, RANSAC + PCA, IMU gravity</td><td>Depth-only, side view</td><td>Open3D, yolo_ros Detect3D</td><td>C</td><td>Within ±3° of the inclinometer (3 ladders)</td></tr>
+<tr><td><input type="checkbox" id="f-t6" aria-label="T6 done"></td><td class="k"><a href="#t6">T6</a> Dedup</td><td>Mahalanobis gate + static KF + 3-of-5 confirmation</td><td>Euclidean 1 m gate</td><td>go2-ros2-inspection (read)</td><td>C</td><td>Ladders per loop = true count</td></tr>
+<tr><td><input type="checkbox" id="f-t7" aria-label="T7 done"></td><td class="k"><a href="#t7">T7</a> Rules + VLM</td><td>Geometric rules + JSON VLM (uncertain → human)</td><td>Geometry only</td><td>—</td><td>B</td><td>Every record has verdict + rule_refs</td></tr>
+<tr><td><input type="checkbox" id="f-t8" aria-label="T8 done"></td><td class="k"><a href="#t8">T8</a> Live data</td><td>Foxglove + <code>/ladders</code> JSON + JPG</td><td>rosbridge :9090 + HTML</td><td>foxglove_bridge / MYBOTSHOP webserver</td><td>D</td><td>Live list updates on a laptop or phone</td></tr>
+<tr><td><input type="checkbox" id="f-t9" aria-label="T9 done"></td><td class="k"><a href="#t9">T9</a> FSM</td><td>Python FSM + timeouts + SAFE_STOP</td><td>Teleop + semi-automatic</td><td>—</td><td>A</td><td>One full loop without human intervention</td></tr>
+<tr><td><input type="checkbox" id="f-t10" aria-label="T10 done"></td><td class="k"><a href="#t10">T10</a> Offline</td><td>MCAP bag + replay</td><td>—</td><td>rosbag2</td><td>All</td><td>Bag + ground-truth angles from the first session</td></tr>
+<tr><td><input type="checkbox" id="f-pitch" aria-label="Pitch done"></td><td class="k"><a href="#pitch">Pitch</a></td><td>Evidence card + error analysis + BCF</td><td>Video</td><td>—</td><td>D</td><td>5-minute rehearsal, twice</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="tonight">
+<h2>Tonight: questions and decision tree</h2>
+<p>For the 18:00 challenge presentation and the mentors. Ordered by how much the answer changes the plan.</p>
+<ul class="ck">
+  <li><input type="checkbox" id="q1"><label for="q1"><strong>What does "check" mean, and what will the jury measure?</strong> Just finding ladders, or angle, 1 m overhang, securing? Where must the live data go: nesseler's system, a screen, BIM/CDE?</label></li>
+  <li><input type="checkbox" id="q2"><label for="q2"><strong>Which stack is on the robot?</strong> RoboTUNN, MYBOTSHOP QRE, or bare Unitree? Are SLAM, localization, Nav2 running? Which <code>ROS_DOMAIN_ID</code>, which topics; is there a TF tree and a URDF?</label></li>
+  <li><input type="checkbox" id="q3"><label for="q3"><strong>How much robot time per team?</strong> Is autonomy required or is teleop acceptable?</label></li>
+  <li><input type="checkbox" id="q4"><label for="q4"><strong>LiDAR model</strong> (which Helios variant?), is the driver running? Per-point time? Does the LiDAR have an IMU?</label></li>
+  <li><input type="checkbox" id="q5"><label for="q5"><strong>Depth camera</strong> is a D457 (organisers' sheet). Calibration? Is the camera's IMU (accel/gyro) stream enabled? Is the camera–LiDAR extrinsic in the URDF?</label></li>
+  <li><input type="checkbox" id="q6"><label for="q6"><strong>Site:</strong> how many ladders, which types; will a floor plan or BIM be provided? May we stick tags on the site?</label></li>
+  <li><input type="checkbox" id="q7"><label for="q7"><strong>Where does our code run?</strong> On the robot (Jetson / i7) or on a laptop over Wi-Fi? What is the bandwidth?</label></li>
+  <li><input type="checkbox" id="q8"><label for="q8">Are there OpenAI API credits?</label></li>
+</ul>
+
+<h3>Decision tree</h3>
+<ul class="tree">
+  <li><span class="q">Question 2: are SLAM + Nav2 ready?</span>
+    <ul>
+      <li><span class="a">Yes →</span> skip T2/T3, consume the <code>map</code> TF; put the team on T4–T8. Best branch.</li>
+      <li><span class="a">No →</span> <span class="q">is the LiDAR driver running?</span>
+        <ul>
+          <li><span class="a">Yes →</span> KISS-ICP + our own waypoint follower (target L2).</li>
+          <li><span class="a">No →</span> 2-hour timebox for rslidar_sdk. If it fails: leg odometry + ArUco; angle from depth only.</li>
+        </ul>
+      </li>
+      <li><span class="a">Autonomy not required, or robot time &lt; 1.5 h per team →</span> teleop patrol + full perception, measurement and reporting (focus on L1 + L3).</li>
+    </ul>
+  </li>
+  <li><span class="q">Question 5: no depth camera, or not calibrated</span> <span class="a">→</span> angle from LiDAR only; RGB from the B2 <code>FrontVideoClient</code>.</li>
+  <li><span class="q">Question 1: "check" means presence + photo only</span> <span class="a">→</span> L0 + L2 + dashboard; angle is a bonus.</li>
+  <li><span class="q">Question 1: angle and 1 m are wanted</span> <span class="a">→</span> L1 first; the inspection pose is mandatory.</li>
+</ul>
+</section>
+
+<section id="schedule">
+<h2>40-hour schedule</h2>
+<div class="tw"><table class="mid">
+<thead><tr><th>Time</th><th>Block</th><th>Milestone / checkpoint</th></tr></thead>
+<tbody>
+<tr><td class="n">Fri 15:00–17:00</td><td>Detector weights and the Humble Docker image are ready; questions on the phone; install an inclinometer app on a phone <span class="tag o">Recommendation</span></td><td>No download left that depends on venue Wi-Fi</td></tr>
+<tr><td class="n">Fri 20:00–21:00</td><td>Questions; robot discovery: <code>ros2 topic list</code>, <code>tf2_tools view_frames</code>, Humble Docker network test</td><td>What the robot publishes is written down</td></tr>
+<tr><td class="n">Fri 21:00–23:00</td><td><strong>First robot session</strong> (checklist below)</td><td>Bag recorded, e-stop tested</td></tr>
+<tr><td class="n">Fri 23:00–02:00</td><td>In parallel: YOLOE node; KISS-ICP on the bag; JSON schema + Foxglove; cmd_vel bridge + watchdog</td><td><strong>L0 (on the bag):</strong> detection + 3D point + live list</td></tr>
+<tr><td class="n">Sat 02:00–07:30</td><td><strong>Sleep</strong> (in shifts; at least 2 people sleep 02–07 fully)</td><td>—</td></tr>
+<tr><td class="n">Sat 08:00–12:00</td><td>RANSAC/PCA angle (bag), N-of-M dedup, waypoint follower</td><td><strong>Checkpoint 12:00:</strong> if the angle is not within ±5° of the inclinometer, focus on depth-only and the side view, drop LiDAR fusion</td></tr>
+<tr><td class="n">Sat 12:00–13:30</td><td>Robot session 2: L0 live + measurement from the inspection pose</td><td><strong>L1</strong> live</td></tr>
+<tr><td class="n">Sat 13:30</td><td>Mentor check-in</td><td>Re-confirm coverage and the definition of "check"</td></tr>
+<tr><td class="n">Sat 14:00–19:00</td><td>FSM + waypoint patrol; YOLO fine-tune (frames from the site); VLM JSON</td><td><strong>Checkpoint 19:00:</strong> if the autonomous loop fails twice, switch to teleop patrol + automatic measurement (drop L2)</td></tr>
+<tr><td class="n">Sat 19:00–21:00</td><td>Robot session 3: full patrol, video recording (backup demo)</td><td><strong>L2</strong></td></tr>
+<tr><td class="n">Sat 21:00–01:00</td><td>L3: VLM checks, BCF/report export, error-analysis plot</td><td>Freeze: no new features after 01:00</td></tr>
+<tr><td class="n">Sun 01:00–07:00</td><td>Sleep</td><td>—</td></tr>
+<tr><td class="n">Sun 07:00–10:00</td><td>Demo video (backup run + screen recording), slides</td><td>—</td></tr>
+<tr><td class="n">Sun 10:00–11:30</td><td>Last robot run (if available), rehearsal</td><td>—</td></tr>
+<tr><td class="n">Sun 12:00</td><td>Hand-in: code + slides + video</td><td>—</td></tr>
+</tbody></table></div>
+<p class="small">Robot session times are assumptions; the real slots will be known Friday evening. Keep the order of the blocks and shift the times.</p>
+
+<h3>First robot session checklist</h3>
+<ul class="ck">
+  <li><input type="checkbox" id="s1"><label for="s1">Test the e-stop (damping on the controller + <code>StopMove</code> in software) while the robot is standing.</label></li>
+  <li><input type="checkbox" id="s2"><label for="s2">Verify <code>ROS_DOMAIN_ID</code>, NIC and CycloneDDS settings; check latency with an <code>echo</code>.</label></li>
+  <li><input type="checkbox" id="s3"><label for="s3">Save the TF tree: is there <code>base_link</code> → lidar → camera?</label></li>
+  <li><input type="checkbox" id="s4"><label for="s4">Measure the mounts with a ruler: LiDAR centre, camera and LED heights. Take photos.</label></li>
+  <li><input type="checkbox" id="s5"><label for="s5">Record a bag (<a href="#t10">T10 list</a>): 3 views × 10 s static per ladder; 1 closed loop (return to start); measure each ladder's angle with the inclinometer and note it.</label></li>
+  <li><input type="checkbox" id="s6"><label for="s6">Record a checkerboard or ArUco seen by LiDAR and camera at the same time (extrinsic check).</label></li>
+  <li><input type="checkbox" id="s7"><label for="s7">Speed limit 0.3–0.4 m/s; one person is responsible for the e-stop only.</label></li>
+  <li><input type="checkbox" id="s8"><label for="s8">Pin down the models: read the LiDAR body label and <code>lidar_type</code> in the driver config; check the RealSense model and its IMU topics (<code>ros2 topic list | grep -i -E "imu|accel|gyro"</code>).</label></li>
+</ul>
+
+<h3>Roles</h3>
+<div class="tw"><table class="mid">
+<thead><tr><th>Person</th><th>Team of 3</th><th>Team of 4</th><th>Team of 5</th></tr></thead>
+<tbody>
+<tr><td class="k">A</td><td>Robot/nav + FSM + safety</td><td>Robot/nav + safety</td><td>Robot bring-up + safety</td></tr>
+<tr><td class="k">B</td><td>Perception + VLM</td><td>Perception (detection, fine-tune)</td><td>Localization + waypoints/FSM</td></tr>
+<tr><td class="k">C</td><td>Geometry/measurement + dashboard + pitch</td><td>Geometry/measurement + dedup</td><td>Perception</td></tr>
+<tr><td class="k">D</td><td>—</td><td>Dashboard/report + pitch</td><td>Geometry/measurement + dedup</td></tr>
+<tr><td class="k">E</td><td>—</td><td>—</td><td>Dashboard + BCF + VLM + pitch/video</td></tr>
+</tbody></table></div>
+<p>Whoever has the control and estimation background should take geometry, measurement and dedup (T5–T6) <span class="tag o">Recommendation</span>. That part decides the score and it is applied Kalman filtering.</p>
+</section>
+
+<section id="robot">
+<h2>Robot: known and unknown</h2>
+<!--PHOTOS-->
+<h4>Read from the photos</h4>
+<p class="small">Model guesses are based on appearance; confirm them from the labels and the topic list in the first robot session.</p>
+<div class="tw"><table class="wide">
+<thead><tr><th>Part</th><th>Observation</th><th>Inference and effect on the plan</th></tr></thead>
+<tbody>
+<tr><td class="k">3D LiDAR</td><td>Tall cylindrical black body, grooved silver base, "robosense" lettering</td><td><span class="tag h">Hypothesis</span> RS-Helios family. Not Airy or Bpearl, which are dome-shaped. The variant (16P, 32/5515, 1615) cannot be told from the photo. Effect: most likely no built-in IMU, so LiDAR-only (KISS-ICP) is the right main path.</td></tr>
+<tr><td class="k">Depth camera</td><td>Wide body; one lens at each end, two lenses side by side in the middle</td><td><span class="tag v">Verified</span> RealSense D457 (organisers' sheet; manufacturer data): GMSL/FAKRA interface, IP65 housing, 95 mm baseline, built-in IMU, depth FOV 87° × 58°, RGB FOV 90° × 65° with global shutter up to 1280 × 800, 124 × 29 × 36 mm, depth error below 2% at 4 m, minimum depth distance about 52 cm at full depth resolution. Effect: about half the depth noise of a D435; gravity can be taken from the camera's own IMU; <strong>no valid depth closer than about half a metre at full resolution</strong>, so label close-ups rely on RGB only.</td></tr>
+<tr><td class="k">Mount</td><td>The camera sits directly on top of the LiDAR on a 3D-printed part; a bracket runs down behind the LiDAR</td><td><span class="tag h">Hypothesis</span> A good starting point for the extrinsic: both sensors face the same way, the offset is mostly vertical; measure it with a ruler. The bracket blocks an azimuth sector towards the rear; the plate on top may clip the uppermost beams to the front. Check in the point cloud and crop near points.</td></tr>
+<tr><td class="k">LED panel</td><td>9-LED work light, 12/24 V</td><td>Light for RGB in dark areas. An aluminium ladder is a shiny surface: direct light can cause glare in RGB; check exposure.</td></tr>
+<tr><td class="k">Built-in front camera</td><td>In the B2's head</td><td>RGB backup if the depth camera is not usable (<code>FrontVideoClient</code>).</td></tr>
+<tr><td class="k">Box on the back</td><td>Two antennas; RoboTUNN, mFUND, DB InfraGO, KVB, BVG, Wiener Linien stickers</td><td><span class="tag h">Hypothesis</span> The RoboTUNN measurement box or a compute/network box. Ask what runs inside.</td></tr>
+</tbody></table></div>
+<h4>Known from sources</h4>
+<div class="tw"><table class="mid">
+<thead><tr><th>Topic</th><th>Status</th><th>Information</th></tr></thead>
+<tbody>
+<tr><td class="k">RoboTUNN</td><td><span class="tag v">Verified</span></td><td>Robot-assisted survey of metro tunnels. Runs 08/2024–07/2027. Coordination: ICoM (RWTH). Partners: INATECH (Uni Freiburg), StatSoft, LAT Funkanlagen, albert.ing, ISAC. Associated: Wiener Linien, BVG, KVB, DB InfraGO. <a href="https://blog.rwth-aachen.de/robotunn/ueber-uns/">Project page</a></td></tr>
+<tr><td class="k">Robot</td><td><span class="tag v">Verified</span> (search snippet)</td><td>The sensor box holds LiDAR, RGB cameras, a thermal camera, a lighting unit and an NVIDIA Jetson. It has been integrated on ICoM's B2 and data exchange over ROS 2 has been tested. The robot is called "Byte".</td></tr>
+<tr><td class="k">Sensor box</td><td><span class="tag v">Verified</span> (search snippet)</td><td>The box also contains an <strong>IMU</strong>. The Freiburg / Fraunhofer IPM side is responsible for SLAM-based localization.</td></tr>
+<tr><td class="k">Navigation research</td><td><span class="tag v">Verified</span></td><td>ICoM's navigation work relies on detecting the train rails in the tunnel. First integration of the measurement box on the robot was planned for Q1 2026.</td></tr>
+<tr><td class="k">LiDAR model, ROS distro, SLAM, Nav2</td><td><span class="tag x">Unknown</span></td><td>Not in any public source. LiDAR and camera guesses from the photo are above; ROS distro, SLAM and Nav2 must be asked.</td></tr>
+<tr><td class="k">LED panel</td><td><span class="tag h">Hypothesis</span></td><td>Consistent with the sensor box's lighting unit.</td></tr>
+<tr><td class="k">Stock B2 (MYBOTSHOP)</td><td><span class="tag v">Verified</span></td><td>Sensors: RS-Helios 5515 + 2× RealSense D435i. Compute: i5 (reserved for Unitree motion control) + i7 (development) + optional Orin NX. <a href="https://www.docs.mybotshop.de/b2.html">MYBOTSHOP docs</a></td></tr>
+<tr><td class="k">MYBOTSHOP QRE B2</td><td><span class="tag v">Verified</span></td><td>ROS 2 Humble, CycloneDDS, <code>ROS_DOMAIN_ID</code> 10. Packages: <code>b2_platform</code> (SDK2 hardware interface, leg odometry, video), <code>b2_control</code> (twist_mux, 9 priority tiers + EKF), <code>b2_nav2</code> (slam_toolbox, AMCL + Nav2, odometry-only nav), webserver :9000 + rosbridge :9090. Source code is under NDA.</td></tr>
+</tbody></table></div>
+<h4>Contradictions and things to verify on site</h4>
+<ul>
+  <li><strong>Helios 5515 vertical FOV.</strong> MYBOTSHOP says 59°; the RoboSense manual gives −55°…+15° = 70°. Trust RoboSense.</li>
+  <li><strong>E-stop buttons.</strong> The MYBOTSHOP page says "L1 + A" in one place and "L2 + B = damping mode" in the button table. Test on the controller.</li>
+  <li><strong>DDS domain.</strong> Sim kit 1, real Unitree 0, MYBOTSHOP 10. Check which one applies in the first minute with <code>ros2 topic list</code>.</li>
+  <li><strong>Telling the LiDAR model by eye</strong> <span class="tag h">Hypothesis</span>: a Helios body is φ100 × 100 mm, an Airy φ60 × 63 mm. Measure the diameter.</li>
+</ul>
+</section>
+
+<section id="stages">
+<h2>Stages</h2>
+<p>Each stage in the same order: goal, input → output, primary, fallback, research-grade (for jury questions), why it works, how it fails and how you notice, time to first result.</p>
+
+<!-- ================= T0 ================= -->
+<div class="stage" id="t0"><span class="id">T0</span><h3>Robot interface, bring-up, safety</h3></div>
+<dl class="spec">
+  <dt>Goal</dt><dd>Stand the robot up safely, build the <code>/cmd_vel</code> → <code>SportClient.Move(vx, vy, vyaw)</code> path, test the e-stop.</dd>
+  <dt>Input → output</dt><dd>Network + SDK → a robot that accepts velocity commands and whose state can be read.</dd>
+  <dt>Primary <span class="tag o">Recommendation</span></dt><dd>If a MYBOTSHOP or RoboTUNN stack is on the robot, use its <code>cmd_vel</code> topic (MYBOTSHOP teleop: <code>cmd_vel:=/b2_unit_001/hardware/cmd_vel</code> <span class="tag v">Verified</span>). With no stack: <code>unitree_ros2</code> + our own ~50-line bridge: <code>/cmd_vel</code> → <code>/api/sport/request</code> (<code>unitree_api/msg/Request</code>, Move).</dd>
+  <dt>Fallback</dt><dd>Teleop with the controller; software does perception only (L0). A legitimate demo.</dd>
+  <dt>Time</dt><dd>1–3 hours <span class="tag h">Hypothesis</span></dd>
+</dl>
+<p><strong>Why it works.</strong> Unitree's sport controller tracks a body velocity reference; dynamic balance is its job. We only supply a kinematic reference.</p>
+<p><strong>Safety architecture</strong> <span class="tag o">Recommendation</span>: <code>twist_mux</code> (e-stop &gt; teleop &gt; autonomy) → velocity limiter (e.g. $|v|\le 0.4$ m/s) → <strong>watchdog</strong>: call <code>StopMove</code> if no command arrives for 0.3 s. How long the last velocity command stays active on the robot could not be verified, so build the watchdog on our side and test it on the robot.</p>
+<div class="fail">
+  <p class="who">How it fails</p>
+  <ul>
+    <li><strong>Request id trap.</strong> On the Go2, if the <code>cmd_vel</code> → sport bridge does not set the Request <code>id</code>, continuous velocity control stops under a constant Twist; the unitree_ros2 example <code>cmd_vel_control.cpp</code> does not set it either <span class="tag v">Verified</span> (<a href="https://github.com/kokekokko481576/Go2_deploy/pull/72">Go2_deploy PR #72</a>). Increment the id on every message. For the B2 this is a <span class="tag h">Hypothesis</span>.</li>
+    <li><strong>Two bridges at once.</strong> Gating belongs in the twist_mux in front of the bridge; two bridges running together is dangerous <span class="tag v">Verified</span> (<a href="https://github.com/sbgisen/go2_driver/pull/4">go2_driver PR #4</a>). Before starting our bridge, check the publisher count with <code>ros2 topic info -v /api/sport/request</code>.</li>
+    <li><strong>DDS discovery.</strong> Different domain, wrong NIC, multicast off. Set <code>NetworkInterfaceAddress</code> in <code>CYCLONEDDS_URI</code> to the 192.168.123.x interface <span class="tag h">Hypothesis</span>. In Docker, discovery fails without <code>--net=host</code>.</li>
+  </ul>
+</div>
+<p><strong>Repo to read</strong> <span class="tag v">Verified</span>: <a href="https://github.com/juno-wego/b2_driver">juno-wego/b2_driver</a>. Calls SDK2 <code>SportClient::Move()</code> directly from <code>/cmd_vel</code>; publishes <code>/b2/odom</code>, <code>/b2/imu/data</code>, <code>/b2/foot_force</code> and TF <code>odom→base_link</code>. No licence seen.</p>
+
+<!-- ================= T1 ================= -->
+<div class="stage" id="t1"><span class="id">T1</span><h3>LiDAR driver</h3></div>
+<dl class="spec">
+  <dt>Input → output</dt><dd>LiDAR UDP packets → <code>PointCloud2</code> (with per-point time).</dd>
+  <dt>Primary <span class="tag v">Verified</span></dt><dd><a href="https://github.com/RoboSense-LiDAR/rslidar_sdk">rslidar_sdk</a>: supports Humble, BSD licence, latest release v1.5.20. v1.5.18 added a fix for a reduced frame rate under Humble; v1.5.17 added IMU parsing for Airy/E1.</dd>
+  <dt>Fallback</dt><dd>Depth-only pipeline; leg odometry + tags for localization.</dd>
+</dl>
+<p><strong>Per-point time.</strong> For deskewing, choose the point type with a time field in the config (<code>XYZIRT</code>) <span class="tag h">Hypothesis</span>: confirm the field name in the SDK config.</p>
+<div class="tw"><table class="mid">
+<thead><tr><th>Model</th><th>Built-in IMU</th><th>Source</th></tr></thead>
+<tbody>
+<tr><td class="k">RS-Helios 5515 / 1615 / 16P</td><td><strong>No</strong> <span class="tag h">Hypothesis, strong</span>: the official manual has no IMU packet, register or pin; only MSOP/DIFOP</td><td><a href="https://cdn.robosense.cn/20220629182658_75342.pdf">Helios manual</a></td></tr>
+<tr><td class="k">RS-Airy</td><td><strong>Yes</strong> <span class="tag v">Verified</span>: IMU stream protocol and IMU→LiDAR calibration register</td><td><a href="https://robosense-robotics.github.io/product-manual/en/Airy/">Airy manual</a></td></tr>
+<tr><td class="k">RS-Bpearl, RS-LiDAR-16/32</td><td>Not verified</td><td>—</td></tr>
+</tbody></table></div>
+<p><strong>The unit in the photo</strong> <span class="tag h">Hypothesis</span>: its appearance matches the Helios family, i.e. the first row. The <code>lidar_type</code> field in the driver config names the model.</p>
+<p><strong>If the LiDAR has no IMU.</strong> The B2 body IMU (<code>SportModeState.imu_state</code> / <code>/lowstate</code>) or the sensor box IMU can be used. FAST-LIO supports an external IMU; the extrinsic is defined as the LiDAR's pose in the IMU body frame (<code>extrinsic_T</code>, <code>extrinsic_R</code>) <span class="tag v">Verified</span>.</p>
+<div class="fail">
+  <p class="who">How it fails</p>
+  <p>IMU and LiDAR are stamped by different clocks (DDS stamp and LiDAR stamp are separate). If the offset exceeds a few tens of ms, LIO diverges <span class="tag h">Hypothesis</span>. Symptom: "double walls" in the map when turning on the spot. <strong>This is why the main path is LiDAR-only.</strong></p>
+</div>
+
+<!-- ================= T2 ================= -->
+<div class="stage" id="t2"><span class="id">T2</span><h3>Odometry, SLAM, localization</h3></div>
+<dl class="spec">
+  <dt>Input → output</dt><dd>Point cloud (+ IMU, leg odometry) → the <code>map→base_link</code> TF.</dd>
+  <dt>Time</dt><dd>1 hour with an existing stack; 2–4 hours for KISS-ICP <span class="tag h">Hypothesis</span></dd>
+</dl>
+<p><strong>Decision</strong> <span class="tag o">Recommendation</span></p>
+<ol>
+  <li><strong>If SLAM already runs on the robot</strong> (RoboTUNN or MYBOTSHOP slam_toolbox/AMCL), use it; only consume the <code>map→base_link</code> TF.</li>
+  <li>Otherwise <strong>primary: KISS-ICP</strong> (LiDAR-only; has a ROS 2 wrapper; v1.3.0 added reading parameters from yaml and an odometry reset service) <span class="tag v">Verified</span>. It needs no IMU, no extrinsic and no time sync, which makes it the lowest-risk option for 40 hours.</li>
+  <li><strong>Fallback:</strong> the robot's leg odometry + ArUco/AprilTag correction. KISS-ICP offline on the recorded bag for the map.</li>
+  <li><strong>Research-grade:</strong> FAST-LIO2 / Point-LIO (Humble port: <a href="https://github.com/Taeyoung96/FAST_LIO_ROS2">Taeyoung96/FAST_LIO_ROS2</a>); tight fusion with leg odometry (Leg-KILO, VILENS style).</li>
+</ol>
+<p><strong>Do not use LIO-SAM:</strong> it needs a 9-axis IMU <span class="tag v">Verified</span>.</p>
+
+<h4>Why it works: the ICP core</h4>
+<p>The points of each new scan $\{p_j\}$ are aligned to the map by a rigid transform $T=(R,t)$:</p>
+$$T^{*}=\arg\min_{T}\ \sum_j \rho\big(\lVert T\,p_j-q_j\rVert^2\big)$$
+<p>In words: "Rotate and translate the scan so that every point gets as close as possible to its nearest neighbour in the map." $q_j$ is the nearest map point; $\rho$ is a robust kernel, a function that down-weights badly wrong matches (so outliers such as a walking person do not pull the solution). The output $T^{*}$ is the odometry; the next stage uses it to carry ladder positions into <code>map</code>. KISS-ICP uses point-to-point ICP with a constant-velocity model for deskewing and an adaptive distance threshold for matching <span class="tag h">Hypothesis</span> (known from the paper; not read in this work).</p>
+
+<h4>LIO in course notation</h4>
+<p>State $x=(R,p,v,b_g,b_a,g)$: orientation, position, velocity, gyro and accelerometer biases, gravity. Input $u$ = IMU measurement.</p>
+$$\hat x(k+1|k)=f\big(\hat x(k|k),u(k)\big),\qquad \tilde P(k+1|k)=\hat A(k)\,\tilde P(k|k)\,\hat A(k)'+\tilde Q$$
+<p>On the measurement side each LiDAR point gives a point-to-plane condition: the point must lie on the local plane of the map.</p>
+$$g_j(x)=n_j'\big(T(x)\,p_j-q_j\big),\qquad y_j=0,\qquad L(k)=\tilde P\,\hat C'\big(\hat C\,\tilde P\,\hat C'+\tilde R\big)^{-1}$$
+<p>$n_j$ is the plane normal, $\hat C=\partial g/\partial x$. The innovation $y_j-g_j(\hat x)=-g_j(\hat x)$ is the signed distance of the point to the plane. An IEKF repeats this update several times for the same scan, because $\hat C$ depends on the linearization point.</p>
+<div class="note">
+  <p class="who">Advisor note: predictor versus filter form</p>
+  <p>The course EKF is in predictor form: one equation, gain $\hat L(k)=\hat A\,\tilde P\,\hat C'[\hat C\tilde P\hat C'+\tilde R]^{-1}$. Here it is the two-step filter form (correct first, then propagate), so the gain has no leading $\hat A$. It is the same filter; the predictor form merges correction and prediction into one step.</p>
+</div>
+<div class="fail">
+  <p class="who">How it fails on a legged robot</p>
+  <ol>
+    <li><strong>Body vibration and pitch/roll.</strong> Distortion within a scan; a LiDAR-only method cannot capture it with a constant-velocity model.</li>
+    <li><strong>Foot slip.</strong> Corrupts leg odometry. Keep $\tilde R_{\text{leg}}$ large in the EKF.</li>
+    <li><strong>Degeneracy.</strong> Long corridor or a flat wall. In $H=\hat C'\tilde R^{-1}\hat C$ the ratio $\lambda_{\min}/\lambda_{\max}$ becomes small; position is unobservable along that eigenvector.</li>
+    <li><strong>Dynamic objects.</strong> People and the other teams' robots.</li>
+    <li><strong>The robot's own body in the scan.</strong> Crop the inner 0.3–0.8 m around the mount <span class="tag h">Hypothesis</span>.</li>
+  </ol>
+  <p><strong>How you notice:</strong> compare KISS-ICP speed with leg odometry speed; raise an alarm if they differ by more than 0.3 m/s <span class="tag o">Recommendation</span>. At the end of a loop, return to the start and measure the closure error.</p>
+</div>
+<p><strong>Localization in a saved map.</strong> The MYBOTSHOP stack has AMCL <span class="tag v">Verified</span>. Packages such as <code>lidar_localization_ros2</code> exist for 3D NDT/ICP but were not opened in this work; not verified.</p>
+<p><strong>Leg odometry fusion</strong> <span class="tag o">Recommendation</span>. <code>robot_localization</code> EKF: inputs leg odometry ($v_x,v_y,\omega_z$) and the KISS-ICP pose increment; state $x=(x,y,\psi,v_x,v_y,\omega)$; $f$ a constant-velocity model. For the hackathon, "KISS-ICP odometry + tag correction" is simpler.</p>
+<p><strong>AprilTag/ArUco correction</strong> <span class="tag o">Recommendation</span>. Stick 3–5 tags on the site (ask first) and measure their map poses once. When a tag is seen:</p>
+$$T_{\mathrm{map}\leftarrow\mathrm{base}}=T_{\mathrm{map}\leftarrow\mathrm{tag}}\;T_{\mathrm{tag}\leftarrow\mathrm{cam}}\;T_{\mathrm{cam}\leftarrow\mathrm{base}}$$
+<p>Read right to left: base to camera (the mount, fixed), camera to tag (inverse of the tag detection), tag to map (measured by us). The result corrects <code>map→odom</code>. <code>apriltag_ros</code> was not opened in this work.</p>
+
+<!-- ================= T3 ================= -->
+<div class="stage" id="t3"><span class="id">T3</span><h3>Navigation and the "every ladder" guarantee</h3></div>
+<dl class="spec">
+  <dt>Input → output</dt><dd><code>map→base_link</code> pose + waypoint list → $(v_x,v_y,\omega)$ command.</dd>
+  <dt>Primary <span class="tag o">Recommendation</span></dt><dd>Taught waypoints + our own go-to-goal controller. At each waypoint the robot stops with a yaw that faces the ladder area.</dd>
+  <dt>Fallback</dt><dd>Teleop: an operator drives, software does perception and reporting.</dd>
+  <dt>Research-grade</dt><dd>Viewpoint planning from BIM + next-best-view. Tuomisto et al. 2026 do this with Spot + ROS 2 + ICP SLAM + Nav2 Smac Hybrid-A* + a VLM <span class="tag v">Verified</span>.</dd>
+  <dt>Time</dt><dd>Waypoint follower 3–4 hours; Nav2 + tuning 6–10 hours <span class="tag h">Hypothesis</span></dd>
+</dl>
+<h4>P controller</h4>
+$$e=\begin{bmatrix}e_x\\ e_y\end{bmatrix}=R(\psi)'\begin{bmatrix}x_g-x\\ y_g-y\end{bmatrix}$$
+$$v_x=\mathrm{sat}(k_p\,e_x),\qquad v_y=\mathrm{sat}(k_p\,e_y),\qquad \omega=\mathrm{sat}\big(k_\psi\,\mathrm{wrap}(\psi_g-\psi)\big)$$
+<p>In words: "Express the position difference to the goal in the robot's own axes; command forward speed proportional to the forward error, lateral speed proportional to the lateral error, turn rate proportional to the heading error; clip all of them."</p>
+<div class="tw"><table class="mid">
+<thead><tr><th>Symbol</th><th>What</th><th>Why it is here</th></tr></thead>
+<tbody>
+<tr><td class="k">$(x,y,\psi)$</td><td>Robot pose in <code>map</code> (state)</td><td>Output of T2</td></tr>
+<tr><td class="k">$(x_g,y_g,\psi_g)$</td><td>Goal waypoint</td><td>Taught list</td></tr>
+<tr><td class="k">$R(\psi)'$</td><td>Rotation map → body</td><td><code>Move</code> expects velocity in the body frame; this carries the error there. Without it the robot walks the wrong way as soon as it turns</td></tr>
+<tr><td class="k">$\mathrm{sat}$</td><td>Saturation (speed limit)</td><td>A large error far from the goal must not become an unsafe speed</td></tr>
+<tr><td class="k">$\mathrm{wrap}$</td><td>Wraps an angle to $(-\pi,\pi]$</td><td>Turn −1° instead of 359°</td></tr>
+</tbody></table></div>
+<p><strong>Why it works.</strong> If the robot tracks the velocity command, the position error obeys $\dot e=-k_p\,e$: it decays exponentially with time constant $1/k_p$. The robot is omnidirectional, so $v_y$ is free; no separate "turn first, then drive" logic is needed.</p>
+<div class="fail">
+  <p class="who">How it fails</p>
+  <ul>
+    <li><strong>Delay.</strong> If the legged controller's velocity response plus Wi-Fi latency is $\tau$, oscillation starts as $k_p\,\tau$ approaches 1. Start with $k_p\approx 0.5$–$1\ \mathrm{s}^{-1}$ <span class="tag o">Recommendation</span>.</li>
+    <li><strong>Stepping on the spot at the goal.</strong> Localization noise never lets the error reach zero. Add a tolerance (e.g. 0.15 m and 5°) <span class="tag o">Recommendation</span>.</li>
+    <li><strong>Obstacles.</strong> This controller does not see them. Stop if the nearest LiDAR point in the corridor ahead of the body is closer than 0.6 m <span class="tag o">Recommendation</span>.</li>
+  </ul>
+</div>
+<p><strong>If Nav2 is used.</strong> MPPI with <code>motion_model: "Omni"</code>. Nav2 MPPI supports the Omni model and the tuning guide lists MPPI for legged robots too <span class="tag v">Verified</span>. Footprint: the B2 standing is 1098 × 450 mm <span class="tag v">Verified</span>; rectangular footprint + 0.15 m inflation <span class="tag o">Recommendation</span>. Costmap: <code>pointcloud_to_laserscan</code> or a voxel layer. If MYBOTSHOP's <code>b2_nav2</code> is there, use it.</p>
+<h4>The "every ladder" argument <span class="tag o">Recommendation</span></h4>
+<ul>
+  <li>A full guarantee is not possible. What can be shown is a <strong>coverage</strong> claim.</li>
+  <li>Choose waypoints by visibility coverage: X% of the free area in the 2D map is within ≤ 4 m and in line of sight of at least one viewpoint.</li>
+  <li>Show the jury "covered area percentage + a map of unseen regions".</li>
+  <li>Frontier exploration (m-explore-ros2) is risky for 40 hours <span class="tag h">Hypothesis</span>.</li>
+</ul>
+
+<!-- ================= T4 ================= -->
+<div class="stage" id="t4"><span class="id">T4</span><h3>Ladder detection (RGB)</h3></div>
+<dl class="spec">
+  <dt>Input → output</dt><dd>RGB image → bounding box or mask + confidence.</dd>
+  <dt>Primary <span class="tag o">Recommendation</span></dt><dd>Start with <strong>YOLOE</strong> (open-vocabulary; text prompts <code>"ladder"</code>, <code>"step ladder"</code>). In the first 6 hours collect ~150–300 frames on site, auto-label + fix by hand, and <strong>fine-tune YOLO11/YOLO26</strong>.</dd>
+  <dt>Fallback</dt><dd>Manual trigger: the operator presses a button; measurement and reporting stay automatic.</dd>
+  <dt>Research-grade</dt><dd>Auto-label with Grounding DINO / OWLv2 + SAM 2 masks → distil into a closed-set model.</dd>
+  <dt>Time</dt><dd>First detection with YOLOE 1 hour; fine-tune 3–4 hours (RTX A5500) <span class="tag h">Hypothesis</span></dd>
+</dl>
+<div class="tw"><table class="mid">
+<thead><tr><th>Dataset (Roboflow Universe)</th><th>Images</th><th>Licence</th></tr></thead>
+<tbody>
+<tr><td><a href="https://universe.roboflow.com/maddi-w3masterio-tech-gmail-com/ladder-3">ladder-3</a> <span class="tag v">Verified</span></td><td class="n">612</td><td>Public Domain</td></tr>
+<tr><td><a href="https://universe.roboflow.com/new-workspace-wfilj/ladder-mxjbs">ladder-mxjbs</a> <span class="tag v">Verified</span></td><td class="n">382</td><td>Public Domain</td></tr>
+<tr><td><a href="https://universe.roboflow.com/saim-noj6a/ladder-xncsm">ladder-xncsm</a> <span class="tag v">Verified</span></td><td class="n">298</td><td>Not shown on the page</td></tr>
+<tr><td><a href="https://universe.roboflow.com/ai-sense-ltd/ladder-safety-v4xbj">ladder-safety</a> <span class="tag v">Verified</span></td><td class="n">223</td><td>Has <code>ladder_safe</code> / <code>ladder_unsafe</code> classes; class definition unclear, do not use for rule verdicts</td></tr>
+<tr><td><a href="https://universe.roboflow.com/asd-0clcl/ladder_detection">ladder_detection</a> (seen in an earlier search)</td><td class="n">3115</td><td>Not checked</td></tr>
+</tbody></table></div>
+<p><strong>ROS 2 wrapper</strong> <span class="tag v">Verified</span>: <a href="https://github.com/mgonzs13/yolo_ros">mgonzs13/yolo_ros</a>. Its Detect3D part crops depth by bbox or mask and outputs a 3D box, with optional PCA-based orientation. Note: PR #124 (Sept 2026) moved the pipeline to C++/ONNX and made the repo MIT; according to the same PR the new pipeline <strong>does not support YOLOE or YOLO-World</strong>. So: write our own Python node for open-vocab (ultralytics, ~50 lines); after fine-tuning, the yolo_ros C++ pipeline can be used.</p>
+<p><strong>Licence</strong> <span class="tag v">Verified</span>: per Ultralytics, trained models fall under AGPL-3.0 by default, which includes our fine-tuned ladder model. Not a problem for the hackathon; a product would need the Enterprise licence. Say so if asked in the pitch.</p>
+<p><strong>Why it works.</strong> Open-vocab models match the embedding of image regions with a text embedding. A ladder is a strong visual pattern: two parallel rails and regular rungs.</p>
+<div class="fail">
+  <p class="who">How it fails</p>
+  <ul>
+    <li>Scaffolding, railings, stairs, shelves and fences carry the same parallel-line pattern → false positives.</li>
+    <li>Thin structures drop below 20 px width at distance.</li>
+    <li>Partial views.</li>
+    <li>In a side view the two rails overlap; the ladder looks like one slanted line and the detector may not recognise it (<a href="#t5">T5 g</a>).</li>
+  </ul>
+  <p><strong>Mitigation:</strong> verify with the geometry of T5: two parallel rails, rail spacing 0.3–0.6 m <span class="tag h">Hypothesis</span> (EN 131 inner width not verified), ground contact, inclination 50–85°. A detection that fails stays a "candidate".</p>
+</div>
+
+<!-- ================= T5 ================= -->
+<div class="stage" id="t5"><span class="id">T5</span><h3>3D localization and metric measurement</h3></div>
+<dl class="spec">
+  <dt>Input → output</dt><dd>Mask + depth/LiDAR + TF + IMU → base point $b$ in <code>map</code>, angle $\alpha\pm\sigma$, top overhang if visible.</dd>
+  <dt>Time</dt><dd>6–8 hours for the L1 angle measurement (on the bag) <span class="tag h">Hypothesis</span></dd>
+</dl>
+<h4>Definitions</h4>
+<div class="tw"><table class="mid">
+<thead><tr><th>Symbol</th><th>What</th></tr></thead>
+<tbody>
+<tr><td class="k">rail, rung</td><td>The two long side members of the ladder; a step</td></tr>
+<tr><td class="k">$d$</td><td>Unit vector along a rail (the direction we want to measure)</td></tr>
+<tr><td class="k">$\hat g$</td><td>Unit vertical vector (up)</td></tr>
+<tr><td class="k">$w$</td><td>Rung direction: horizontal, parallel to the wall</td></tr>
+<tr><td class="k">$\Pi_L$, $n$</td><td>Ladder plane: the plane containing both rails, and its normal</td></tr>
+<tr><td class="k">$\Pi_V$</td><td>Lean plane: the vertical plane containing $d$ and $\hat g$ (perpendicular to the wall). The inclination $\alpha$ lives in this plane</td></tr>
+<tr><td class="k">$b$</td><td>Base point: midpoint of where the rails touch the ground</td></tr>
+</tbody></table></div>
+
+<h4>(a) Depth back-projection</h4>
+$$X=\frac{(u-c_x)\,Z}{f_x},\qquad Y=\frac{(v-c_y)\,Z}{f_y}$$
+<p>In words: "A pixel's offset from the image centre, multiplied by depth and divided by the focal length, becomes metres" (similar triangles). $(u,v)$ pixel; $Z$ depth along the optical axis [m]; $f_x,f_y$ focal length [px] and $c_x,c_y$ principal point [px], both from <code>camera_info</code>. The output $(X,Y,Z)$ is a point in the camera frame; all pixels inside the mask give a point cloud, which TF carries into <code>map</code>.</p>
+<p>Failure: with depth that is not aligned to RGB, the RGB mask lands on the wrong pixels. Use the aligned depth topic. Discard invalid pixels with $Z=0$.</p>
+
+<h4>(b) Projecting LiDAR points into the mask</h4>
+<p>$p_c=R\,p_l+t$, then $u=f_x X_c/Z_c+c_x$, $v=f_y Y_c/Z_c+c_y$. LiDAR points that fall inside the mask belong to the ladder. This is the inverse of (a): from 3D to a pixel.</p>
+<ul>
+  <li>Fastest route to the extrinsic $(R,t)$: mount measurements (ruler/CAD) + manual fine-tuning with an overlay in RViz <span class="tag o">Recommendation</span>. If the robot has a URDF/TF, use it.</li>
+  <li>Sensitivity: a 1° rotation error is a shift of $3\cdot\tan 1^\circ\approx 5$ cm at 3 m. Enough to miss a rail 4–6 cm wide.</li>
+</ul>
+
+<h4>(c) Fitting the rails: RANSAC + PCA</h4>
+<ol>
+  <li>RANSAC on the mask points finds the ladder plane $\Pi_L$. Wall points in the background fall out as outliers.</li>
+  <li>Covariance of the in-plane points: $C=\frac{1}{N}\sum_i (p_i-\bar p)(p_i-\bar p)'$. The eigenvector of the largest eigenvalue is $d$.</li>
+  <li>The two rails can also be fitted separately with RANSAC lines; the parallelism check then serves as the false-positive filter for T4.</li>
+</ol>
+<p><strong>Why it works.</strong> PCA finds the direction of largest spread. For a uniformly filled rectangle of length $L$ and width $W$ the two variances are $L^2/12$ and $W^2/12$; their ratio is $(L/W)^2$. With 1.6 m visible and 0.4 m width the ratio is 16: the long axis is unambiguous.</p>
+<p><strong>When it fails.</strong> If the visible part is short (e.g. 0.5 m) the ratio drops to 1.6 and the largest eigenvector can flip to the rung direction. Check: reject the measurement unless $\lambda_1/\lambda_2 \gt 4$ <span class="tag o">Recommendation</span>.</p>
+<p>Open3D's <code>segment_plane(distance_threshold, ransac_n, num_iterations)</code> is sufficient; it returns the plane $(a,b,c,d)$ and the inlier indices. The tutorial example uses <code>0.01, 3, 1000</code> <span class="tag v">Verified</span>.</p>
+
+<h4>(d) Angle to the horizontal</h4>
+$$\alpha=\arcsin\big(|d\cdot\hat g|\big)$$
+<p>In words: "The projection of the rail direction onto the vertical is the sine of its angle to the horizontal." $d\cdot\hat g$ is the vertical component of $d$; since $d$ is a unit vector this is $\sin\alpha$ directly. The absolute value makes the result independent of whether $d$ points up or down. The output $\alpha$ is compared with the rule band in T7.</p>
+<p><strong>Where $\hat g$ comes from.</strong> While the robot stands still, the accelerometer measures only the reaction to gravity; the normalised acceleration vector gives "up" in the sensor frame. While the robot accelerates, motion acceleration mixes in, so measure <strong>while static</strong> (BalanceStand). If the SLAM map is gravity-aligned, the <code>map</code> z-axis can be used as well.</p>
+<div class="note">
+  <p class="who">Advisor note: take gravity from the camera's own IMU</p>
+  <p>The D457 has an IMU <span class="tag v">Verified</span>. $d$ is found from depth in the camera frame. If $\hat g$ is taken in the same frame from the camera's accelerometer, the extrinsic rotation error between camera and robot body never enters the computation. The angle between two vectors does not depend on the frame; no transform to <code>map</code> is needed.</p>
+  <ul>
+    <li><strong>Condition.</strong> The accel stream must be enabled in the driver, and the transform from the IMU frame to the depth optical frame (TF published by the driver) must be applied. Whether it is enabled on this robot is unknown <span class="tag h">Hypothesis</span>.</li>
+    <li><strong>How it fails.</strong> Accelerometer bias: a bias of $0.1\ \mathrm{m/s^2}$ is a tilt error of $\arctan(0.1/9.81)\approx0.6^\circ$. The robot sways slightly while standing; average over 2–5 s.</li>
+    <li>For $d$ found from LiDAR points this shortcut does not exist: the camera–LiDAR extrinsic is still needed there.</li>
+  </ul>
+</div>
+<p><strong>Rule</strong> <span class="tag v">Verified</span>: $65^\circ\le\alpha\le75^\circ$ for a rung-type leaning ladder (Sprossenanlegeleiter); 60°–70° for a step-type leaning ladder (Stufenanlegeleiter) (BG BAU B 131; BGHM).</p>
+
+<h4>(e) Overhang above the exit point</h4>
+<ul>
+  <li>Find the upper platform as a plane with RANSAC (height $h_L$). Highest point of the rails: $h_T$.</li>
+  <li>Vertical overhang $\Delta h=h_T-h_L$; overhang along the rail $\Delta s=\Delta h/\sin\alpha$.</li>
+  <li>TRBS 2121-2: the ladder must extend at least 1 m above the exit point ("mindestens 1 m über die Austrittsstelle hinausragen") unless another handhold exists <span class="tag v">Verified</span>.</li>
+  <li><strong>Ambiguity:</strong> the text does not say whether the 1 m is vertical or along the rail. Report both and ask a mentor.</li>
+</ul>
+<p><strong>Difficulty: FOV.</strong> The top edge is usually outside the robot's field of view. With sensor height $h_s$ and upper FOV angle $\theta_{\mathrm{up}}$, the horizontal distance needed to see height $h$ is:</p>
+$$D=\frac{h-h_s}{\tan\theta_{\mathrm{up}}}$$
+<p>For the Helios 5515, $\theta_{\mathrm{up}}=15^\circ$ <span class="tag v">Verified</span>. Assuming $h_s\approx 0.8$ m <span class="tag h">Hypothesis</span>: $D\approx 8.2$ m for an exit edge at 3 m; $D\approx 11.9$ m to also see the 1 m above it ($h=4$ m). LiDAR points are very sparse at that range; the LiDAR is not suitable for this check.</p>
+<p><strong>With the camera.</strong> The D457's depth vertical FOV is 58°, i.e. 29° above and below the optical axis <span class="tag v">Verified</span>. If the camera is level and at $h_c\approx0.8$ m <span class="tag h">Hypothesis</span>, the same formula ($\theta_{\mathrm{up}}=29^\circ$) gives $D\approx4.0$ m for the edge at 3 m and $D\approx5.8$ m for $h=4$ m. Both are within the camera's 6 m range. So the overhang check is done with the camera, facing the ladder from 4–6 m.</p>
+<p>Depth noise at that range is 3–7 cm. The overhang is a height difference between two points at roughly the same depth, so most of that error is common to both and cancels in the difference. Expect the order of ±10 cm against the 1 m threshold <span class="tag h">Hypothesis</span>. Conclusion: overhang is <strong>partly automatic</strong>; for borderline or unseen cases write "not verifiable → human check".</p>
+
+<h4>(f) Error analysis</h4>
+<p><strong>Stereo depth noise</strong> <span class="tag v">Verified</span> (RealSense tuning document):</p>
+$$\sigma_Z=\frac{Z^2\,\sigma_{\mathrm{sub}}}{f\,B}$$
+<div class="tw"><table class="mid">
+<thead><tr><th>Symbol</th><th>What</th><th>Value (D435)</th></tr></thead>
+<tbody>
+<tr><td class="k">$\sigma_Z$</td><td>Depth RMS error (output)</td><td>—</td></tr>
+<tr><td class="k">$Z$</td><td>Distance</td><td>—</td></tr>
+<tr><td class="k">$\sigma_{\mathrm{sub}}$</td><td>Subpixel disparity RMS error</td><td>0.07–0.11; example 0.08</td></tr>
+<tr><td class="k">$f$</td><td>Focal length [px]</td><td>424 for HFOV 90° at 848 px</td></tr>
+<tr><td class="k">$B$</td><td>Baseline: distance between the two imagers</td><td>50 mm for a D435; our D457: 95 mm</td></tr>
+</tbody></table></div>
+<p><strong>Why $Z^2$.</strong> Stereo computes depth from disparity: $Z=fB/\delta$. Its derivative is $|dZ/d\delta|=fB/\delta^2=Z^2/(fB)$. A fixed pixel-matching error therefore turns into a depth error that grows quadratically with distance. With $\sigma_{\mathrm{sub}}=0.08$: 1 m → 3.8 mm; 2 m → 15 mm; 3 m → 34 mm; 4 m → 60 mm.</p>
+<p>For our D457 ($B=95$ mm <span class="tag v">Verified</span>; $f\approx447$ px for HFOV 87° at 848 px): 1 m → 1.9 mm; 2 m → 7.5 mm; 3 m → 17 mm; 4 m → 30 mm. The example below uses D435 values, i.e. the pessimistic side.</p>
+<p><strong>From noise to angle error.</strong> Fitting a line by least squares to $N$ points spread uniformly over a length $L$ gives a slope standard deviation of:</p>
+$$\sigma_\theta\approx\frac{\sigma}{L}\sqrt{\frac{12}{N}}$$
+<p>Where it comes from: slope variance is $\sigma^2/\sum_i(s_i-\bar s)^2$; for a uniform spread $\sum_i(s_i-\bar s)^2\approx N L^2/12$. Reading: a longer visible piece ($L$) and more points ($N$) reduce the error.</p>
+<ul>
+  <li><strong>Depth, 2 m:</strong> $\sigma=15$ mm, $L=2$ m, $N=200$ → $0.0075\cdot0.245=0.0018$ rad ≈ 0.11°.</li>
+  <li><strong>LiDAR (assuming a Helios 5515, 3 m):</strong> range accuracy ±2 cm; horizontal resolution 0.2°/0.4°; vertical resolution 1.33° at best (dense in the centre, sparse at the edges) <span class="tag v">Verified</span>. With an upper FOV of 15°, from 3 m only heights up to $h_s+0.8\approx1.6$ m are seen: $L\approx1.7$ m and 10–20 rings. $\sigma_\theta\approx(0.02/1.7)\sqrt{12/15}\approx0.0105$ rad ≈ 0.6° <span class="tag h">Hypothesis</span>.</li>
+</ul>
+<p>In both cases <strong>random noise is not dominant</strong>. The dominant errors are systematic <span class="tag h">Hypothesis</span>:</p>
+<ol>
+  <li><strong>Gravity alignment.</strong> IMU roll/pitch error adds 1:1 to the angle.</li>
+  <li><strong>Extrinsic error.</strong> Rotation error of the camera or LiDAR relative to the body adds 1:1.</li>
+  <li><strong>Stereo depth artefacts on thin structures.</strong> At rail edges, foreground and background depth mix (mixed pixels). Rungs are horizontal edges, parallel to the stereo baseline, so matching on them is weak.</li>
+  <li><strong>Partial view.</strong> If only the lower 1.5 m is visible, $L$ shrinks.</li>
+</ol>
+<p><strong>Conclusion</strong> <span class="tag h">Hypothesis</span>: 1.5–3 m distance, robot static, LiDAR + depth together: ±2–3° is realistic. The rule band is 10° wide; mark results closer than 3° to a limit as "borderline → re-measure / human". The inclinometer ground truth will give the real number; test this hypothesis on the first bag.</p>
+
+<h4>(g) Which view to measure from, and the inspection pose</h4>
+<p><strong>Side view</strong> = the camera's optical axis is perpendicular to $\Pi_V$, i.e. looking along $w$ (the rung direction), parallel to the wall. In this view the inclination stays in the image plane: the angle comes from pixel geometry and depth error affects scale only.</p>
+<p><strong>Front view</strong> = looking roughly perpendicular to $\Pi_L$. The inclination lies along the depth direction: the angle follows from how depth changes along the ladder. For stereo depth this is the weakest axis (item 3 above).</p>
+<div class="note">
+  <p class="who">Advisor note: the side view is not dogma</p>
+  <ul>
+    <li>A LiDAR measures range directly (±2 cm, independent of direction). In a front or oblique view both rails are visible, there are more points and the plane fit of $\Pi_L$ becomes more robust. For LiDAR, front/oblique can turn out better than the side view.</li>
+    <li>In a pure side view the detector may not recognise the ladder. So: detect from the front or obliquely and store the 3D position; when measuring from the side, take the ROI from the known 3D position, not from the detector.</li>
+    <li>Let data decide: on the first bag compare front, 45° and side measurements against the inclinometer for each ladder and pick the view with the smallest error.</li>
+  </ul>
+</div>
+<p><strong>Inspection pose</strong> <span class="tag o">Recommendation</span>. Let $n_h$ be the horizontal projection of the normal of $\Pi_L$ (perpendicular to the wall). The point where the robot should stand:</p>
+$$p^{*}=b+r\,\hat m,\qquad \hat m=\pm\frac{n_h\times\hat g}{\lVert n_h\times\hat g\rVert},\qquad r\approx2.5\ \text{m}$$
+<p>$n_h\times\hat g$ is horizontal and perpendicular to $n_h$, i.e. parallel to the wall (same direction as $w$). $\pm$: left or right of the ladder; rule out the blocked side with LiDAR/costmap. Choose the yaw to face $b$. If the direction along the wall is blocked, use a 45° oblique pose.</p>
+
+<!-- ================= T6 ================= -->
+<div class="stage" id="t6"><span class="id">T6</span><h3>Data association, dedup</h3></div>
+<dl class="spec">
+  <dt>Input → output</dt><dd>Ladder candidate measurements in <code>map</code> → a list of unique, confirmed ladders.</dd>
+  <dt>Primary <span class="tag o">Recommendation</span></dt><dd>A static Kalman filter per ladder + Mahalanobis gating + N-of-M confirmation.</dd>
+  <dt>Fallback</dt><dd>1 m gate on Euclidean distance + averaging.</dd>
+  <dt>Time</dt><dd>2–3 hours <span class="tag h">Hypothesis</span></dd>
+</dl>
+<p>Each ladder is a static object: state $x=(x_b,y_b)$, model $x(k+1)=x(k)+v_x(k)$ with $\tilde Q\approx0$ (e.g. $10^{-4}\ \mathrm{m}^2$). Measurement $y=x+v_y$, so $\hat C=I$. $\tilde R$: the depth/LiDAR covariance carried into <code>map</code> + localization uncertainty (e.g. $(0.2\ \mathrm{m})^2$).</p>
+$$\nu=y-\hat x,\qquad S=\tilde P+\tilde R,\qquad d^2=\nu'\,S^{-1}\,\nu\ \lt\ \chi^2_{2,\,0.99}=9.21$$
+<p>In words: "How far is the new measurement from this ladder's estimate, relative to the total uncertainty?" $\nu$ is the innovation; $S$ the innovation covariance (uncertainty of the estimate and of the measurement add); $d^2$ the squared Mahalanobis distance. In 2D, 99% of correct matches fall below 9.21. If the condition holds it is the same ladder and it is updated:</p>
+$$L=\tilde P\,S^{-1},\qquad \hat x^{+}=\hat x+L\,\nu,\qquad \tilde P^{+}=(I-L)\,\tilde P$$
+<p>Otherwise a new "candidate" is opened. <strong>N-of-M confirmation:</strong> a candidate becomes "confirmed" when it is seen in 3 of the last 5 observations; single-frame false positives are removed this way.</p>
+<p><strong>Why Mahalanobis rather than Euclidean.</strong> Uncertainty can be directional: looking from 3 m, the error along depth is larger than the lateral error. A circle of fixed radius does not know that; $S$ does.</p>
+<p><strong>Why it works.</strong> For a static object the KF is an uncertainty-weighted average of the observations; $\tilde P$ shrinks with every measurement.</p>
+<div class="fail">
+  <p class="who">How it fails</p>
+  <ul>
+    <li><strong>Localization drift</strong> creates the same ladder twice. Symptom: two confirmed ladders closer than 1 m.</li>
+    <li><strong>Two ladders side by side</strong> get merged. Mitigation: keep the gate below 0.7 m.</li>
+    <li>If $\tilde P$ becomes very small the gate shrinks too, and after drift the same ladder becomes a new candidate. Do not set $\tilde Q$ to zero.</li>
+  </ul>
+</div>
+<p><strong>To read</strong> <span class="tag v">Verified</span>: the <code>zone_inspector</code> in go2-ros2-inspection places each detection on the map through depth and reduces repeated sightings to one object.</p>
+
+<!-- ================= T7 ================= -->
+<div class="stage" id="t7"><span class="id">T7</span><h3>Rule assessment and VLM qualitative checks</h3></div>
+<div class="tw"><table class="wide">
+<thead><tr><th>Rule</th><th>Threshold</th><th>Source</th><th>Sensor / method</th><th>Automatable?</th></tr></thead>
+<tbody>
+<tr><td class="k">Leaning angle (rung type)</td><td>65–75°</td><td><span class="tag v">Verified</span> BG BAU B 131; BGHM</td><td>LiDAR/depth PCA + IMU gravity</td><td><strong>Yes</strong></td></tr>
+<tr><td class="k">Leaning angle (step type)</td><td>60–70°</td><td><span class="tag v">Verified</span> DGUV; BGHM</td><td>Same + classification of the tread type</td><td>Partly</td></tr>
+<tr><td class="k">Overhang above the exit point</td><td>≥ 1 m (unless another handhold exists)</td><td><span class="tag v">Verified</span> TRBS 2121-2 §4.2.3; DGUV I 208-016</td><td>Upper platform plane + top of rails</td><td>Partly (FOV)</td></tr>
+<tr><td class="k">Height difference when used as access</td><td>≤ 5 m (exception for very infrequent use)</td><td><span class="tag v">Verified</span> TRBS 2121-2 §4.2.3</td><td>Base and platform height</td><td>Yes (if visible)</td></tr>
+<tr><td class="k">Secured against slipping/tipping (feet, head tie-off)</td><td>Present / absent</td><td><span class="tag v">Verified</span> TRBS 2121-2 §4.2.2</td><td>VLM + close-up photo</td><td>Partly; uncertain → human</td></tr>
+<tr><td class="k">Stabiliser bar (Quertraverse) on leaning ladders &gt; 3000 mm</td><td>Present / absent</td><td><span class="tag v">Verified</span> DGUV I 208-016</td><td>Length measurement + VLM</td><td>Partly</td></tr>
+<tr><td class="k">Stepladder (Stehleiter) used as a leaning ladder</td><td>Not allowed</td><td><span class="tag v">Verified</span> BGHM</td><td>Detection class + VLM</td><td>Partly</td></tr>
+<tr><td class="k">Damage (broken rung, bent rail)</td><td>—</td><td>General</td><td>VLM + close-up photo</td><td>No / partly</td></tr>
+<tr><td class="k">Inspection sticker (Prüfplakette)</td><td>Present / absent</td><td><span class="tag h">Hypothesis</span> company practice; inspection is mandatory but the sticker format is not standardised</td><td>Close-up RGB + VLM/OCR</td><td>Partly</td></tr>
+<tr><td class="k">Obstruction at the base, ground</td><td>—</td><td>TRBS 2121-2 (load capacity, standing surface)</td><td>LiDAR ground plane + VLM</td><td>Partly</td></tr>
+</tbody></table></div>
+<h4>VLM <span class="tag o">Recommendation</span></h4>
+<ul>
+  <li><strong>Input:</strong> 2–3 photos (full view, base close-up, upper part). <strong>Output:</strong> a fixed JSON schema; for each field <code>{"value": "yes|no|uncertain", "evidence": "…", "confidence": 0–1}</code>.</li>
+  <li><strong>Prompt rules:</strong> write "uncertain" for anything not visible; do not estimate the angle (the angle comes from geometry only); return only the given keys.</li>
+  <li><strong>Reducing hallucination:</strong> ask the same question with 2 different photos; if inconsistent, <code>uncertain</code>. Put the photo next to every VLM output so the jury sees the evidence.</li>
+  <li><strong>Why this split.</strong> A VLM is not a measuring instrument; it has no calibrated error model. Numerical verdicts stay in geometry; the VLM only answers "present / absent / not sure" questions.</li>
+  <li>OpenAI credits are unconfirmed <span class="tag h">Hypothesis</span>. Local alternative: small open VLMs that fit in 16 GB VRAM (Qwen2.5-VL 7B class) <span class="tag h">Hypothesis</span>; not tested.</li>
+</ul>
+
+<!-- ================= T8 ================= -->
+<div class="stage" id="t8"><span class="id">T8</span><h3>Live data and report</h3></div>
+<dl class="spec">
+  <dt>Primary <span class="tag o">Recommendation</span></dt><dd><strong>Foxglove</strong> (<code>foxglove_bridge</code>): live map + ladder markers + photo panel. In addition JSON on a <code>/ladders</code> topic (<code>std_msgs/String</code>) and JSON + JPG on disk for every confirmed ladder. Foxglove details were not verified in this work.</dd>
+  <dt>Fallback</dt><dd>The rosbridge WebSocket of the MYBOTSHOP webserver (port 9090) <span class="tag v">Verified</span> + an HTML table of ~100 lines.</dd>
+</dl>
+<h4>Ladder record schema <span class="tag o">Recommendation</span></h4>
+<pre><code>{"ladder_id": "L-003",
+ "first_seen": "2026-11-28T14:02:11Z", "last_seen": "…",
+ "pose_map": {"x": 12.41, "y": -3.08, "cov_xx": 0.02, "cov_yy": 0.03},
+ "type": "anlegeleiter_sprossen|stufen|stehleiter|unknown",
+ "angle_deg": {"value": 71.8, "sigma": 1.6, "n_views": 3, "view": "side"},
+ "overhang_m": {"value": null, "status": "not_observable"},
+ "checks": {"angle": "pass", "overhang": "human_check",
+            "foot_secured": "uncertain", "damage": "no",
+            "inspection_tag": "uncertain"},
+ "verdict": "needs_human_check",
+ "rule_refs": ["TRBS 2121-2 4.2.3", "BG BAU B 131"],
+ "evidence": ["L-003_side.jpg", "L-003_base.jpg"],
+ "robot_pose": {"x": 10.1, "y": -5.2, "yaw": 1.2}}</code></pre>
+<p><strong>Construction integration</strong> <span class="tag o">Recommendation</span>. Turn every "fail / needs_human_check" record into a <strong>BCF issue</strong> (topic + viewpoint + snapshot). If BIM/IFC is provided, link the ladder position to IFC coordinates. BCF and IfcOpenShell libraries were not verified in this work. Realistic in 40 hours: a JSON → BCF zip export; IFC alignment needs the building model and shared reference points. RoboTUNN also works on measurement box → CDE (Common Data Environment) communication <span class="tag v">Verified</span>; the pitch can mention "compatible with the same data path".</p>
+
+<!-- ================= T9 ================= -->
+<div class="stage" id="t9"><span class="id">T9</span><h3>Mission FSM</h3></div>
+<p><strong>Primary</strong> <span class="tag o">Recommendation</span>: a hand-written FSM in Python. YASMIN, py_trees and Nav2 BT are too much for this time frame.</p>
+<ol>
+  <li><code>IDLE</code></li>
+  <li><code>GOTO_WAYPOINT</code> (timeout 60 s)</li>
+  <li><code>SCAN</code>: yaw sweep 2 × 45° on the spot (10 s)</li>
+  <li><code>APPROACH_CANDIDATE</code> (30 s)</li>
+  <li><code>MEASURE</code>: static at the inspection pose, 5 s of data</li>
+  <li><code>ASSESS</code>: VLM asynchronous</li>
+  <li><code>PUBLISH</code></li>
+  <li><code>NEXT</code></li>
+  <li><code>RETURN_HOME</code></li>
+  <li><code>SAFE_STOP</code>: reachable from every state (e-stop, localization lost, cmd timeout)</li>
+</ol>
+<p><strong>Recovery.</strong> If a goal cannot be reached, move on to the next viewpoint and mark the ladder as "partial measurement". A state without a timeout means a robot that hangs in the demo.</p>
+
+<!-- ================= T10 ================= -->
+<div class="stage" id="t10"><span class="id">T10</span><h3>Offline development</h3></div>
+<p>Robot time is scarce: 3 teams share the challenge. Most development must happen on bags.</p>
+<h4>rosbag2 recording list <span class="tag o">Recommendation</span></h4>
+<ul>
+  <li><code>/tf</code> and <code>/tf_static</code></li>
+  <li>LiDAR <code>PointCloud2</code> (raw)</li>
+  <li>Camera RGB (compressed) + depth (raw, 16UC1) + both <code>camera_info</code></li>
+  <li>IMU (body + LiDAR or sensor box if present + camera)</li>
+  <li><code>/sportmodestate</code> / odometry</li>
+  <li>Joystick / <code>cmd_vel</code></li>
+</ul>
+<p>Command: <code>ros2 bag record -s mcap …</code>. Size can be ~1–2 GB/min <span class="tag h">Hypothesis</span>; check disk space.</p>
+<p><strong>Ground truth.</strong> For each ladder record 10 s static from 3 views (front, side, 45°) and measure the angle by hand with an inclinometer (phone). Every hypothesis in T5 is tested against this number.</p>
+<h4>Simulator</h4>
+<ul>
+  <li>The kit's MuJoCo model has no camera, no LiDAR and no walking <span class="tag v">Verified</span>.</li>
+  <li>MYBOTSHOP <code>b2_gazebo</code> (Gazebo Fortress) promises the same topic surface but the source is under NDA <span class="tag v">Verified</span>.</li>
+  <li>go2-ros2-inspection runs for the Go2 with Jazzy / Gazebo Harmonic + CHAMP <span class="tag v">Verified</span>.</li>
+</ul>
+<p><strong>Decision</strong> <span class="tag o">Recommendation</span>: do not set up a sim. Bag replay + a few real ladder photos are enough; the setup cost does not pay back in 40 hours.</p>
+</section>
+
+<section id="repos">
+<h2>GitHub shortlist</h2>
+<p>Only repos that were opened and seen during the research. Where the licence says "not seen", check the <code>LICENSE</code> file after cloning; without a licence file the code may be read but not reused.</p>
+<div class="tw"><table class="wide">
+<thead><tr><th>Repo</th><th>What to take</th><th>Distro</th><th>Licence</th><th>Status</th><th>Use</th></tr></thead>
+<tbody>
+<tr><td class="k"><a href="https://github.com/RoboSense-LiDAR/rslidar_sdk">RoboSense-LiDAR/rslidar_sdk</a></td><td>LiDAR driver, config.yaml</td><td>Humble / Jazzy</td><td>BSD</td><td>v1.5.20, active</td><td>As-is</td></tr>
+<tr><td class="k"><a href="https://github.com/PRBonn/kiss-icp">PRBonn/kiss-icp</a></td><td><code>ros/</code> wrapper, odometry</td><td>ROS 2</td><td>MIT</td><td>v1.3.0</td><td>As-is</td></tr>
+<tr><td class="k"><a href="https://github.com/Taeyoung96/FAST_LIO_ROS2">Taeyoung96/FAST_LIO_ROS2</a></td><td>FAST-LIO2 for Humble + Docker</td><td>Humble</td><td>Upstream GPL-2.0</td><td>Fork, 119 commits</td><td>Fallback / read</td></tr>
+<tr><td class="k"><a href="https://github.com/hku-mars/fast_lio">hku-mars/fast_lio</a></td><td>Extrinsic convention, external IMU</td><td>ROS 1 (+ ROS 2 branch)</td><td>GPL-2.0</td><td>—</td><td>Read only</td></tr>
+<tr><td class="k"><a href="https://github.com/mgonzs13/yolo_ros">mgonzs13/yolo_ros</a></td><td>Detect3D (depth → 3D bbox, PCA orientation)</td><td>ROS 2</td><td>MIT (after PR #124)</td><td>Active (Sept 2026)</td><td>Borrow code; own node for YOLOE</td></tr>
+<tr><td class="k"><a href="https://github.com/Adyansh04/go2-ros2-inspection">Adyansh04/go2-ros2-inspection</a></td><td><code>go2_inspection/zone_inspector</code> (YOLOE + depth → map + dedup), <code>go2_exploration/self_filter</code>, report structure</td><td>Jazzy</td><td>Not seen</td><td>4 commits, 3 stars</td><td>Read; check the licence before borrowing; needs a port to Humble</td></tr>
+<tr><td class="k"><a href="https://github.com/juno-wego/b2_driver">juno-wego/b2_driver</a></td><td><code>/cmd_vel</code> → SDK2 <code>SportClient::Move</code>, <code>/b2/odom</code> TF</td><td>ROS 2 (distro not stated)</td><td>Not seen</td><td>—</td><td>Read</td></tr>
+<tr><td class="k"><a href="https://github.com/sbgisen/go2_driver/pull/4">sbgisen/go2_driver (PR #4)</a></td><td>cmd_vel → sport bridge design, twist_mux note</td><td>ROS 2</td><td>Not seen</td><td>—</td><td>Read only</td></tr>
+<tr><td class="k"><a href="https://github.com/kokekokko481576/Go2_deploy/pull/72">kokekokko481576/Go2_deploy (PR #72)</a></td><td>Request id trap, e-stop/jog scripts</td><td>ROS 2</td><td>Not seen</td><td>—</td><td>Read only</td></tr>
+<tr><td class="k"><a href="https://github.com/ros-navigation/navigation2/tree/main/nav2_mppi_controller">ros-navigation/navigation2</a></td><td>MPPI Omni config</td><td>Humble+</td><td>Mixed: Apache-2.0, some parts LGPL-2.1+ / BSD-3</td><td>Active</td><td>As-is (Nav2 branch)</td></tr>
+<tr><td class="k"><a href="https://github.com/JunJie1213855/Fast-LIO2_ROS2">JunJie1213855/Fast-LIO2_ROS2</a></td><td>FAST-LIO2 + RoboSense Airy config</td><td>Humble</td><td>Not seen</td><td>Small repo</td><td>Only if the LiDAR turns out to be an Airy</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="pitch">
+<h2>Pitch (5 minutes)</h2>
+<ul>
+  <li><strong>What a contractor (nesseler) wants</strong> <span class="tag h">Hypothesis</span>: an audit trail (who, when, where, against which rule); few false alarms; a link into the existing workflow (BCF/CDE, daily patrol).</li>
+  <li><strong>What a robotics jury wants</strong> <span class="tag h">Hypothesis</span>: an honest analysis of measurement uncertainty, failure detection, system architecture.</li>
+</ul>
+<h4>Evidence format: one card per ladder</h4>
+<ul>
+  <li>Photo + map pin.</li>
+  <li>Angle: "71.8° ± 1.6° (3 views)".</li>
+  <li>Rule reference: "TRBS 2121-2 / B 131: 65–75° → compliant".</li>
+  <li>If the overhang could not be seen, say so: "not verifiable → human check".</li>
+  <li>A plot comparing against the inclinometer ground truth.</li>
+</ul>
+<p><strong>State the limitations ourselves:</strong> the top overhang is not always visible because of FOV; VLM verdicts are advisory; coverage is not 100%.</p>
+<p><strong>Path to deployment:</strong> daily patrol → BCF issue → ladder position in BIM → trend.</p>
+</section>
+
+<section id="sources">
+<h2>Sources</h2>
+<ol class="src">
+  <li><a href="https://ctrl-rwth.de/events/ctrl-hackathon-2026">CTRL Hackathon 2026 event page</a></li>
+  <li><a href="https://github.com/smarobix/ctrl-hackathon-2026-kit">SMAROBIX simulation kit</a></li>
+  <li><a href="https://blog.rwth-aachen.de/robotunn/ueber-uns/">RoboTUNN: about the project</a></li>
+  <li><a href="https://blog.rwth-aachen.de/robotunn/">RoboTUNN blog</a></li>
+  <li><a href="https://daten.plus/projekte/robo-tunn">daten.plus: RoboTUNN project record</a></li>
+  <li><a href="https://www.gim-international.com/article/creating-urban-digital-twins-in-gnss-denied-environments">GIM International: digital twins in GNSS-denied environments</a></li>
+  <li><a href="https://www.docs.mybotshop.de/b2.html">MYBOTSHOP B2 documentation</a></li>
+  <li><a href="https://cdn.robosense.cn/20220629182658_75342.pdf">RoboSense RS-Helios manual</a></li>
+  <li><a href="https://robosense-robotics.github.io/product-manual/en/Airy/">RoboSense Airy manual</a></li>
+  <li><a href="https://github.com/RoboSense-LiDAR/rslidar_sdk/releases">rslidar_sdk releases</a></li>
+  <li><a href="https://index.ros.org/p/rslidar_sdk/">ROS Index: rslidar_sdk</a></li>
+  <li><a href="https://github.com/PRBonn/kiss-icp">KISS-ICP</a></li>
+  <li><a href="https://github.com/hku-mars/fast_lio">FAST-LIO</a></li>
+  <li><a href="https://github.com/Taeyoung96/FAST_LIO_ROS2">FAST_LIO_ROS2</a></li>
+  <li><a href="https://docs.autoware.org/1.7.0/tutorials/integrating-autoware/creating-maps/open-source-slam/lio-sam/">Autoware: LIO-SAM requirements</a></li>
+  <li><a href="https://docs.nav2.org/tuning/index.html">Nav2 tuning guide</a></li>
+  <li><a href="https://github.com/ros-navigation/navigation2/tree/main/nav2_mppi_controller">Nav2 MPPI controller</a></li>
+  <li><a href="https://research.aalto.fi/en/publications/automating-on-site-object-inspection-with-a-quadruped-robot-and-b/">Tuomisto et al. 2026: inspection with a quadruped and BIM</a></li>
+  <li><a href="https://www.mdpi.com/2218-6581/15/10/204">Robotics (MDPI): systematic review</a></li>
+  <li><a href="https://github.com/Adyansh04/go2-ros2-inspection">go2-ros2-inspection</a></li>
+  <li><a href="https://github.com/mgonzs13/yolo_ros">yolo_ros</a> and <a href="https://github.com/mgonzs13/yolo_ros/pull/124">PR #124</a></li>
+  <li><a href="https://www.ultralytics.com/license">Ultralytics licence page</a></li>
+  <li><a href="https://github.com/juno-wego/b2_driver">b2_driver</a></li>
+  <li><a href="https://github.com/sbgisen/go2_driver/pull/4">go2_driver PR #4</a></li>
+  <li><a href="https://github.com/kokekokko481576/Go2_deploy/pull/72">Go2_deploy PR #72</a></li>
+  <li><a href="https://www.realsenseai.com/wp-content/uploads/2019/11/BKMs_Tuning_RealSense_D4xx_Cam.pdf">RealSense D4xx tuning document</a></li>
+  <li><a href="https://www.intelrealsense.com/depth-camera-d457">RealSense D457 specifications</a></li>
+  <li><a href="https://www.baua.de/DE/Angebote/Regelwerk/TRBS/pdf/TRBS-2121-Teil-2.pdf?__blob=publicationFile">TRBS 2121 Part 2</a></li>
+  <li><a href="https://www.bgbau.de/fileadmin/Medien-Objekte/Medien/Bausteine/b_131/b_131.pdf">BG BAU Baustein B 131: leaning ladders</a></li>
+  <li><a href="https://www.bgbau.de/fileadmin/Medien-Objekte/Medien/DGUV-Informationen/208_016/208_016.pdf">DGUV Information 208-016</a></li>
+  <li><a href="https://publikationen.dguv.de/widgets/pdf/download/article/3633">DGUV: note on step-type leaning ladders</a></li>
+  <li><a href="https://www.bghm-magazin.de/ausgabe/05-2023/schwerpunktthema-einsatz-von-leitern">BGHM Magazin 05/2023: use of ladders</a></li>
+</ol>
+<footer>
+  This page is a corrected and reordered version of a research report run on 27 Nov 2026. Last update: 27 Nov 2026, 15:40. Formulas are embedded in the page and show without an internet connection.
+</footer>
+</section>
+</main>
+</div>
+
+<script>
+(function(){
+  var KEY='ssp-plan-checks-en-v1', state={};
+  try{ state=JSON.parse(localStorage.getItem(KEY)||'{}')||{}; }catch(e){ state={}; }
+  Array.prototype.forEach.call(document.querySelectorAll('input[type=checkbox][id]'),function(b){
+    if(state[b.id]) b.checked=true;
+    b.addEventListener('change',function(){
+      state[b.id]=b.checked;
+      try{ localStorage.setItem(KEY,JSON.stringify(state)); }catch(e){}
+    });
+  });
+})();
+</script>
+</body>
+</html>

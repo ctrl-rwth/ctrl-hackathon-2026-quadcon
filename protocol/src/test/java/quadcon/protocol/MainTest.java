@@ -92,6 +92,44 @@ class MainTest {
     }
 
     @Test
+    void resultsJsonHasOneEntryPerLadder() throws IOException {
+        int code = run(Map.of(), "--input", EXAMPLES.toString(), "--output", out.toString(),
+                "--today", "2026-11-28", "--no-pdf");
+        assertEquals(Main.EXIT_OK, code);
+        var root = com.google.gson.JsonParser.parseString(Files.readString(out.resolve("results.json"))).getAsJsonObject();
+        var ladders = root.getAsJsonArray("ladders");
+        assertEquals(9, ladders.size());
+        var first = ladders.get(0).getAsJsonObject();
+        assertEquals("01_stepladder_ok.json", first.get("input_file").getAsString());
+        assertEquals("OK", first.get("verdict").getAsString());
+        var second = ladders.get(1).getAsJsonObject();
+        assertEquals("NOT_OK", second.get("verdict").getAsString());
+        assertTrue(second.getAsJsonArray("reasons").get(0).getAsJsonObject().get("text").getAsString().contains("überfällig"));
+    }
+
+    @Test
+    void perceptionNotesForcePleaseCheck() throws IOException {
+        String json = Files.readString(EXAMPLES.resolve("01_stepladder_ok.json"))
+                .replaceFirst("\\{", "{\"perception_notes\": [\"seen only twice: may not be a ladder\"],");
+        Path dirIn = Files.createDirectories(out.resolve("in"));
+        Files.writeString(dirIn.resolve("x.json"), json);
+        // photos are relative to the JSON file: copy them along
+        try (var s = Files.walk(EXAMPLES)) {
+            for (Path p : s.filter(Files::isRegularFile).filter(p -> !p.toString().endsWith(".json")).toList()) {
+                Path t = dirIn.resolve(EXAMPLES.relativize(p).toString());
+                Files.createDirectories(t.getParent());
+                Files.copy(p, t);
+            }
+        }
+        int code = run(Map.of(), "--input", dirIn.toString(), "--output", out.resolve("o").toString(),
+                "--today", "2026-11-28", "--no-pdf");
+        assertEquals(Main.EXIT_OK, code);
+        String results = Files.readString(out.resolve("o/results.json"));
+        assertTrue(results.contains("\"verdict\": \"PLEASE_CHECK\""), results);
+        assertTrue(results.contains("Erkennung: seen only twice"), results);
+    }
+
+    @Test
     void usageErrors() {
         assertEquals(Main.EXIT_FATAL, run(Map.of()));
         assertEquals(Main.EXIT_FATAL, run(Map.of(), "--input"));

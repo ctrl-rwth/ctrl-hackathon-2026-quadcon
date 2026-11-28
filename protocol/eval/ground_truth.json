@@ -40,11 +40,11 @@
       "inspection": ["UNKNOWN"],
       "_note": "stepladder with pictogram strip; round sticker too small to read"
     },
-    "ladder_10.jpg": { "ladder_id": [null],
+    "ladder_10.jpg": { "ladder_id": ["LE582631", null],
       "manufacturer": "Layher", "ladder_type": "LEANING_LADDER", "tread_type": "STEPS",
       "rungs": 18, "length_m": 4.75, "article_number": "1042.018",
       "inspection": ["EMPTY"],
-      "_note": "inspection grid has no year and no month; serial on yellow sticker not legible"
+      "_note": "inspection grid has no year and no month; serial on yellow sticker upside down, 7th character partly covered by dirt, under strong zoom it looks like 3 (LE582631)"
     },
     "ladder_11.jpg": { "ladder_id": ["NR.1", "NR1", null],
       "manufacturer": "euroline",

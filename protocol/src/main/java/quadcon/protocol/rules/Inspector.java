@@ -63,7 +63,8 @@ public final class Inspector {
                 outcome.verdict(),
                 outcome.reasons(),
                 outcome.openItems(),
-                outcome.issues());
+                outcome.issues(),
+                in.label() != null && config.confident(in.label().masterConfidence()));
     }
 
     /** Later of run date and inspection date: a later reference can only find more overdue labels. */

@@ -238,4 +238,11 @@ class PdfFormWriterTest {
         assertEquals("01_LE734255.pdf", PdfFormWriter.fileName(1, "LE734255"));
         assertEquals("02_A_B_2.pdf", PdfFormWriter.fileName(2, "A/B#2"));
     }
+
+    @org.junit.jupiter.api.Test
+    void labelFieldSaysWhyThereIsNoDate() {
+        var ok = OutputTestData.result(quadcon.protocol.model.Verdict.OK);
+        org.junit.jupiter.api.Assertions.assertEquals("04/2027", PdfFormWriter.labelText(ok, true));
+        org.junit.jupiter.api.Assertions.assertEquals("nicht lesbar", PdfFormWriter.labelText(ok, false));
+    }
 }
