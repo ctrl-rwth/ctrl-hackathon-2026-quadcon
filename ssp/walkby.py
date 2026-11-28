@@ -120,7 +120,7 @@ class WalkBy:
         """team_detector(pil) -> [(box, score)], label_reader(photo path, out dir) -> label dict,
         visual_checker(pil) -> (inspection dict, usage): the team's three programs; given only by
         tests. By default they are ssp.visual_model.detect_ladders, the Java `label` command and
-        ssp.visual_model.analyze_ladder."""
+        ssp.visual_model.analyze_ladder asked with our question (ssp.site_prompt)."""
         if (paid or send) and patrol.anonymiser is None:
             raise ValueError("paid or send without an anonymiser: no image leaves the laptop with a recognisable person in it")
         self.patrol, self.today, self.site = patrol, today, site
@@ -406,10 +406,11 @@ class WalkBy:
 
                     from tools.enrich_ladder import fill_record
 
-                    from . import visual_model
+                    from . import site_prompt
                     from .items import normalise
-                    with Image.open(photos / image) as im:
-                        result, usage = (self._visual_checker or visual_model.analyze_ladder)(im.convert("RGB"))
+                    with Image.open(photos / image) as im:      # our question (ssp/site_prompt.py), the team's model call
+                        result, usage = (self._visual_checker or site_prompt.analyze_ladder_site)(im.convert("RGB"))
+                    part["prompt"] = site_prompt.VERSION
                     fill_record(record, result, image)
                     normalise(record)
                     part["usage"] = usage
