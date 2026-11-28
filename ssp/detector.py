@@ -36,13 +36,19 @@ class YoloLadderDetector:
 
 
 # ------------------------------------------------------------------ Grounding DINO (Judy's model)
-DINO_PROMPT = "ladder . staircase ."     # "staircase" is there to take the stairs away from "ladder"
-DINO_LADDER, DINO_OTHER = "ladder", "staircase"
-DINO_THRESHOLD = 0.5                     # the better of a box's two scores must reach this. CONFIRM (main.py: 0.25, prompt "a ladder.")
-DINO_NMS_IOU = 0.5                       # two boxes that overlap more are one object. CONFIRM
-# A box is a ladder only if its "ladder" score is this much above its "staircase" score.
-# 0 = "more ladder than staircase"; larger asks for a clearer difference. CONFIRM
-DINO_MARGIN = 0.05
+# Two passes, one word each. Asked for both words at once ("ladder . staircase .") the model
+# spreads a box's score over the two words and most ladders fall below the threshold: 3 of 11
+# ladder frames found (the table in commit de05030; tools/dino_table.py measures this version). Asked for "ladder ." alone
+# it finds them, and the staircase is asked about separately, only to veto.
+DINO_PROMPT = "ladder ."                 # pass A: the candidates
+DINO_OTHER_PROMPT = "staircase ."        # pass B: what a candidate may be instead
+DINO_THRESHOLD = 0.5                     # score a candidate needs. CONFIRM (main.py: 0.25, prompt "a ladder.")
+DINO_NMS_IOU = 0.5                       # two candidates that overlap more are one object. CONFIRM
+DINO_MATCH_IOU = 0.5                     # a staircase box that overlaps a candidate at least this much is about the same thing. CONFIRM
+# Staircase boxes below this are not looked at. Any value up to DINO_THRESHOLD decides the same
+# (a candidate has at least that score, and only a higher staircase score drops it); it is
+# lower so that the log shows weak staircase scores too.
+DINO_OTHER_FLOOR = 0.25
 
 
 def iou(a, b) -> float:
@@ -55,70 +61,55 @@ def iou(a, b) -> float:
     return inter / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter)
 
 
-def word_tokens(tokens: list[str], words: tuple[str, ...]) -> dict[str, list[int]]:
-    """Where each word of the prompt sits among the tokens the model sees.
-
-    The prompt "ladder . staircase ." is cut into word pieces, e.g. [CLS] ladder . stair ##case . [SEP]:
-    a word can be several tokens, and the model gives every box one score per token. The words
-    are the runs of tokens between the full stops, in the prompt's order."""
-    groups, run = [], []
-    for i, t in enumerate(tokens):
-        if t in ("[CLS]", "[SEP]", "[PAD]"):
-            continue
-        if t == ".":
-            if run:
-                groups.append(run)
-            run = []
-        else:
-            run.append(i)
-    if run:
-        groups.append(run)
-    if len(groups) != len(words):
-        raise ValueError(f"prompt has {len(groups)} words between full stops, expected {len(words)}: {tokens}")
-    return dict(zip(words, groups))
-
-
-def keep_ladders(boxes, ladder, other, margin: float = DINO_MARGIN, nms_iou: float = DINO_NMS_IOU) -> tuple[list[Detection], list[dict]]:
-    """Boxes of the open-vocabulary detector, each with a "ladder" score and a "staircase" score
-    (the largest score over the word's tokens, 0..1) -> the ladders, and what became of every box.
-
-    1. Non-maximum suppression over all boxes: going down from the highest score (the better of
-       the two), a box is kept unless it overlaps a kept one by more than nms_iou.
-    2. A kept box is a ladder only if ladder - staircase >= margin. Its confidence is the ladder score.
-    Fails when: a ladder stands in front of a staircase and their boxes overlap by more than
-    nms_iou (the ladder is lost if the staircase's box scores higher); when the model gives a
-    ladder both words about equally (lost below the margin); and the margin is a difference of
-    two scores of one model, so it has to be measured again if the model or the prompt changes."""
-    order = sorted(range(len(boxes)), key=lambda i: -max(float(ladder[i]), float(other[i])))
+def merge_boxes(boxes, scores, nms_iou: float = DINO_NMS_IOU) -> list[int]:
+    """Non-maximum suppression: going down from the highest score, a box is kept unless it
+    overlaps a kept one by more than nms_iou. Returns the indices of the kept boxes."""
     kept: list[int] = []
-    fate = {}
-    for i in order:
-        over = next((j for j in kept if iou(boxes[i], boxes[j]) > nms_iou), None)
-        if over is None:
+    for i in sorted(range(len(boxes)), key=lambda i: -float(scores[i])):
+        if all(iou(boxes[i], boxes[j]) <= nms_iou for j in kept):
             kept.append(i)
-            fate[i] = "ladder" if float(ladder[i]) - float(other[i]) >= margin else "not a ladder: ladder - staircase below the margin"
-        else:
-            fate[i] = "merged into a better box"
-    rows = [{"box": tuple(round(float(v), 1) for v in boxes[i]), "ladder": round(float(ladder[i]), 3),
-             "staircase": round(float(other[i]), 3), "fate": fate[i]} for i in range(len(boxes))]
-    return [Detection(tuple(float(v) for v in boxes[i]), float(ladder[i])) for i in kept if fate[i] == "ladder"], rows
+    return kept
+
+
+def keep_ladders(boxes, scores, other_boxes=(), other_scores=(), nms_iou: float = DINO_NMS_IOU,
+                 match_iou: float = DINO_MATCH_IOU) -> tuple[list[Detection], list[dict]]:
+    """Candidate boxes of the "ladder" pass and the boxes of the "staircase" pass -> the
+    ladders, and what became of every candidate.
+
+    1. The candidates are merged (merge_boxes).
+    2. For each one left, its staircase score is the best score of the staircase boxes that
+       overlap it by at least match_iou (0 if there is none). It is dropped if that score is
+       higher than its ladder score: the model is surer of "staircase" for the same thing.
+    Fails when: a staircase is boxed differently in the two passes (the whole flight once, a few
+    steps the other time), so that the overlap stays below match_iou and nothing vetoes; when a
+    ladder stands right in front of a staircase and their boxes overlap that much (the ladder
+    is lost if the staircase scores higher); and for anything else the model calls a ladder
+    (shelves, railings, scaffolding): only staircases are asked about."""
+    kept = set(merge_boxes(boxes, scores, nms_iou))
+    found, rows = [], []
+    for i in range(len(boxes)):
+        other = max((float(s) for b, s in zip(other_boxes, other_scores) if iou(boxes[i], b) >= match_iou), default=0.0)
+        fate = "merged into a better box" if i not in kept else ("staircase" if other > float(scores[i]) else "ladder")
+        rows.append({"box": tuple(round(float(v), 1) for v in boxes[i]), "ladder": round(float(scores[i]), 3),
+                     "staircase": round(other, 3), "fate": fate})
+        if fate == "ladder":
+            found.append(Detection(tuple(float(v) for v in boxes[i]), float(scores[i])))
+    return sorted(found, key=lambda d: -d.conf), rows
 
 
 class DinoLadderDetector:
     """Grounding DINO (IDEA-Research/grounding-dino-tiny, the model of ssp/visual_model.py and
-    main.py) asked for "ladder . staircase .".
+    main.py): asked for "ladder ." on every frame, and for "staircase ." on the frames where
+    that gave a candidate. See keep_ladders. A frame with a candidate costs two passes.
 
-    The model's own labels are not used: it joins every word whose score passes a text threshold,
-    and on our frames it calls most ladders "ladder staircase". Instead the two words' scores are
-    read per box (sigmoid of the model's logits, the largest over the word's tokens) and compared:
-    see keep_ladders. Every box with both scores is written to `log` (CSV) if given.
+    A box's score for a prompt is the sigmoid of the model's logits, the largest over the
+    prompt's word tokens. Every candidate is written with both scores to `log` (CSV) if given.
 
     The model is loaded once here; ssp.visual_model.detect_ladders loads it for every image.
     Needs torch and transformers (requirements-vision.txt); weights come from the Hugging Face
     cache or are downloaded on first use."""
 
-    def __init__(self, prompt: str = DINO_PROMPT, threshold: float = DINO_THRESHOLD, nms_iou: float = DINO_NMS_IOU,
-                 margin: float = DINO_MARGIN, log=None):
+    def __init__(self, threshold: float = DINO_THRESHOLD, nms_iou: float = DINO_NMS_IOU, match_iou: float = DINO_MATCH_IOU, log=None):
         import torch
         from transformers import AutoModelForZeroShotObjectDetection, AutoProcessor
 
@@ -127,38 +118,39 @@ class DinoLadderDetector:
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         self.processor = AutoProcessor.from_pretrained(MODEL_ID)
         self.model = AutoModelForZeroShotObjectDetection.from_pretrained(MODEL_ID).to(self.device).eval()
-        self.prompt, self.threshold, self.nms_iou, self.margin = prompt, threshold, nms_iou, margin
-        self.tokens: dict[str, list[int]] | None = None
-        self.calls = 0
+        self.threshold, self.nms_iou, self.match_iou = threshold, nms_iou, match_iou
+        self.calls = self.passes = 0
+        self.last: list[dict] = []                        # the candidates of the last frame, as logged
         self.log = log
         if log is not None:
             with open(log, "w", encoding="utf-8") as f:
                 f.write("call,x0,y0,x1,y1,ladder,staircase,fate\n")
-        self.name = f"{MODEL_ID} \"{prompt}\" threshold {threshold} NMS {nms_iou} margin {margin} ({self.device})"
+        self.name = (f"{MODEL_ID} \"{DINO_PROMPT}\" threshold {threshold} NMS {nms_iou}, "
+                     f"dropped if \"{DINO_OTHER_PROMPT}\" scores higher on the same box ({self.device})")
 
-    def candidates(self, rgb: np.ndarray, threshold: float | None = None) -> tuple[list, list[float], list[float]]:
-        """Every box whose better score reaches the threshold: boxes (pixels), ladder scores, staircase scores."""
+    def boxes(self, rgb: np.ndarray, prompt: str, threshold: float) -> tuple[list, list[float]]:
+        """One pass: the boxes (pixels) whose score for the prompt reaches the threshold, and the scores."""
         from PIL import Image
-        threshold = self.threshold if threshold is None else threshold
-        inputs = self.processor(images=Image.fromarray(rgb), text=self.prompt, return_tensors="pt").to(self.device)
-        if self.tokens is None:
-            self.tokens = word_tokens(self.processor.tokenizer.convert_ids_to_tokens(inputs.input_ids[0].tolist()), (DINO_LADDER, DINO_OTHER))
+        self.passes += 1
+        inputs = self.processor(images=Image.fromarray(rgb), text=prompt, return_tensors="pt").to(self.device)
+        special = set(self.processor.tokenizer.all_special_ids) | {self.processor.tokenizer.convert_tokens_to_ids(".")}
+        words = [i for i, t in enumerate(inputs.input_ids[0].tolist()) if t not in special]
         with self.torch.inference_mode():
             outputs = self.model(**inputs)
-        scores = outputs.logits[0].sigmoid()                                   # one row per box, one column per token
-        ladder = scores[:, self.tokens[DINO_LADDER]].max(dim=1).values
-        other = scores[:, self.tokens[DINO_OTHER]].max(dim=1).values
-        keep = self.torch.maximum(ladder, other) >= threshold
+        scores = outputs.logits[0].sigmoid()[:, words].max(dim=1).values        # one per box: the best of the word's tokens
+        keep = scores >= threshold
         h, w = rgb.shape[:2]
-        cx, cy, bw, bh = outputs.pred_boxes[0][keep].unbind(-1)                # centre and size, as fractions of the image
+        cx, cy, bw, bh = outputs.pred_boxes[0][keep].unbind(-1)                 # centre and size, as fractions of the image
         boxes = self.torch.stack([(cx - bw / 2) * w, (cy - bh / 2) * h, (cx + bw / 2) * w, (cy + bh / 2) * h], dim=-1)
-        return boxes.tolist(), ladder[keep].tolist(), other[keep].tolist()
+        return boxes.tolist(), scores[keep].tolist()
 
     def detect(self, rgb: np.ndarray) -> list[Detection]:
         self.calls += 1
-        found, rows = keep_ladders(*self.candidates(rgb), margin=self.margin, nms_iou=self.nms_iou)
-        if self.log is not None and rows:
+        boxes, scores = self.boxes(rgb, DINO_PROMPT, self.threshold)
+        other_boxes, other_scores = self.boxes(rgb, DINO_OTHER_PROMPT, DINO_OTHER_FLOOR) if boxes else ([], [])
+        found, self.last = keep_ladders(boxes, scores, other_boxes, other_scores, self.nms_iou, self.match_iou)
+        if self.log is not None and self.last:
             with open(self.log, "a", encoding="utf-8") as f:
-                for r in rows:
+                for r in self.last:
                     f.write(f"{self.calls},{','.join(str(v) for v in r['box'])},{r['ladder']},{r['staircase']},{r['fate']}\n")
         return found

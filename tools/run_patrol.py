@@ -69,7 +69,7 @@ def make_detector(a, out: Path):
     """--detector yolo (default): YOLOv8 on Open Images, class "Ladder". dino: Grounding DINO. -> (detector, its description)"""
     if a.detector == "dino":
         from ssp.detector import DinoLadderDetector
-        d = DinoLadderDetector(margin=a.dino_margin, log=out / "dino_boxes.csv")       # every box with its two scores
+        d = DinoLadderDetector(log=out / "dino_boxes.csv")       # every candidate with its two scores
         return d, d.name
     from ssp.detector import YoloLadderDetector
     return YoloLadderDetector(a.weights, imgsz=a.imgsz), f"{a.weights} imgsz {a.imgsz}"
@@ -337,10 +337,7 @@ def main() -> int:
     ap.add_argument("--camera-left-of-lidar", type=float, default=-0.012, help="bag: metres. CONFIRM")
     ap.add_argument("--detector", choices=("yolo", "dino"), default="yolo",
                     help='what finds the ladders: yolo (default; --weights, --imgsz) or dino = Grounding DINO asked for '
-                         '"ladder . staircase ." (ssp/detector.py; needs requirements-vision.txt)')
-    ap.add_argument("--dino-margin", type=float, default=None,
-                    help='--detector dino: a box is a ladder only if its "ladder" score is this much above its '
-                         '"staircase" score (default: ssp.detector.DINO_MARGIN)')
+                         '"ladder .", and for "staircase ." to drop what is a staircase (ssp/detector.py; needs requirements-vision.txt)')
     ap.add_argument("--weights", default="yolov8m-oiv7.pt", help="--detector yolo: weights")
     ap.add_argument("--imgsz", type=int, default=640, help="--detector yolo: image size")
     ap.add_argument("--no-pdf", action="store_true")
@@ -359,9 +356,6 @@ def main() -> int:
     ap.add_argument("--max-label-reads", type=int, default=30,
                     help=f"sim with --label-reader java: cost guard; cut further so that a run sends at most {OPENAI_REQUEST_CAP} OpenAI requests")
     a = ap.parse_args()
-    if a.dino_margin is None:
-        from ssp.detector import DINO_MARGIN
-        a.dino_margin = DINO_MARGIN
     if a.label_reader == "java" and (a.label_runs < 1 or label_reads_within_cap(a.label_runs, a.max_label_reads) < 1):
         ap.error(f"--label-runs {a.label_runs}: not one label can be read within {OPENAI_REQUEST_CAP} OpenAI requests (use 1 to 4)")
     out = Path(a.out)

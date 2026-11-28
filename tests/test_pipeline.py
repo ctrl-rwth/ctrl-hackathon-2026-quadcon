@@ -223,28 +223,31 @@ def test_appearance_fields_that_two_looks_contradict_stay_open():
 
 
 # ------------------------------------------------------------------ Grounding DINO boxes -> ladders
-def test_the_words_of_the_prompt_are_found_among_the_tokens():
-    from ssp.detector import word_tokens
-    tokens = ["[CLS]", "ladder", ".", "stair", "##case", ".", "[SEP]"]
-    assert word_tokens(tokens, ("ladder", "staircase")) == {"ladder": [1], "staircase": [3, 4]}
-    with pytest.raises(ValueError, match="expected 2"):
-        word_tokens(["[CLS]", "ladder", ".", "[SEP]"], ("ladder", "staircase"))
-
-
-def test_a_dino_box_is_a_ladder_only_if_ladder_beats_staircase_by_the_margin():
-    from ssp.detector import DINO_MARGIN, DINO_NMS_IOU, iou, keep_ladders
-    assert DINO_NMS_IOU == 0.5 and iou((0, 0, 10, 10), (0, 0, 10, 10)) == 1.0 and iou((0, 0, 10, 10), (10, 0, 20, 10)) == 0.0
+def test_a_dino_candidate_is_dropped_only_if_a_staircase_box_on_the_same_thing_scores_higher():
+    from ssp.detector import DINO_MATCH_IOU, DINO_NMS_IOU, DINO_OTHER_FLOOR, DINO_THRESHOLD, iou, keep_ladders, merge_boxes
+    assert DINO_NMS_IOU == 0.5 and DINO_MATCH_IOU == 0.5 and DINO_OTHER_FLOOR <= DINO_THRESHOLD
+    assert iou((0, 0, 10, 10), (0, 0, 10, 10)) == 1.0 and iou((0, 0, 10, 10), (10, 0, 20, 10)) == 0.0
     assert abs(iou((0, 0, 10, 10), (5, 0, 15, 10)) - 1 / 3) < 1e-9                  # 50 of 150
-    boxes = [(0, 0, 100, 200),      # a ladder, clearly
+    boxes = [(0, 0, 100, 200),      # a ladder
              (5, 0, 100, 200),      # the same ladder again, weaker: merged
-             (300, 0, 400, 200),    # both words alike: ladder by 0.03 only
-             (600, 0, 700, 200),    # a staircase
-             (602, 0, 700, 200)]    # a "ladder" box on the staircase, weaker than the staircase box: merged into it
-    ladder = [0.80, 0.60, 0.55, 0.30, 0.60]
-    stairs = [0.40, 0.30, 0.52, 0.70, 0.20]
-    found, rows = keep_ladders(boxes, ladder, stairs, margin=0.05)
-    assert [(d.box, d.conf) for d in found] == [((0.0, 0.0, 100.0, 200.0), 0.80)]
-    assert [r["fate"].split(":")[0] for r in rows] == ["ladder", "merged into a better box", "not a ladder", "not a ladder", "merged into a better box"]
-    assert rows[2]["ladder"] == 0.55 and rows[2]["staircase"] == 0.52             # both scores are reported for every box
-    assert [d.conf for d in keep_ladders(boxes, ladder, stairs, margin=0.0)[0]] == [0.80, 0.55]
-    assert DINO_MARGIN == 0.05 and keep_ladders([], [], []) == ([], [])
+             (300, 0, 400, 200),    # the staircase, which "ladder ." also boxes
+             (600, 0, 700, 200),    # a ladder with a weaker staircase box on it
+             (900, 0, 1000, 200)]   # a ladder next to a strong staircase box that barely touches it
+    scores = [0.80, 0.60, 0.55, 0.70, 0.60]
+    assert merge_boxes(boxes, scores) == [0, 3, 4, 2]
+    stairs = [(298, 0, 400, 200), (600, 0, 700, 190), (990, 0, 1200, 200)]
+    stair_scores = [0.75, 0.65, 0.90]
+    found, rows = keep_ladders(boxes, scores, stairs, stair_scores)
+    assert [(d.box[0], d.conf) for d in found] == [(0.0, 0.80), (600.0, 0.70), (900.0, 0.60)]      # best first
+    assert [r["fate"] for r in rows] == ["ladder", "merged into a better box", "staircase", "ladder", "ladder"]
+    # Both scores are reported for every candidate; 0 = no staircase box overlaps it enough.
+    assert [(r["ladder"], r["staircase"]) for r in rows] == [(0.8, 0.0), (0.6, 0.0), (0.55, 0.75), (0.7, 0.65), (0.6, 0.0)]
+
+
+def test_a_staircase_box_that_covers_half_of_a_candidate_and_scores_higher_drops_it():
+    from ssp.detector import keep_ladders
+    found, rows = keep_ladders([(0, 0, 100, 200)], [0.8], [(0, 100, 100, 200)], [0.95])
+    assert found == [] and rows[0]["fate"] == "staircase"
+    found, _ = keep_ladders([(0, 0, 100, 200)], [0.8], [(0, 101, 100, 200)], [0.95])       # a little less than half: not the same thing
+    assert len(found) == 1
+    assert keep_ladders([], []) == ([], []) and len(keep_ladders([(0, 0, 1, 1)], [0.9])[0]) == 1    # no staircase pass: nothing vetoes
