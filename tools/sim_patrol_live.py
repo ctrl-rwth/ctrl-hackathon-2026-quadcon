@@ -111,6 +111,10 @@ class GuardedSimBase(adapters.SimBase):
                       & (np.abs(points[:, 0]) < 3.0) & (np.abs(points[:, 1]) < 3.0)]
         LIVE["points"] = np.unique(np.round(band / 0.1), axis=0) * 0.1
         LIVE["decision"] = d
+        record_trace(r, t, d)
+        self.ticks = getattr(self, "ticks", 0) + 1
+        if self.ticks % 5 == 0:                  # 2 scans per simulated second into the 3D map
+            record_map(r, points)
 
         out = d.cmd
         if out.is_zero():
@@ -125,6 +129,161 @@ class GuardedSimBase(adapters.SimBase):
 
 
 mission.SimBase = GuardedSimBase
+
+
+# ---------------------------------------------------------------- 3D output for the web page
+# out/scene3d/map_points.ply  every LiDAR point seen so far, map frame, one per 5 cm cube
+# out/scene3d/scene.json      robot, path, ladders (found / inspected / verdict), guard; see docs/SCENE3D.md
+# Rewritten every 10 s of patrol (atomically), so a web page can poll them while the robot works.
+VOXEL_M = 0.05
+SCENE_EVERY_S = 10.0
+MAP = {"acc": np.empty((0, 3), np.int32), "new": []}
+
+
+def record_map(robot, points_body: np.ndarray) -> None:
+    base = robot.data.xpos[robot.base_id]
+    R = robot.data.xmat[robot.base_id].reshape(3, 3)
+    world = base + points_body @ R.T
+    MAP["new"].append(np.unique(np.floor(world / VOXEL_M).astype(np.int32), axis=0))
+    if len(MAP["new"]) >= 20:
+        _compact_map()
+
+
+def _compact_map() -> None:
+    if MAP["new"]:
+        MAP["acc"] = np.unique(np.concatenate([MAP["acc"], *MAP["new"]]), axis=0)
+        MAP["new"] = []
+
+
+def _write_atomic(path: Path, data: bytes) -> None:
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, path)
+
+
+def write_scene3d(out: Path, done: bool = False) -> None:
+    folder = out / "scene3d"
+    folder.mkdir(parents=True, exist_ok=True)
+    _compact_map()
+    pts = ((MAP["acc"] + 0.5) * VOXEL_M).astype("<f4")
+    header = (f"ply\nformat binary_little_endian 1.0\nelement vertex {len(pts)}\n"
+              "property float x\nproperty float y\nproperty float z\nend_header\n").encode()
+    _write_atomic(folder / "map_points.ply", header + pts.tobytes())
+    tr = LIVE.get("trace") or []
+    robot = LIVE["robot"]
+    pose = tr[-1] if tr else None
+    if done and LIVE["verdicts"]:
+        ladders = [{"id": lid, "position": [round(p[0], 2), round(p[1], 2)], "status": "decided",
+                    "verdict": v, "record": f"../ladder_{lid}.json"} for p, v, lid in LIVE["verdicts"]]
+    else:
+        found = pose["found"] if pose else []
+        ladders = [{"id": f"track-{k + 1}", "position": [round(p[0], 2), round(p[1], 2)],
+                    "status": "inspected" if any(math.dist(p, q) < 0.3 for q in LIVE["inspected"]) else "found",
+                    "verdict": None} for k, p in enumerate(found)]
+    scene = {
+        "schema": "quadcon-scene3d/1",
+        "updated": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "done": done,
+        "site": getattr(robot.site, "name", "") if robot else "",
+        "frame": "map: x, y on the floor, z up, metres; yaw in rad, counter-clockwise from +x",
+        "map_points": {"file": "map_points.ply", "voxel_m": VOXEL_M, "count": int(len(pts))},
+        "robot": None if pose is None else {
+            "t": round(pose["t"], 1), "pose": [round(pose["x"], 3), round(pose["y"], 3), round(pose["yaw"], 3)],
+            "size_m": [1.10, 0.45, 0.65], "guard_level": pose["level"], "phase": pose["phase"],
+            "goal": pose["goal"] and [round(pose["goal"][0], 2), round(pose["goal"][1], 2)]},
+        "trajectory": [[round(s["t"], 1), round(s["x"], 2), round(s["y"], 2), round(s["yaw"], 2)] for s in tr[::3]],
+        "ladders": ladders,
+        "guard": LIVE["guard"],
+        "report": {"csv": "../protocol.csv", "pdf_folder": "../pdf/", "results": "../results.json"} if done else None,
+    }
+    _write_atomic(folder / "scene.json", json.dumps(scene, indent=1).encode())
+
+
+# ---------------------------------------------------------------- replay video (top view)
+TRACE_EVERY_S = 0.3
+
+
+def record_trace(robot, t, decision):
+    """Every 0.3 s of simulated time: what the replay video needs. Cheap: no drawing here."""
+    tr = LIVE.setdefault("trace", [])
+    if tr and t - tr[-1]["t"] < TRACE_EVERY_S - 1e-6:
+        return
+    p = robot.pose
+    c, s = math.cos(p.yaw), math.sin(p.yaw)
+    pts = LIVE["points"]
+    pts = pts[::max(1, len(pts) // 250)]          # an even sample, not just the first rows
+    cells = [(p.x + c * bx - s * by, p.y + s * bx + c * by) for bx, by, _ in pts]
+    patrol = LIVE["patrol"]
+    tr.append({"t": t, "x": p.x, "y": p.y, "yaw": p.yaw, "level": decision.level, "phase": LIVE["phase"],
+               "insp": LIVE["inspecting"], "goal": LIVE["goal"], "cells": cells,
+               "found": [tuple(k.position) for k in patrol.tracks()] if patrol else [],
+               "inspected": list(LIVE["inspected"])})
+    if LIVE.get("out") and t - LIVE.get("scene_t", -1e9) >= SCENE_EVERY_S:
+        LIVE["scene_t"] = t
+        write_scene3d(LIVE["out"])
+
+
+def write_video(out: Path) -> None:
+    """patrol_replay.mp4: the whole patrol from above, 0.3 s of patrol per frame at 20 frames/s."""
+    import cv2
+    ov, tr = LIVE.get("overview"), LIVE.get("trace") or []
+    if ov is None or not tr:
+        return
+    img, campos, fovy = ov
+    base = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+    h, w = base.shape[:2]
+    f = (h / 2) / math.tan(math.radians(fovy) / 2)
+    px = lambda x, y: (int(w / 2 + f * (x - campos[0]) / campos[2]), int(h / 2 - f * (y - campos[1]) / campos[2]))
+    level_bgr = {"OK": (60, 170, 40), "SLOW": (0, 170, 240), "STOP": (40, 40, 220), "IDLE": (160, 160, 160)}
+    verdict_bgr = {"OK": (60, 170, 40), "PLEASE_CHECK": (0, 150, 240), "NOT_OK": (40, 40, 220)}
+    size = (1280, int(1280 * h / w))
+    vw = cv2.VideoWriter(str(out / "patrol_replay.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 20, size)
+
+    def body_poly(s, x0, x1, y0, y1):
+        c, sn = math.cos(s["yaw"]), math.sin(s["yaw"])
+        return np.array([px(s["x"] + c * bx - sn * by, s["y"] + sn * bx + c * by)
+                         for bx, by in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))], np.int32)
+
+    def frame_at(i, verdicts=None):
+        s = tr[i]
+        fr = base.copy()
+        pts = np.array([px(q["x"], q["y"]) for q in tr[:i + 1]], np.int32)
+        cv2.polylines(fr, [pts], False, (90, 200, 90), 2, cv2.LINE_AA)
+        for wx, wy in s["cells"]:
+            cv2.circle(fr, px(wx, wy), 2, (240, 160, 40), -1)
+        cfg = INSPECT if s["insp"] else PATROL
+        edge = BODY["half_length"]
+        overlay = fr.copy()
+        cv2.fillPoly(overlay, [body_poly(s, edge + cfg.stop_distance, edge + cfg.slow_distance, -0.4, 0.4)], (0, 200, 255))
+        cv2.fillPoly(overlay, [body_poly(s, edge, edge + cfg.stop_distance, -0.4, 0.4)], (40, 40, 230))
+        fr = cv2.addWeighted(overlay, 0.35, fr, 0.65, 0)
+        cv2.fillPoly(fr, [body_poly(s, -0.55, 0.55, -0.225, 0.225)], (245, 245, 245))
+        cv2.polylines(fr, [body_poly(s, -0.55, 0.55, -0.225, 0.225)], True, level_bgr.get(s["level"], (200, 200, 200)), 3)
+        if s["goal"]:
+            cv2.drawMarker(fr, px(*s["goal"]), (90, 220, 90), cv2.MARKER_DIAMOND, 18, 2)
+        for pos in s["found"]:
+            done = any(math.dist(pos, q) < 0.3 for q in s["inspected"])
+            cv2.circle(fr, px(*pos), 16, (230, 120, 40) if done else (0, 200, 255), 3)
+        for pos, v, lid in verdicts or []:
+            cv2.circle(fr, px(*pos), 20, verdict_bgr.get(v, (200, 200, 200)), 5)
+            cv2.putText(fr, f"{lid[-6:]} {v}", (px(*pos)[0] + 24, px(*pos)[1] + 6), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
+        lines = [f"t = {s['t']:5.0f} s   guard {s['level']}" + ("   INSPECT profile" if s["insp"] else ""),
+                 s["phase"][:80], f"ladders found {len(s['found'])}, inspected {len(s['inspected'])}"]
+        if verdicts:
+            lines = ["Patrol done. Verdicts (Java protocol):"] + [f"  {lid}: {v}" for _, v, lid in verdicts]
+        y = 40
+        for line in lines:
+            cv2.putText(fr, line, (20, y), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 0), 5, cv2.LINE_AA)
+            cv2.putText(fr, line, (20, y), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2, cv2.LINE_AA)
+            y += 36
+        return cv2.resize(fr, size)
+
+    for i in range(len(tr)):
+        vw.write(frame_at(i))
+    last = frame_at(len(tr) - 1, LIVE["verdicts"])
+    for _ in range(20 * 5):                      # hold the result for 5 s
+        vw.write(last)
+    vw.release()
 
 
 # ---------------------------------------------------------------- hook 2: all round
@@ -149,6 +308,15 @@ class LiveSimRobot(sim.robot.SimRobot):
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
         LIVE["robot"] = self
+        try:                                     # background of the replay video
+            cam = self.model.camera("overview")
+            home = (self.pose.x, self.pose.y, self.pose.yaw)
+            self.set_pose(-50.0, -50.0, 0.0)      # out of the picture: the video draws the robot itself
+            LIVE["overview"] = (self.overview(1600, 1000), tuple(cam.pos), float(cam.fovy[0]))
+            self.set_pose(*home)
+        except Exception as e:                   # no video then, the patrol still runs
+            print(f"no overview picture for the replay video: {e}")
+            LIVE["overview"] = None
 
 
 class LivePatrol(run_patrol.Patrol):
@@ -184,9 +352,15 @@ def sim_source_hook(robot):
     return CTX["source"]
 
 
-def navigator_init_hook(self, *a, **k):
-    _navigator_init(self, *a, **k)
+def navigator_init_hook(self, robot, base, grid, cfg, on_tick):
+    _navigator_init(self, robot, base, grid, cfg, on_tick)
     CTX["navi"] = self
+    # mission.run's own state (its "observe" switch) lives in on_tick's closure. Inspecting with
+    # it, as mission.run does, stops the once-a-second detector frames while at a ladder.
+    for cell in on_tick.__closure__ or ():
+        v = cell.cell_contents
+        if isinstance(v, dict) and "observe" in v and "frames" in v:
+            CTX["run_state"] = v
 
 
 def survey_points_hook(grid, start, spacing):
@@ -222,7 +396,7 @@ def inspect_found_ladders():
     for track in sorted(patrol.tracks(), key=lambda t: math.dist(t.position, here)):
         if track.track_id not in CTX["done_ids"]:
             mission._inspect(track, navi.robot, patrol, navi, CTX["source"], CTX["reader"], CTX["inspector"],
-                             CTX["cfg"], CTX["state"], CTX["stats"])
+                             CTX["cfg"], CTX.get("run_state", CTX["state"]), CTX["stats"])
 
 
 def go_to_hook(self, x, y, yaw=None):
@@ -547,6 +721,7 @@ def main() -> int:
     if a.nav == "oguz":
         mission.Navigator = _OguzNavigator
     out = Path(a.out)
+    LIVE["out"] = out
     sys.argv = ["run_patrol.py", "--source", "sim", "--site", a.site, "--out", str(out), *rest]
     result = {}
 
@@ -555,6 +730,15 @@ def main() -> int:
             result["code"] = run_patrol.main()
         finally:
             (out / "guard_report.json").write_text(json.dumps(LIVE["guard"], indent=2), encoding="utf-8")
+            LIVE["phase"] = "Writing the replay video"
+            try:
+                write_scene3d(out, done=True)
+            except Exception as e:
+                print(f"scene3d failed: {e}")
+            try:
+                write_video(out)
+            except Exception as e:
+                print(f"replay video failed: {e}")
             LIVE["phase"] = f"Done: report in {out}"
             LIVE["done"] = True
 

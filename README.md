@@ -147,7 +147,11 @@ without changing `sim/` or `ssp/`:
 - each ladder is inspected as soon as it is found (`--order as-found`), from up to 8 directions
   all around it (`--views 8`), then the robot walks on; at the end it goes home and the report is
   written. Options: `--headless`, `--nav oguz`, `--order survey-first`, and every option of
-  `tools/run_patrol.py`. Extra output: `guard_report.json` (stops, closest distance, contacts).
+  `tools/run_patrol.py`. Extra output: `guard_report.json` (stops, closest distance, contacts),
+  `patrol_replay.mp4` (the whole patrol from above, with verdicts at the end) and `scene3d/`
+  (LiDAR map as PLY + robot, path, ladders as JSON, rewritten every 10 s for a live web page:
+  see [docs/SCENE3D.md](docs/SCENE3D.md)).
+- the window needs memory: with 4 GB for Docker, use `--headless` and watch the replay video.
 
 ## Simulation: MuJoCo mock site
 
