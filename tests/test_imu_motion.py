@@ -79,3 +79,34 @@ def test_without_an_imu_the_guess_is_the_last_motion_and_at_the_start_no_motion(
     assert np.allclose(first.between, np.eye(4)) and np.allclose(first.sweep, np.eye(4))
     outside = M.motion_prior(last, 0.1, 200.0, 200.0, 200.1, up, ImuTrack(imu_rows(turning(0.5))))   # the IMU has no samples there
     assert outside.rotation_from == "last motion"
+
+
+def test_broken_imu_samples_are_ignored():
+    imu = ImuTrack(imu_rows(turning(0.5, seconds=1.0)))
+    n, total = len(imu), imu.yaw_change(100.0, 101.0)
+    imu.add(101.01, [0, 0, 0, 1], [float("nan"), 0, 0], [0, 0, 9.81])
+    imu.add(100.5, [0, 0, 0, 1], [0, 0, 0.5], [0, 0, 9.81])                      # older than the last one
+    assert len(imu) == n and imu.yaw_change(100.0, 101.0) == pytest.approx(total)
+    imu.add(101.01, [0, 0, 0, 1], [0, 0, 0.5], [0, 0, 9.81])
+    assert len(imu) == n + 1
+
+
+def test_old_samples_are_forgotten_when_asked():
+    imu = ImuTrack(keep_s=5.0)
+    for k in range(4000):                                                       # 40 s at 100 Hz
+        imu.add(100.0 + 0.01 * k, [0, 0, 0, 1], [0, 0, 0.2], [0, 0, 9.81])
+    assert len(imu) < 2500 and imu.stamps[0] > 120.0
+    assert imu.yaw_change(139.0, 139.5) == pytest.approx(0.1, abs=1e-6) and imu.yaw_change(101.0, 101.5) is None
+
+
+def test_a_scan_without_point_times_is_cropped_but_not_unbent():
+    pytest.importorskip("kiss_icp")
+    from kiss_icp.preprocess import Preprocessor
+    pre = Preprocessor(20.0, 0.6, True, 0)
+    pts = np.array([[1.0, 0.0, 0.0], [0.1, 0.0, 0.0], [5.0, 2.0, 0.5], [50.0, 0.0, 0.0]])       # one too near, one too far
+    turning_motion = M.pose_from_2d(0.05, 0.0, 0.1)
+    same_time = M.unbend(pre, pts, np.full(4, 123.4), turning_motion)                      # would divide 0 by 0 inside KISS-ICP
+    assert same_time.shape == (2, 3) and np.allclose(np.sort(same_time[:, 0]), [1.0, 5.0])
+    timed = M.unbend(pre, pts, np.array([0.0, 0.03, 0.06, 0.1]), turning_motion)
+    assert timed.shape == (2, 3) and not np.allclose(np.sort(timed[:, 0]), [1.0, 5.0])     # the early point was moved
+    assert M.unbend(pre, np.zeros((0, 3)), np.zeros(0), turning_motion).shape == (0, 3)

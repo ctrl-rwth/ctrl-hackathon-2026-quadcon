@@ -1,4 +1,4 @@
-"""Scan-to-map localisation against a fixed map, on a synthetic room."""
+"""Scan-to-map localisation against a fixed map, on a synthetic room. No simulator involved."""
 import math
 
 import numpy as np
@@ -7,198 +7,199 @@ import pytest
 pytest.importorskip("kiss_icp")
 
 from ssp import localize as Z  # noqa: E402
+from ssp import mapping  # noqa: E402
+from ssp import motion as M  # noqa: E402
+from ssp.imu import ImuTrack  # noqa: E402
 
-RNG = np.random.default_rng(7)
-LIDAR_Z = 0.72
+from .synthetic import LIDAR_Z, PERIOD, imu_rows, patch, room, skewed_scan, turning_drive, write_run  # noqa: E402
 
-
-def patch(origin, a, b, step=0.05):
-    """Points on the parallelogram origin + s a + t b, one every `step` metres."""
-    na, nb = max(2, int(np.linalg.norm(a) / step)), max(2, int(np.linalg.norm(b) / step))
-    s, t = np.meshgrid(np.linspace(0, 1, na), np.linspace(0, 1, nb))
-    return np.asarray(origin, float) + np.outer(s.ravel(), a) + np.outer(t.ravel(), b)
+T0 = 100.0
 
 
-def room(extra=()):
-    """An 8 x 6 m room, 2.5 m high, with two boxes that make it look different from every side."""
-    parts = [patch([0, 0, 0], [8, 0, 0], [0, 6, 0]),                                       # floor
-             patch([0, 0, 0], [8, 0, 0], [0, 0, 2.5]), patch([0, 6, 0], [8, 0, 0], [0, 0, 2.5]),
-             patch([0, 0, 0], [0, 6, 0], [0, 0, 2.5]), patch([8, 0, 0], [0, 6, 0], [0, 0, 2.5]),
-             patch([2.0, 4.0, 0], [1.0, 0, 0], [0, 0, 1.2]), patch([2.0, 4.0, 0], [0, 1.0, 0], [0, 0, 1.2]),
-             patch([3.0, 4.0, 0], [0, 1.0, 0], [0, 0, 1.2]), patch([2.0, 5.0, 0], [1.0, 0, 0], [0, 0, 1.2]),
-             patch([6.0, 1.0, 0], [0.6, 0, 0], [0, 0, 0.9]), patch([6.0, 1.0, 0], [0, 0.8, 0], [0, 0, 0.9]),
-             *extra]
-    return np.vstack(parts)
+def at(x, y, yaw):
+    return M.pose_from_2d(x, y, yaw, LIDAR_Z)
 
 
-def scan_from(world, x, y, yaw, noise=0.01, keep=0.25):
-    """What a LiDAR at (x, y, LIDAR_Z) facing `yaw` returns from `world`: a random share of the
-    points, in the LiDAR frame, with noise. (Everything is visible: good enough for registration.)"""
-    pts = world[RNG.random(len(world)) < keep]
-    pose = Z.pose_from_2d(x, y, yaw, LIDAR_Z)
-    local = (pts - pose[:3, 3]) @ pose[:3, :3]
-    return local + RNG.normal(0, noise, local.shape), pose
+def scans_along(path, rng, world=None):
+    """(xyz, time of each point, pose at the end) for a drive along `path`, one pose per PERIOD."""
+    world = room() if world is None else world
+    for k, (a, b) in enumerate(zip(path, path[1:])):
+        xyz, s = skewed_scan(world, a, b, rng)
+        yield xyz, T0 + (k + s) * PERIOD, at(*b)
+
+
+def standing(x, y, yaw, n=1):
+    return [(x, y, yaw)] * (n + 1)
 
 
 @pytest.fixture(scope="module")
-def localizer():
-    return Z.MapLocalizer(Z.build_map([room()]))
+def matcher():
+    return Z.ScanMatcher(room())
 
 
-def test_pose_helpers():
-    T = Z.pose_from_2d(1.0, 2.0, 0.5, 0.7)
-    assert Z.pose_to_2d(T) == pytest.approx((1.0, 2.0, 0.5))
-    metres, degrees = Z.pose_difference(T, Z.pose_from_2d(1.3, 2.4, 0.5 + math.radians(10), 0.7))
-    assert metres == pytest.approx(0.5) and degrees == pytest.approx(10.0)
-    assert np.allclose(Z.rotation_from_vector([0.0, 0.0, 0.3]), Z.pose_from_2d(0, 0, 0.3)[:3, :3])
-    assert np.array_equal(Z.rotation_from_vector(np.zeros(3)), np.eye(3))
-    R = Z.rotation_from_vector([0.1, -0.2, 0.3])
-    assert np.allclose(R @ R.T, np.eye(3)) and np.linalg.det(R) == pytest.approx(1.0)
-
-
-def test_a_scan_is_placed_from_a_guess_that_is_off(localizer):
-    scan, truth = scan_from(room(), 4.0, 2.5, 0.6)
-    fix = localizer.locate(scan, Z.pose_from_2d(4.15, 2.4, 0.6 + math.radians(6), LIDAR_Z))
-    metres, degrees = Z.pose_difference(truth, fix.pose)
+def test_a_scan_is_placed_from_a_guess_that_is_off(matcher):
+    rng = np.random.default_rng(1)
+    xyz, _, truth = next(scans_along(standing(4.0, 2.5, 0.6), rng))
+    match = matcher.locate(xyz, at(4.15, 2.4, 0.6 + math.radians(6)))
+    metres, degrees = M.pose_difference(truth, match.pose)
     assert metres < 0.02 and degrees < 0.5
-    assert fix.inlier_share > 0.9 and fix.mean_residual_m < 0.04
-    assert fix.jump_m == pytest.approx(math.hypot(0.15, 0.1), abs=0.03) and fix.jump_deg == pytest.approx(6.0, abs=0.7)
-    assert Z.Limits().why_bad(fix) == ""
+    assert match.inlier_share > 0.9 and match.mean_residual_m < 0.04 and match.fit_m < 0.04
+    rough = matcher.locate(xyz, at(4.15, 2.4, 0.6), quality=False)
+    assert rough.inlier_share == 0.0 and math.isnan(rough.mean_residual_m)      # not measured, on request
 
 
-def test_the_map_is_not_changed_by_locating(localizer):
-    before = localizer.points.copy()
-    stranger = patch([20, 20, 0], [3, 0, 0], [0, 0, 2])                       # something the map does not contain
-    for k in range(5):
-        scan, _ = scan_from(np.vstack([room(), stranger]), 3.0 + 0.3 * k, 3.0, 0.2 * k)
-        localizer.locate(scan, Z.pose_from_2d(3.0 + 0.3 * k, 3.0, 0.2 * k, LIDAR_Z))
-    assert np.array_equal(before, localizer.points)
-    assert np.array_equal(before, np.asarray(localizer._map.point_cloud()).astype(np.float32))
-
-
-def test_a_scan_of_another_place_has_low_quality_and_is_refused(localizer):
-    elsewhere = np.vstack([patch([0, 0, 0], [5, 0, 0], [0, 3, 0]), patch([0, 0, 0], [5, 0, 0], [0, 0, 2.5]),
-                           patch([0, 3, 0], [5, 0, 0], [0, 0, 2.5]), patch([1.5, 0, 0], [0, 3, 0], [0, 0, 2.5])])
-    scan, _ = scan_from(elsewhere, 3.5, 1.5, 0.0)
-    fix = localizer.locate(scan, Z.pose_from_2d(4.0, 3.0, 0.0, LIDAR_Z))
-    assert fix.inlier_share < 0.6
-    assert "matches the map" in Z.Limits().why_bad(fix)
+def test_the_map_is_never_changed(matcher):
+    before = matcher.points.copy()
+    rng = np.random.default_rng(2)
+    stranger = patch([20, 20, 0], [3, 0, 0], [0, 0, 2])                         # something the map does not contain
+    loc = Z.Localizer(matcher, at(3.0, 3.0, 0.0))
+    for xyz, t, _ in scans_along([(3.0 + 0.05 * k, 3.0, 0.1 * k) for k in range(8)], rng, np.vstack([room(), stranger])):
+        loc.update(xyz, t)
+    assert loc.valid_count == 7
+    assert np.array_equal(before, matcher.points)
+    assert np.array_equal(before, np.asarray(matcher._map.point_cloud()).astype(np.float32))
 
 
 def test_limits_name_what_is_wrong():
-    good = dict(pose=np.eye(4), inlier_share=0.9, mean_residual_m=0.02, n_points=900, jump_m=0.03, jump_deg=1.0)
     lim = Z.Limits()
-    assert lim.why_bad(Z.Fix(**good)) == ""
-    assert "scan points" in lim.why_bad(Z.Fix(**{**good, "n_points": 50}))
-    assert "matches the map" in lim.why_bad(Z.Fix(**{**good, "inlier_share": 0.4}))
-    assert "off on average" in lim.why_bad(Z.Fix(**{**good, "mean_residual_m": 0.08}))
-    assert "off on average" in lim.why_bad(Z.Fix(**{**good, "mean_residual_m": float("nan")}))
-    assert "can move" in lim.why_bad(Z.Fix(**{**good, "jump_m": 0.3}))
-    assert "can move" in lim.why_bad(Z.Fix(**{**good, "jump_deg": 15.0}))
-    assert lim.why_bad(Z.Fix(**{**good, "jump_m": 0.3, "jump_deg": 15.0}), first=True) == ""      # a start pose may be that wrong
-    assert "can move" in lim.why_bad(Z.Fix(**{**good, "jump_m": 0.8}), first=True)
+    good = Z.Match(np.eye(4), 0.95, 0.02, 900)
+    why = lambda m=good, jump=(0.03, 1.0), searching=False, imu=True, usual=None: lim.why_bad(m, *jump, searching, imu, usual)
+    assert why() == ""
+    assert "scan points" in why(Z.Match(np.eye(4), 0.95, 0.02, 20))
+    assert "off on average" in why(Z.Match(np.eye(4), 0.95, 0.08, 900)) and "off on average" in why(Z.Match(np.eye(4), 0.95, float("nan"), 900))
+    assert "more than the robot can have moved" in why(jump=(0.3, 1.0)) and "more than the robot" in why(jump=(0.03, 8.0))
+    assert why(jump=(0.03, 8.0), imu=False) == ""                               # without the IMU the guess may be that far off
+    assert why(jump=(0.4, 15.0), searching=True) == "" and "more than the robot" in why(jump=(0.8, 5.0), searching=True)
 
 
-def test_the_tracker_follows_a_moving_robot_and_corrects_a_wrong_start(localizer):
-    world = room()
-    tracker = Z.PoseTracker(localizer, Z.pose_from_2d(2.2 + 0.15, 2.0 - 0.13, math.radians(10), LIDAR_Z), deskew=False)
-    worst = 0.0
-    for k in range(25):                                                     # 6 cm and 2 deg per scan
-        x, y, yaw = 2.2 + 0.06 * k, 2.0 + 0.02 * k, math.radians(2.0 * k)
-        scan, truth = scan_from(world, x, y, yaw)
-        fix = tracker.update(scan, np.zeros(len(scan)))
-        assert fix.ok, fix.why
-        if k >= 2:
-            worst = max(worst, Z.pose_difference(truth, tracker.pose)[0])
-    assert worst < 0.03 and tracker.refused == 0
+def test_the_inlier_test_is_relative_to_what_is_usual_in_the_place():
+    lim = Z.Limits()
+    share = lambda v, usual: lim.why_bad(Z.Match(np.eye(4), v, 0.02, 900), 0.0, 0.0, False, True, usual)
+    assert share(0.80, None) == "" and "matches the map" in share(0.55, None)   # nothing usual yet: only the floor
+    assert "85 % needed here" in share(0.80, 1.00)                              # the simulated site: 0.80 is a drop
+    assert share(0.78, 0.89) == ""                                              # the organisers' hall: 0.78 is normal
+    assert "matches the map" in share(0.70, 0.89)
+    assert "60 % needed here" in share(0.55, 0.65)                              # never below the floor
 
 
-def test_a_refused_fix_leaves_the_pose_where_it_was(localizer):
-    world = room()
-    start = Z.pose_from_2d(4.0, 3.0, 0.0, LIDAR_Z)
-    tracker = Z.PoseTracker(localizer, start, deskew=False)
-    scan, _ = scan_from(world, 4.0, 3.0, 0.0)
-    assert tracker.update(scan, np.zeros(len(scan))).ok
-    before = tracker.pose.copy()
-    junk = RNG.uniform(-6, 6, (4000, 3))                                    # nothing the map knows
-    fix = tracker.update(junk, np.zeros(len(junk)))
-    assert not fix.ok and fix.why
-    assert np.array_equal(tracker.pose, before) and np.array_equal(tracker.delta, np.eye(4)) and tracker.refused == 1
-    scan, truth = scan_from(world, 4.03, 3.0, 0.0)                          # the next real scan is taken again
-    assert tracker.update(scan, np.zeros(len(scan))).ok
-    assert Z.pose_difference(truth, tracker.pose)[0] < 0.03
+def test_a_drive_with_turns_is_followed_with_the_imu_and_worse_without(matcher):
+    path = turning_drive()
+    truth_yaw = [p[2] for p in path[1:]]
+
+    def run(imu):
+        loc = Z.Localizer(matcher, at(*path[0]), imu)
+        errors, fixes = [], []
+        for (xyz, t, truth), yaw in zip(scans_along(path, np.random.default_rng(3)), truth_yaw):
+            f = loc.update(xyz, t)
+            fixes.append(f)
+            assert f.valid, f.why
+            assert M.pose_difference(truth, f.pose)[0] < 0.05 and f.stamp == pytest.approx(t.max())
+            errors.append(abs(math.degrees(M.wrap(f.yaw - yaw))))
+        return errors, fixes
+
+    with_imu, fixes = run(ImuTrack(imu_rows(path, T0)))
+    assert max(with_imu) < 0.5
+    assert fixes[0].searching and not fixes[1].searching and {f.rotation_from for f in fixes} == {"imu"}
+    assert all(f.runtime_ms > 0 and f.age_s == 0 for f in fixes)
+    assert (fixes[5].x, fixes[5].y) == pytest.approx(path[6][:2], abs=0.05)
+    without, fixes = run(None)
+    assert {f.rotation_from for f in fixes} == {"last motion"}
+    assert max(without) > 2 * max(with_imu)                                     # where a turn starts, stops or reverses
 
 
-def test_too_few_points_and_an_empty_map():
+def test_an_invalid_fix_keeps_the_last_valid_pose_and_says_how_old_it_is(matcher):
+    rng = np.random.default_rng(4)
+    path = standing(4.0, 3.0, 0.0, n=2) + [(4.0 + 0.05 * k, 3.0, 0.07 * k) for k in range(1, 6)]
+    scans = list(scans_along(path, rng))
+    loc = Z.Localizer(matcher, at(4.0, 3.0, 0.0), ImuTrack(imu_rows(path, T0)))
+    for xyz, t, _ in scans[:2]:
+        assert loc.update(xyz, t).valid
+    before = loc.pose.copy()
+    for k in (2, 3, 4):                                                         # the robot moves on, the scans are junk
+        junk = rng.uniform(-6, 6, (4000, 3))
+        f = loc.update(junk, scans[k][1][:4000])
+        assert not f.valid and "matches the map" in f.why
+        assert np.array_equal(f.pose, before) and np.array_equal(loc.pose, before)       # nothing is extrapolated
+        assert f.age_s == pytest.approx((k - 1) * PERIOD, abs=0.01)
+    xyz, t, truth = scans[5]                                                    # a real scan again: found by searching
+    f = loc.update(xyz, t)
+    assert f.valid and f.searching and f.age_s == 0 and loc.invalid_count == 3
+    metres, degrees = M.pose_difference(truth, f.pose)
+    assert metres < 0.04 and degrees < 0.6
+    xyz, t, truth = scans[6]
+    assert not loc.update(xyz, t).searching
+
+
+def test_before_any_valid_fix_the_age_is_infinite(matcher):
+    loc = Z.Localizer(matcher, at(4.0, 3.0, 0.0))
+    f = loc.update(np.random.default_rng(5).uniform(-6, 6, (4000, 3)), np.full(4000, T0))
+    assert not f.valid and f.age_s == float("inf") and np.allclose(f.pose, at(4.0, 3.0, 0.0))
+    empty = loc.update(np.zeros((0, 3)), np.zeros(0))
+    assert not empty.valid and "scan points" in empty.why
+
+
+@pytest.mark.parametrize("dx, dy, dyaw", [(0.2, 0.0, 10), (0.0, -0.2, -10), (-0.14, 0.14, 10), (0.14, -0.14, -10), (0.4, 0.0, 15)])
+def test_a_wrong_start_pose_is_corrected(matcher, dx, dy, dyaw):
+    xyz, t, truth = next(scans_along(standing(4.0, 3.0, 0.0), np.random.default_rng(6)))
+    loc = Z.Localizer(matcher, at(4.0 + dx, 3.0 + dy, math.radians(dyaw)))
+    f = loc.update(xyz, t)
+    assert f.valid and f.searching, f.why
+    metres, degrees = M.pose_difference(truth, f.pose)
+    assert metres < 0.03 and degrees < 0.5
+    assert f.jump_m == pytest.approx(math.hypot(dx, dy), abs=0.04) and f.jump_deg == pytest.approx(abs(dyaw), abs=0.7)
+
+
+def test_a_start_pose_that_is_far_off_is_refused_not_guessed(matcher):
+    xyz, t, _ = next(scans_along(standing(4.0, 3.0, 0.0), np.random.default_rng(7)))
+    for dx, dyaw in ((1.5, 0), (0.0, 60), (1.0, 40)):
+        loc = Z.Localizer(matcher, at(4.0 + dx, 3.0, math.radians(dyaw)))
+        f = loc.update(xyz, t)
+        assert not f.valid and f.why
+
+
+def test_poses_from_a_file_and_points_that_are_not_numbers_do_not_crash_it(matcher):
+    """Seven decimals are not a rotation matrix any more, and the C++ below aborts the process on one."""
+    rounded = np.round(at(4.0, 3.0, 0.3) @ M.pose_from_2d(0, 0, 0) @ np.block([[M.rotation_from_vector([0.01, -0.02, 0.0]), np.zeros((3, 1))], [np.zeros((1, 3)), 1]]), 7)
+    assert not np.allclose(rounded[:3, :3] @ rounded[:3, :3].T, np.eye(3), atol=1e-12)
+    assert np.allclose(M.proper_pose(rounded)[:3, :3] @ M.proper_pose(rounded)[:3, :3].T, np.eye(3), atol=1e-12)
+    xyz, t, truth = next(scans_along(standing(4.0, 3.0, 0.3), np.random.default_rng(8)))
+    xyz[::50] = np.nan                                                          # "no return"
+    f = Z.Localizer(matcher, rounded).update(xyz, t)
+    assert f.valid and M.pose_difference(truth, f.pose)[0] < 0.03
     with pytest.raises(ValueError):
-        Z.MapLocalizer(np.zeros((0, 3)))
-    loc = Z.MapLocalizer(Z.build_map([room()]))
-    fix = loc.locate(np.zeros((0, 3)), np.eye(4))
-    assert fix.n_points == 0 and "scan points" in Z.Limits().why_bad(fix)
+        M.proper_pose(np.full((4, 4), np.nan))
+    with pytest.raises(ValueError):
+        Z.Localizer(matcher, np.eye(3))
 
 
-def skewed_scan(world, start, end, keep=0.25, noise=0.01):
-    """A revolution taken while the LiDAR moves from pose `start` to pose `end` at a steady
-    rate: every point is in the LiDAR frame of the moment it was measured. Returns xyz, t."""
-    pts = world[RNG.random(len(world)) < keep]
-    s = RNG.random(len(pts))
-    (x0, y0, a0), (x1, y1, a1) = start, end
-    x, y, a = x0 + s * (x1 - x0), y0 + s * (y1 - y0), a0 + s * (a1 - a0)
-    dx, dy = pts[:, 0] - x, pts[:, 1] - y
-    local = np.column_stack([np.cos(a) * dx + np.sin(a) * dy, -np.sin(a) * dx + np.cos(a) * dy, pts[:, 2] - LIDAR_Z])
-    return local + RNG.normal(0, noise, local.shape), 0.1 * s
+def test_a_second_drive_is_localised_in_the_map_of_the_first(tmp_path):
+    """Mapping and localisation together: the map of one drive, another drive along the same path."""
+    path = turning_drive()
+    built = mapping.build(mapping.Run.load(write_run(tmp_path / "teach", room(), path, np.random.default_rng(9), t0=T0)))
+    second = mapping.Run.load(write_run(tmp_path / "again", room(), path, np.random.default_rng(10), t0=T0))
+    loc = Z.Localizer.from_map(built, imu=second.imu)
+    x0, y0, a0 = path[0]
+    worst = 0.0
+    for scan, (x, y, a) in zip(second.scans(), path[1:]):
+        f = loc.update(scan.xyz, scan.t)
+        assert f.valid, f.why
+        c, s = math.cos(a0), math.sin(a0)
+        in_map = (c * (x - x0) + s * (y - y0), -s * (x - x0) + c * (y - y0))     # the map starts where the drive started
+        worst = max(worst, math.hypot(f.x - in_map[0], f.y - in_map[1]))
+    assert worst < 0.04 and loc.invalid_count == 0
+    assert Z.Localizer.pose_on_floor(1.0, 2.0, 0.5, 0.72)[:3, 3] == pytest.approx([1.0, 2.0, 0.72])
 
 
-def turn_between(a, b):
-    """What a perfect gyroscope reports for the interval from pose a to pose b."""
-    return Z.pose_from_2d(0.0, 0.0, b[2] - a[2])[:3, :3]
-
-
-def drive(localizer, path, gyro: bool):
-    """Track along the path. Returns the tracker and the heading error after every scan, degrees."""
-    world = room()
-    tracker = Z.PoseTracker(localizer, Z.pose_from_2d(*path[0], LIDAR_Z))
-    errors = []
-    for a, b in zip(path, path[1:]):
-        xyz, t = skewed_scan(world, a, b)
-        tracker.update(xyz, t, turn_between(a, b) if gyro else None)
-        metres, degrees = Z.pose_difference(Z.pose_from_2d(*b, LIDAR_Z), tracker.pose)
-        assert metres < 0.05
-        errors.append(degrees)
-    return tracker, errors
-
-
-def turning_path():
-    """Stand, turn left at 5 deg per scan while moving, then turn right: at both changes the
-    motion of the previous scan is the wrong thing to deskew with."""
-    step = math.radians(5.0)
-    path = [(4.0, 3.0, 0.0)] * 3
-    path += [(4.0 + 0.05 * k, 3.0, k * step) for k in range(1, 5)]
-    path += [(4.2 + 0.05 * k, 3.0, (4 - k) * step) for k in range(1, 5)]
-    return path
-
-
-def test_with_the_turn_from_a_gyroscope_a_turn_that_starts_and_reverses_is_followed(localizer):
-    tracker, errors = drive(localizer, turning_path(), gyro=True)
-    assert max(errors) < 0.5 and tracker.refused == 0
-
-
-def test_without_a_gyroscope_steady_motion_is_followed_but_a_change_of_motion_costs_accuracy(localizer):
-    steady = [(3.0, 3.0, 0.0)] * 3 + [(3.0 + 0.05 * k, 3.0, math.radians(2.0 * k)) for k in range(1, 10)]
-    tracker, errors = drive(localizer, steady, gyro=False)
-    assert max(errors[-5:]) < 0.5 and tracker.refused == 0          # once the motion is steady
-    _, with_gyro = drive(localizer, turning_path(), gyro=True)
-    _, without = drive(localizer, turning_path(), gyro=False)
-    assert max(without) > 2 * max(with_gyro)                         # where the turn starts and where it reverses
-
-
-def test_a_start_pose_that_is_twenty_centimetres_and_ten_degrees_off_is_corrected(localizer):
-    world = room()
-    for dx, dy, dyaw in ((0.2, 0.0, 10), (0.0, -0.2, -10), (-0.14, 0.14, 10)):
-        tracker = Z.PoseTracker(localizer, Z.pose_from_2d(4.0 + dx, 3.0 + dy, math.radians(dyaw), LIDAR_Z))
-        xyz, t = skewed_scan(world, (4.0, 3.0, 0.0), (4.0, 3.0, 0.0))
-        fix = tracker.update(xyz, t)
-        assert fix.ok, fix.why
-        metres, degrees = Z.pose_difference(Z.pose_from_2d(4.0, 3.0, 0.0, LIDAR_Z), tracker.pose)
-        assert metres < 0.03 and degrees < 0.6
-        assert np.array_equal(tracker.delta, np.eye(4))        # the correction of the start pose is not a motion
+def test_the_start_pose_is_given_as_words_or_as_numbers():
+    """config/nav.yaml, `localisation.start_pose`, or a command line."""
+    from ssp import gridmap
+    poses = np.array([at(0.0, 0.0, 0.0), at(2.0, 1.0, 0.5)])
+    built = mapping.Map(np.zeros((0, 3), np.float32), gridmap.GridMap((0.0, 0.0), np.zeros((1, 1), np.uint8)), poses[0], LIDAR_Z,
+                        np.array([0.0, 1.0]), poses)
+    assert np.allclose(Z.start_pose("map-start", built), poses[0]) and np.allclose(Z.start_pose(["map-end"], built), poses[1])
+    given = Z.start_pose([1.0, 2.0, 90], built)
+    assert M.pose_to_2d(given) == pytest.approx((1.0, 2.0, math.pi / 2)) and given[2, 3] == pytest.approx(LIDAR_Z)
+    assert np.allclose(Z.start_pose(("1.0", "2.0", "90"), built), given)        # from a command line: strings
+    for bad in ("somewhere", [1.0, 2.0], None):
+        with pytest.raises(ValueError):
+            Z.start_pose(bad, built)

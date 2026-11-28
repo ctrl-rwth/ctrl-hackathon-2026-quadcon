@@ -24,7 +24,7 @@ The map frame starts on the floor under the LiDAR at the first scan; no extrinsi
 
 | Test | Required | Measured |
 |---|---|---|
-| Site `default`: occupied cells within 0.2 m of a true obstacle | 95 % | **100 %** of 2790 cells |
+| Site `default`: occupied cells within 0.2 m of a true obstacle | 95 % | **100 %** of 2825 cells |
 | Real bag: end pose to start pose | under 0.3 m | **0.26 m** |
 
 The 0.2 m is now the exact distance from the cell centre to the nearest footprint of the
@@ -81,3 +81,117 @@ the real one is unknown, so the stack must not depend on it, and now it cannot.
 
 The step 1 numbers above were measured again with this IMU. With the exact gyroscope they
 were 0.031 / 0.224 m and 0.22 / 1.63 deg: the realistic errors change nothing that matters.
+
+Both acceptance tests of step 1 were run again on 28 Nov after a power cut, from a clean copy of
+the commit: the same numbers, and a map that is identical bit for bit. (The 2790 cells that
+stood in the table above were from the run before the simulated IMU was changed.)
+
+## Step 2. Localisation: done, with one exception under (c)
+
+`ssp/localize.py`, `ssp/navconfig.py`, `config/nav.yaml`, `tools/localize_run.py`,
+`tools/score_localization.py`, `tools/start_pose_sweep.py`.
+
+```bash
+python tools/sim_teach.py out/nav/default/drive2 --site default --seed 1       # the taught loop again, other sensor noise
+python tools/localize_run.py out/nav/default/drive2 --map out/nav/default/teach/map
+python tools/score_localization.py out/nav/default/drive2 --teach out/nav/default/teach      # truth, for scoring only
+B=out/bag/rosbag2_2026_11_28-00_48_42
+python tools/build_map.py $B --end 18.15 --out $B/map_first_half
+python tools/localize_run.py $B --map $B/map_first_half --start 18.2 --start-pose map-end
+python tools/start_pose_sweep.py out/nav/default/drive2 --map out/nav/default/teach/map       # 18 minutes on 22 cores
+```
+
+Per scan: guess the motion since the last valid pose (translation as in the last interval,
+turn from the IMU, `ssp/motion.py`), unbend the scan with it, register it against the map
+with KISS-ICP's ICP from that guess, then measure the fit: the share of scan points with a
+map point within 0.10 m (inlier share) and their mean distance (mean residual). The map is
+filled once and never written to (a test compares it before and after). A fix is INVALID if
+too few points, too few inliers, inliers too far off, or a result further from the guess
+than the robot can have moved. An INVALID fix hands out the last valid pose unchanged, with
+its age; nothing is extrapolated. The start pose comes from `config/nav.yaml`
+(`localisation.start_pose`: `map-start`, `map-end` or x, y, yaw).
+
+**Acceptance**
+
+| Test | Required | Measured |
+|---|---|---|
+| (a) Simulation, site `default`, the taught loop driven again: position error | RMS under 0.10 m, largest under 0.30 m | **0.026 m / 0.174 m**; heading 0.18 / 0.94 deg; 4673 scans scored, none INVALID |
+| (b) Real bag: map from the first 18.15 s, the rest localised (181 scans) | report | inlier share: median **0.89**, 5 % of the scans below 0.79, lowest 0.77. Mean residual: median **3.8 cm**, largest 4.5 cm. INVALID: **0 of 181** |
+| (c) Time per scan on this laptop | under 100 ms | following: mean 14.9 ms, 99 % under 37 ms, slowest **65 ms** (simulation, 4673 scans); mean 20.3 ms, slowest 46 ms (bag). **The first fix: 208 ms (simulation), 213 ms (bag)** |
+| (d) Start pose wrong by 0.2 m and 10 deg | converges | **16 of 16 tries right** in simulation; no wrong pose accepted anywhere in the tables below |
+
+(c) is not met for one kind of fix, and that is by design. The first fix, and every fix after
+an INVALID one, is a search: the registration is run from the guess turned by 0, +-7 and
++-14 deg, coarse then fine, and the best fit wins. It costs ten registrations instead of one.
+(Why five starts: the comment in `ssp/localize.py` records that one registration alone settled
+in a neighbouring minimum 1.5 deg and 4 cm off in 2 of 16 tries and looked perfect to the
+limits. That was measured before the power cut and not repeated today.) During a search the
+pose is INVALID or not there yet, so the follower commands zero: the robot stands. If "under
+100 ms for every scan" is to hold without exception, the five starts can be spread over five
+scans (0.5 s until the first pose). Not done; say so if it should be.
+
+**What the numbers of (a) do and do not show.** The second drive is the same scripted tour
+with other sensor noise, so it stays on the path the map was made from. How the localiser
+does off that path is only tested in closed loop (step 6). The errors are measured in the
+map, laid onto the world with one rotation and one shift fitted over the mapping drive; the
+map's own distortion (0.032 m RMS, 0.171 m largest) is therefore part of them: the largest
+error, 0.174 m, is about what the map itself is off at its worst place.
+
+**(b) on the real bag has no truth.** What it shows: in a hall with people walking, in a map
+that is 18 s old, every scan of the second half was accepted, with 77 to 93 % of its points
+explained by the map. That is why the inlier limit is relative: a fix is refused when its
+inlier share is more than 0.15 below the median of the last 50 valid ones, or below 0.60 in
+any case. In simulation the share is 0.98 to 1.00 and a fixed limit of 0.9 would do; in the
+hall it would refuse everything.
+
+**The delay tau, for the follower (step 4).** A pose describes the END of a scan. It is ready
+after the runtime above and is then used until the next one is ready, 0.10 s later. So the
+pose in use is between 0.015 s and 0.10 s + 0.065 s = **0.17 s** old (worst case measured;
+0.07 s on average). What the robot adds between a command and its motion is not known;
+step 7 tests 0.2 s. `CONFIRM` on the robot.
+
+**(d) Where it stops converging.** The robot stands; the localiser is started from the right
+pose moved by a distance (eight directions) and turned by an angle (both ways) and given
+five scans. "Right" = within 5 cm and 1 deg of the pose found from the right start (no truth
+needed). Cells: right / refused / WRONG BUT ACCEPTED, out of 16 tries (8 or 2 or 1 in the
+first row and column).
+
+Simulation, `out/nav/default/drive2` in the map of the mapping drive:
+
+```
+registration alone: pulled in / tries
+turn \ distance       0.00 m     0.10 m     0.20 m     0.30 m     0.40 m     0.50 m     0.75 m     1.00 m
+     0 deg              1/1        8/8        8/8        8/8        8/8        8/8        8/8        8/8
+     5 deg              2/2      16/16      16/16      16/16      16/16      16/16      16/16      16/16
+    10 deg              2/2      16/16      16/16      16/16      16/16      16/16      16/16      15/16
+    15 deg              2/2      16/16      16/16      16/16      16/16      16/16      16/16      16/16
+    20 deg              2/2      16/16      16/16      16/16      16/16      16/16      16/16      14/16
+    30 deg              2/2      16/16      16/16      14/16      14/16      13/16      12/16      12/16
+    45 deg              0/2       0/16       3/16       2/16       1/16       0/16       1/16       1/16
+
+with the limits: right / refused / WRONG BUT ACCEPTED
+turn \ distance       0.00 m     0.10 m     0.20 m     0.30 m     0.40 m     0.50 m     0.75 m     1.00 m
+     0 deg            1/0/0      8/0/0      8/0/0      8/0/0      8/0/0      8/0/0      0/8/0      0/8/0
+     5 deg            2/0/0     16/0/0     16/0/0     16/0/0     16/0/0     16/0/0     0/16/0     0/16/0
+    10 deg            2/0/0     16/0/0     16/0/0     16/0/0     16/0/0     16/0/0     0/16/0     0/16/0
+    15 deg            2/0/0     16/0/0     16/0/0     16/0/0     16/0/0     15/1/0     0/16/0     0/16/0
+    20 deg            1/1/0     10/6/0     11/5/0     12/4/0     12/4/0     10/6/0     0/16/0     0/16/0
+    30 deg            0/2/0     0/16/0     0/16/0     0/16/0     0/16/0     0/16/0     0/16/0     0/16/0
+    45 deg            0/2/0     0/16/0     0/16/0     0/16/0     0/16/0     0/16/0     0/16/0     0/16/0
+```
+
+Read: without the limits the registration finds the right pose from every start up to 0.75 m
+and 20 deg off, and from most at 1 m. At 30 deg it still does from nearby starts; at 45 deg it
+does not. With the limits a start up to 0.5 m and 15 deg off always ends right. Beyond 0.5 m
+or 20 deg the first fix is refused (that is the limit `search_jump`), and at 20 deg about a
+third are refused because the correction itself is at the limit. No start in the table ended
+in a wrong pose that was accepted.
+
+The same sweep on the organisers' bag was started and stopped after 19 minutes without a
+result, to free the machine for the closed-loop runs. It is not reported here.
+
+Weak: a pose that is 0.1 m or 1 deg off fits as well as the right one, so the quality
+numbers cannot see small errors. A place that looks the same a step further on (a long
+corridor) is not told apart. The limits (`Limits`) come from one simulated site and one 36 s
+bag: `CONFIRM` on the real course.
+

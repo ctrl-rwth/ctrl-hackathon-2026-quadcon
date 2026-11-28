@@ -31,7 +31,7 @@ python tools/run_odometry.py out/bag/<name>                           # poses fr
 python tools/run_patrol.py --source bag --folder out/bag/<name> --out out/patrol/bag --date 2026-11-28
 
 python tools/run_patrol.py --source live --out out/patrol/live        # stops and lists what config/robot.yaml lacks
-python tools/teach_and_replay.py out/sim/teach --site default         # --pose truth|estimated, see 2.6
+python tools/teach_and_replay.py out/sim/teach --site default         # --pose truth|estimated, see 2.6   (removed on 28 Nov: see NAV_REPORT.md)
 python tools/sim_gallery.py out/sim/gallery
 ```
 
@@ -186,6 +186,10 @@ photos the three files put boxes on 5, 8 and 11 photos; which of them are right 
 checked.
 
 ### 2.6 Teach and replay, with localisation in the taught map (Phase 5; redone later on 28 Nov)
+
+*Later note: `tools/teach_and_replay.py` and the `PoseTracker` described here were replaced by
+the navigation stack of `NAV_REPORT.md` (`tools/sim_teach.py`, `tools/build_map.py`,
+`tools/localize_run.py`). The numbers below are those of the night; the commands no longer exist.*
 
 The replay no longer needs the simulator's pose. `ssp/localize.py` registers every LiDAR scan
 against the taught point map (KISS-ICP's `Registration.align_points_to_map` on a

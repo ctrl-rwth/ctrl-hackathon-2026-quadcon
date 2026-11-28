@@ -1,0 +1,12 @@
+# Settings of the navigation stack (NAV_REPORT.md), read by ssp/navconfig.py.
+# Only what differs per robot or per site is here. Every other number has its default and the
+# reason for it next to the code that uses it. A key that the code does not know is an error.
+
+localisation:
+  # Where the LiDAR is when the first scan arrives, in the map frame:
+  #   map-start          the robot is put on the spot where the mapping drive began (mark it on the floor)
+  #   map-end            where the mapping drive ended
+  #   [x, y, yaw_deg]    metres and degrees
+  # The first fix corrects a start that is wrong by up to 0.5 m and 20 deg and refuses a worse
+  # one (ssp/localize.py, Limits; measured in NAV_REPORT.md, step 2).
+  start_pose: map-start

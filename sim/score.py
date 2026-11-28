@@ -88,3 +88,22 @@ def grid_score(built: Map, site, frame: Frame, near_m: float = 0.2) -> dict:
     return {"occupied_cells": int(len(occ)), "free_cells": int((g.cells == gridmap.FREE).sum()),
             "occupied_within_%.1fm_of_a_true_obstacle" % near_m: float((d <= near_m).mean()) if len(d) else 0.0,
             "occupied_further_than_0.5m": int((d > 0.5).sum())}
+
+
+def localization_score(csv_path: str | Path, run: str | Path, frame: Frame) -> dict:
+    """Poses written by tools/localize_run.py against the true path of that drive. A pose in the
+    file belongs to the END of its scan. Errors include the map's own distortion."""
+    with open(csv_path, encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    est = np.array([[float(r["stamp"]), float(r["x"]), float(r["y"]), float(r["yaw"]), float(r["valid"])] for r in rows])
+    truth_all = true_lidar_poses(run)
+    inside = (est[:, 0] >= truth_all[0, 0]) & (est[:, 0] <= truth_all[-1, 0])
+    est = est[inside]
+    truth = true_at(truth_all, est[:, 0])
+    pos = np.linalg.norm(frame.to_world(est[:, 1:3]) - truth[:, :2], axis=1)
+    yaw = np.degrees(np.arctan2(np.sin(est[:, 3] + frame.turn - truth[:, 2]), np.cos(est[:, 3] + frame.turn - truth[:, 2])))
+    valid = est[:, 4] > 0
+    stat = lambda v: {"rms": float(np.sqrt((v ** 2).mean())), "max": float(np.abs(v).max())} if len(v) else {}
+    return {"scans_scored": int(len(est)), "valid": int(valid.sum()), "invalid": int((~valid).sum()),
+            "position_error_m": stat(pos[valid]), "heading_error_deg": stat(yaw[valid]),
+            "position_error_of_the_pose_given_out_while_invalid_m": stat(pos[~valid])}

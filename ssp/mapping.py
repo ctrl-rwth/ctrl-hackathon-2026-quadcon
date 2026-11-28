@@ -38,7 +38,7 @@ import numpy as np
 
 from . import gridmap
 from .imu import ImuTrack
-from .motion import motion_prior, pose_to_2d
+from .motion import motion_prior, pose_to_2d, proper_pose, unbend
 
 MAX_RANGE_M, MIN_RANGE_M = 20.0, 0.6      # as in ssp/odometry.py; nearer points are the robot itself
 VOXEL_M = 0.2                             # KISS-ICP's own rule: range / 100
@@ -148,7 +148,7 @@ class LidarOdometry:
         self._preprocessor = Preprocessor(MAX_RANGE_M, MIN_RANGE_M, True, 0)
         self._icp = Registration(max_num_iterations=500, convergence_criterion=1e-4, max_num_threads=0)
         self._local = VoxelHashMap(VOXEL_M, MAX_RANGE_M, POINTS_PER_VOXEL)
-        self.pose = np.eye(4) if start_pose is None else np.array(start_pose, float)
+        self.pose = np.eye(4) if start_pose is None else proper_pose(start_pose)
         self.imu = imu
         self._motion, self._dt, self._t = np.eye(4), None, None
         self.rotation_from: dict[str, int] = {}
@@ -160,7 +160,7 @@ class LidarOdometry:
         up = self.pose[:3, :3].T @ np.array([0.0, 0.0, 1.0])
         prior = motion_prior(self._motion, self._dt, self._t, t_start, t_end, up, self.imu)
         self.rotation_from[prior.rotation_from] = self.rotation_from.get(prior.rotation_from, 0) + 1
-        frame = np.asarray(self._preprocessor.preprocess(xyz, t, prior.sweep))
+        frame = unbend(self._preprocessor, xyz, t, prior.sweep)
         thinned = voxel_down_sample(frame, 0.5 * VOXEL_M)
         source = voxel_down_sample(thinned, 1.5 * VOXEL_M)
         sigma = self._threshold.get_threshold()
@@ -219,7 +219,8 @@ class Map:
         with open(folder / "trajectory.csv", encoding="utf-8") as f:
             for r in csv.DictReader(f):
                 stamps.append(float(r["stamp"]))
-                poses.append(np.vstack([np.array([float(r[f"T{a}{b}"]) for a in range(3) for b in range(4)]).reshape(3, 4), [0, 0, 0, 1]]))
+                T = np.vstack([np.array([float(r[f"T{a}{b}"]) for a in range(3) for b in range(4)]).reshape(3, 4), [0, 0, 0, 1]])
+                poses.append(proper_pose(T))                 # seven decimals in the file: not a rotation any more
         return cls(np.load(folder / "points.npy"), gridmap.GridMap(tuple(float(v) for v in g["origin"]), g["cells"], float(g["cell_m"])),
                    np.array(meta["start_pose"]), float(meta["lidar_height_m"]), np.array(stamps), np.array(poses).reshape(-1, 4, 4), meta)
 

@@ -60,10 +60,12 @@ class ImuTrack:
             self.add(row[0], row[1:5], row[5:8], row[8:11])
 
     def add(self, stamp: float, orientation, angular_velocity, acceleration) -> None:
-        """One sample. Samples that are not later than the last one are ignored."""
+        """One sample. Samples that are not later than the last one, or that are not numbers, are ignored."""
         if self._t and stamp <= self._t[-1]:
             return
         q, w, acc = (np.asarray(v, float) for v in (orientation, angular_velocity, acceleration))
+        if not (np.isfinite(stamp) and np.isfinite(q).all() and np.isfinite(w).all() and np.isfinite(acc).all()):
+            return                                                   # a broken sample must not poison the integral
         if np.linalg.norm(q) > 0.5:
             up = quaternion_matrix(q[None, :])[0, 2, :]              # third row of R = R^T [0, 0, 1]
             source = "orientation"

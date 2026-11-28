@@ -57,10 +57,37 @@ def rotation_vector(R: np.ndarray) -> np.ndarray:
     return axis * angle
 
 
+def proper_pose(T: np.ndarray) -> np.ndarray:
+    """The nearest true pose: the rotation part made exactly orthonormal. A pose read from a
+    file with seven decimals is not, and the C++ under KISS-ICP aborts the whole process when
+    it is handed one (seen on the organisers' bag: core dump). Raises on NaN or infinity."""
+    T = np.array(T, float)
+    if T.shape != (4, 4) or not np.isfinite(T).all():
+        raise ValueError("a pose must be a finite 4 x 4 matrix")
+    U, _, Vt = np.linalg.svd(T[:3, :3])
+    T[:3, :3] = U @ np.diag([1.0, 1.0, np.sign(np.linalg.det(U @ Vt))]) @ Vt
+    T[3] = (0.0, 0.0, 0.0, 1.0)
+    return T
+
+
 def pose_difference(a: np.ndarray, b: np.ndarray) -> tuple[float, float]:
     """(metres, degrees) between two 4 x 4 poses."""
     d = np.linalg.inv(a) @ b
     return float(np.linalg.norm(d[:3, 3])), math.degrees(float(np.linalg.norm(rotation_vector(d[:3, :3]))))
+
+
+def unbend(preprocessor, xyz: np.ndarray, t: np.ndarray, sweep: np.ndarray) -> np.ndarray:
+    """A scan cropped to the usable range and unbent ("deskewed") to the moment of its last
+    point, given the motion during its revolution. preprocessor: kiss_icp's Preprocessor.
+
+    If the points carry no usable times (all the same, as from a driver without per-point
+    time), nothing can be unbent and the scan is only cropped. Handing such times to KISS-ICP
+    divides zero by zero and its C++ then aborts the whole process."""
+    if len(xyz) == 0:
+        return np.zeros((0, 3))
+    if float(t.max() - t.min()) < 1e-6:
+        t, sweep = np.linspace(0.0, 1.0, len(t)), np.eye(4)
+    return np.asarray(preprocessor.preprocess(np.asarray(xyz, np.float64), np.asarray(t, np.float64), proper_pose(sweep)))
 
 
 @dataclass
