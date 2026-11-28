@@ -98,6 +98,20 @@ Stopping is the right reaction; on the real robot MuJoCo is not running.
 **For the jury, film the real thing too:** B2 + real wall or ladder + `guard_view` on the laptop,
 filmed together with a phone, and a tape measure showing the stop distance.
 
+## Closed loop in Oguz's site simulator
+
+`test/oguz_sim_check.py` drives the same route twice through Oguz's MuJoCo site (branch
+`oguz/sim-e2e`, real ladders, the bag's 32-ring LiDAR), without and with the guard. No ROS needed:
+
+```bash
+pip install mujoco numpy opencv-python-headless pyyaml
+PYTHONPATH=<oguz/sim-e2e checkout>:ros2_ws/src/motion_guard python ros2_ws/src/motion_guard/test/oguz_sim_check.py run.json
+```
+
+Last result (default site): without guard it hits step ladder L5 at 8.2 s and the outer wall at
+21.1 s; with guard no contact, closest 0.41 m, a column 0.23 m beside the path does not slow it,
+and a 1 s LiDAR outage stops it.
+
 ## Replay the payload rosbag
 
 Replay the payload rosbag (it has `/scan_cloud`, `/imu/data` and `/tf`, but no `/lowstate`).
