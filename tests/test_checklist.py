@@ -137,10 +137,12 @@ def test_one_required_item_changes_the_verdict(change, expected):
     assert decide(r, TODAY)[0] == expected
 
 
-def test_fittings_do_not_block_ok_but_their_defects_count():
+def test_fittings_a_camera_can_judge_must_be_seen_and_the_others_do_not_block():
+    """A ladder with rust on its fittings was marked OK in simulation while fittings were optional."""
     r = full_record("step")
+    assert decide(r, TODAY)[0] == V_OK                      # function and lubrication are open: a person's job
     r.items["FITTINGS_WEAR"] = Check(NOT_ASSESSED)
-    assert decide(r, TODAY)[0] == V_OK
+    assert decide(r, TODAY)[0] == V_CHECK
     r.items["FITTINGS_WEAR"] = Check(DEFECT, "worn hinge", 0.9, list(PHOTO))
     assert decide(r, TODAY)[0] == V_NOT_OK
 

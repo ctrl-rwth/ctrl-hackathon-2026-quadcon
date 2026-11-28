@@ -163,6 +163,13 @@ SLAB_MIN_AREA_M2 = 0.25      # horizontal area under the ladder that makes it "s
 SLAB_MIN_HEIGHT_M = 0.08     # lower level patches are not trusted either way (EUR pallet: 14.4 cm). CONFIRM
 FEET_MAX_BINS = 12           # 4 cm bins across the base: feet fill a few, a pallet's side fills many. CONFIRM
 ANGLE_MAX_WIDTH_M = 0.6      # a patch wider than this that is not clearly elongated is not a ladder's shape. CONFIRM
+# A ladder is mostly gaps: rails and rungs cover roughly half of its outline in the image. A big
+# bag, a column or a board covers all of it. Measured: see `fill` in NIGHT_REPORT.md. CONFIRM
+SOLID_FILL = 0.8             # share of the outline covered by points from which it counts as a solid surface
+# The points come from the detector's box widened on each side (for the floor next to the feet
+# and the wall beside the ladder). The ladder itself is inside the box as the detector drew it:
+# a piece with fewer than this share of its points there is something next to the ladder. CONFIRM
+CORE_MIN_SHARE = 0.5
 SLAB_CELL_M = 0.04
 PLANAR_THICKNESS_M = 0.09    # rms thickness below this = one flat ladder (leaning type). CONFIRM
 SLICE_M = 0.05               # height slices for the front-of-slice filter
@@ -263,6 +270,27 @@ class SceneMeasurement:
     normal_xyz: np.ndarray | None = None     # normal of the plane through the ladder points, pointing at the camera
     n_points: int = 0
     notes: tuple[str, ...] = ()
+    fill: float | None = None                # share of the kept points' outline in the image that they cover (None: not known)
+
+
+def outline_fill(points: np.ndarray, sample_area: float) -> float:
+    """Share of the points' outline in the image that the points cover: about 1 for a solid
+    surface, about a half for a ladder (rails and rungs with gaps between them).
+
+    points       (N, 3), optical frame, taken from a regular pixel grid
+    sample_area  area of the image that one point stands for, in normalised image coordinates
+                 ((pixel step / fx) * (pixel step / fy)); see `box_sample_area`
+
+    The outline is the smallest rectangle around the points in the image, turned to their
+    long axis. Fails to see a solid when: the solid is L-shaped or ragged (the rectangle is
+    then much larger than the thing), or many of its depth pixels are missing. In both cases
+    the answer is too low, which leaves things as they were without this test."""
+    q = points[:, :2] / points[:, 2:3]
+    c = q.mean(axis=0)
+    _, v = np.linalg.eigh(np.cov((q - c).T))
+    a, b = (q - c) @ v[:, 1], (q - c) @ v[:, 0]
+    area = float((np.percentile(a, 99.5) - np.percentile(a, 0.5)) * (np.percentile(b, 99.5) - np.percentile(b, 0.5)))
+    return float(min(1.0, len(q) * sample_area / max(area, 1e-12)))
 
 
 def _horizontal_axes(up: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -272,8 +300,25 @@ def _horizontal_axes(up: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return side, np.cross(side, up)
 
 
+def _slice_fronts(slice_id: np.ndarray, z: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """(slice ids, front range of each slice): the 5th percentile of z, at least the third nearest point."""
+    order = np.lexsort((z, slice_id))
+    sid, zs = slice_id[order], z[order]
+    starts = np.r_[0, np.nonzero(np.diff(sid))[0] + 1]
+    counts = np.diff(np.r_[starts, len(sid)])
+    return sid[starts], zs[starts + np.minimum(counts - 1, np.maximum(2, counts // 20))]
+
+
+def in_box(points: np.ndarray, box: tuple[float, float, float, float], k: tuple[float, float, float, float]) -> np.ndarray:
+    """Which points (optical frame) project into the pixel box (x0, y0, x1, y1)."""
+    fx, fy, cx, cy = k
+    u, v = points[:, 0] / points[:, 2] * fx + cx, points[:, 1] / points[:, 2] * fy + cy
+    return (u >= box[0]) & (u <= box[2]) & (v >= box[1]) & (v <= box[3])
+
+
 def segment_ladder(points: np.ndarray, heights: np.ndarray, up: np.ndarray,
-                   rng: np.random.Generator | None = None, depth_sigma=d457_depth_sigma) -> tuple[np.ndarray, dict]:
+                   rng: np.random.Generator | None = None, depth_sigma=d457_depth_sigma,
+                   core: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
     """Which of the points belong to the ladder (boolean mask), and what was removed.
 
     points       (N, 3) everything seen inside the detector's box (widened a little so that the
@@ -281,6 +326,11 @@ def segment_ladder(points: np.ndarray, heights: np.ndarray, up: np.ndarray,
     heights      (N,) height of each point above the floor
     up           unit vector pointing up, same frame
     depth_sigma  range -> standard deviation of the depth at that range, metres
+    core         (N,) bool: the point is inside the box as the detector drew it (see `in_box`).
+                 With it, "the front" is the front of what is inside that box, and a piece
+                 that lies mostly in the widened margin is not taken for the ladder. Without it
+                 a big bag that reaches into the margin, nearer than the ladder, is measured
+                 instead of the ladder (seen in simulation: 84 deg for a ladder at 68 deg).
 
     info["wall"] is a boolean mask of the points removed as wall."""
     rng = rng or np.random.default_rng(0)
@@ -327,16 +377,15 @@ def segment_ladder(points: np.ndarray, heights: np.ndarray, up: np.ndarray,
     if len(idx) < 30:
         return np.zeros(len(points), bool), info
     slice_id = np.floor(heights[idx] / SLICE_M).astype(np.int64)
-    order = np.lexsort((z[idx], slice_id))
-    sid, zs = slice_id[order], z[idx][order]
-    starts = np.r_[0, np.nonzero(np.diff(sid))[0] + 1]
-    counts = np.diff(np.r_[starts, len(sid)])
-    front = zs[starts + np.minimum(counts - 1, np.maximum(2, counts // 20))]     # 5th percentile of each slice
-    front_per_point = np.repeat(front, counts)
-    in_front = zs <= front_per_point + FRONT_MARGIN_M + 2.0 * depth_sigma(front_per_point)
-    behind_idx = idx[order][~in_front]
-    keep[behind_idx] = False
-    info["background"] = int(len(behind_idx))
+    ids, front = _slice_fronts(slice_id, z[idx])
+    inside = core[idx] if core is not None else None
+    if inside is not None and inside.sum() >= 30:
+        ids_core, front_core = _slice_fronts(slice_id[inside], z[idx][inside])
+        front[np.searchsorted(ids, ids_core)] = front_core          # slices with nothing inside the box keep their own front
+    front_per_point = front[np.searchsorted(ids, slice_id)]
+    in_front = z[idx] <= front_per_point + FRONT_MARGIN_M + 2.0 * depth_sigma(front_per_point)
+    keep[idx[~in_front]] = False
+    info["background"] = int((~in_front).sum())
 
     idx = np.nonzero(keep)[0]
     if len(idx) < 30:
@@ -351,6 +400,8 @@ def segment_ladder(points: np.ndarray, heights: np.ndarray, up: np.ndarray,
         h = heights[idx][member]
         if np.percentile(h, 99) - np.percentile(h, 1) < MIN_PIECE_HEIGHT_M:
             continue
+        if core is not None and core[idx][member].mean() < CORE_MIN_SHARE:
+            continue                                       # stands next to the detector's box, not in it
         rng_m = float(np.median(z[idx][member]))
         if rng_m < best_range:
             best, best_range = piece, rng_m
@@ -441,7 +492,8 @@ def _what_it_stands_on(points: np.ndarray, heights: np.ndarray, up: np.ndarray, 
 
 def measure_scene(points: np.ndarray, floor, min_points: int = 150, min_length_m: float = 0.6,
                   systematic_deg: float = SYSTEMATIC_DEG, rng: np.random.Generator | None = None,
-                  max_range_m: float = MAX_MEASURE_RANGE_M) -> SceneMeasurement:
+                  max_range_m: float = MAX_MEASURE_RANGE_M, sample_area: float | None = None,
+                  core: np.ndarray | None = None) -> SceneMeasurement:
     """Everything seen in a detector's box -> the ladder's angle, base height and extent.
 
     points  (N, 3) in the camera's optical frame (floor included: it is needed for the base height)
@@ -459,11 +511,27 @@ def measure_scene(points: np.ndarray, floor, min_points: int = 150, min_length_m
     matters is decided by the ladder's type, not here.
 
     Base height: 0.0 when the ladder reaches down to the floor, the height of the raised
-    surface when it stands on one, otherwise None (see `_what_it_stands_on`)."""
+    surface when it stands on one, otherwise None (see `_what_it_stands_on`).
+
+    With `sample_area` (see `box_sample_area`) the kept points are also tested for gaps: a
+    surface without gaps is not a ladder but something standing in front of it (the detector's
+    box is around the ladder, the nearest tall thing inside the box is not), or not a ladder at
+    all. It gets a position but no angle and no base height.
+
+    `core` marks the points inside the box as the detector drew it; see `segment_ladder`."""
     up = np.asarray(floor.normal, float)
     heights = floor.height(points)
-    mask, info = segment_ladder(points, heights, up, rng)
+    mask, info = segment_ladder(points, heights, up, rng, core=core)
     n = int(mask.sum())
+    beside = False
+    if n < min_points and core is not None:
+        # Nothing tall inside the box itself: a ladder 3 to 4 m away is a few depth pixels wide and
+        # often not resolved. The nearest tall thing in the widened box still says where to go
+        # and look (on the organisers' bag that is how the two ladders at the door are found).
+        # It gives a position and nothing else.
+        mask, info = segment_ladder(points, heights, up, rng)
+        n = int(mask.sum())
+        beside = n >= min_points
     if n < min_points:
         return SceneMeasurement(False, f"only {n} ladder points after removing floor ({info['floor']}), walls "
                                 f"({info['walls']}), background ({info['background']}) and clutter ({info['clutter']})", n_points=n)
@@ -471,6 +539,11 @@ def measure_scene(points: np.ndarray, floor, min_points: int = 150, min_length_m
     if range_m > max_range_m:
         hm = heights[mask]                      # where it stands is still worth knowing: it locates the ladder
         return SceneMeasurement(False, f"too far for a reliable measurement ({range_m:.1f} m, limit {max_range_m:.1f} m)",
+                                range_m=range_m, n_points=n, top_height_m=float(hm.max()),
+                                foot_xyz=points[mask][hm <= np.percentile(hm, 20)].mean(axis=0))
+    if beside:
+        hm = heights[mask]
+        return SceneMeasurement(False, "nothing measurable inside the detector's box: position from the nearest thing beside it",
                                 range_m=range_m, n_points=n, top_height_m=float(hm.max()),
                                 foot_xyz=points[mask][hm <= np.percentile(hm, 20)].mean(axis=0))
     base_height, on_slab, notes = _what_it_stands_on(points, heights, up, mask, info["wall"])
@@ -496,11 +569,17 @@ def measure_scene(points: np.ndarray, floor, min_points: int = 150, min_length_m
     elongated = w[2] / max(w[1], 1e-12) >= 4.0
     foot = L[hL < np.percentile(hL, 3.0) + 0.10].mean(axis=0)
     facing = normal if normal @ c < 0 else -normal       # the camera is at the origin: point the normal at it
+    fill = outline_fill(L, sample_area) if sample_area else None
     common = dict(base_height_m=base_height, stands_on_slab=on_slab, planar=bool(planar), thickness_m=thickness,
                   length_m=length, width_m=width, top_height_m=float(hL.max()), range_m=range_m, foot_xyz=foot, n_points=len(L),
-                  normal_xyz=facing if planar else None)
+                  normal_xyz=facing if planar else None, fill=fill)
     if length < min_length_m:
         return SceneMeasurement(False, f"visible length only {length:.2f} m", notes=tuple(notes), **common)
+    if fill is not None and fill >= SOLID_FILL:
+        notes.append(f"a surface without gaps ({fill * 100:.0f} % of its outline is filled, a ladder is mostly gaps): "
+                     "no angle, no base height")
+        common.update(base_height_m=None, stands_on_slab=False)
+        return SceneMeasurement(True, angle_deg=None, sigma_deg=None, notes=tuple(notes), **common)
     if not planar:
         notes.append(f"points are not on one plane (thickness {thickness * 100:.0f} cm): no angle")
         return SceneMeasurement(True, angle_deg=None, sigma_deg=None, notes=tuple(notes), **common)
@@ -519,20 +598,35 @@ def measure_scene(points: np.ndarray, floor, min_points: int = 150, min_length_m
     return SceneMeasurement(True, angle_deg=angle, sigma_deg=sigma, notes=tuple(notes), **common)
 
 
+def _box_window(shape: tuple[int, int], box: tuple[float, float, float, float], max_points: int,
+                grow: float) -> tuple[int, int, int, int, int]:
+    """(x0, x1, y0, y1, step): the pixels of the grown box inside the image, and every how many
+    of them are taken so that at most `max_points` remain."""
+    h, w = shape
+    x0, y0, x1, y1 = box
+    gx, gy = grow * (x1 - x0), grow * (y1 - y0)
+    x0, x1 = int(max(0, math.floor(x0 - gx))), int(min(w, math.ceil(x1 + gx)))
+    y0, y1 = int(max(0, math.floor(y0 - gy))), int(min(h, math.ceil(y1 + gy)))
+    step = max(1, int(math.ceil(math.sqrt(max(0, x1 - x0) * max(0, y1 - y0) / max_points))))
+    return x0, x1, y0, y1, step
+
+
+def box_sample_area(shape: tuple[int, int], box: tuple[float, float, float, float], k: tuple[float, float, float, float],
+                    max_points: int = 60000, grow: float = 0.0) -> float:
+    """Area of the image one point of `points_in_box` stands for, in normalised image coordinates."""
+    step = _box_window(shape, box, max_points, grow)[4]
+    return (step / k[0]) * (step / k[1])
+
+
 def points_in_box(depth_m: np.ndarray, box: tuple[float, float, float, float], k: tuple[float, float, float, float],
                   max_points: int = 60000, z_max: float = 8.0, grow: float = 0.0) -> np.ndarray:
     """Back-project the valid depth pixels inside a box (x0, y0, x1, y1) of an image whose depth
     is in the same pixel grid (registered depth for a box from the colour image). `grow` widens
     the box by that fraction on each side, so that the floor next to the feet is included."""
     fx, fy, cx, cy = k
-    h, w = depth_m.shape
-    x0, y0, x1, y1 = box
-    gx, gy = grow * (x1 - x0), grow * (y1 - y0)
-    x0, x1 = int(max(0, math.floor(x0 - gx))), int(min(w, math.ceil(x1 + gx)))
-    y0, y1 = int(max(0, math.floor(y0 - gy))), int(min(h, math.ceil(y1 + gy)))
+    x0, x1, y0, y1, step = _box_window(depth_m.shape, box, max_points, grow)
     if x1 <= x0 or y1 <= y0:
         return np.zeros((0, 3))
-    step = max(1, int(math.ceil(math.sqrt((x1 - x0) * (y1 - y0) / max_points))))
     v, u = np.mgrid[y0:y1:step, x0:x1:step]
     z = depth_m[v, u].astype(np.float64)
     ok = (z > 0.2) & (z < z_max)

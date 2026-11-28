@@ -41,8 +41,9 @@ python tools/detect_ladders.py context/01-official/organisers-repo/site-safety-p
 | `tools/read_labels.py` | Runs the label reader with Claude over a photo folder, keeps raw answers. | Judy |
 | `tools/detect_ladders.py` | Ladder boxes from an Ultralytics YOLOv8 model pretrained on Open Images V7 (has a `Ladder` class). | Judy |
 
-Still to write (needs the bags): `tools/extract_frames.py` (bag -> images + depth), the ladder
-detector, the tracker that merges detections into one record per ladder.
+Still to write: the two adapters to the real robot (`LiveSource`, `UnitreeB2` in
+`ssp/interfaces.py`; they say what is missing in `config/robot.yaml`). Not run yet with a real
+model: label reading and the checks from pictures (no API key was available).
 
 ## The whole pipeline in one command
 
@@ -171,9 +172,9 @@ What it is and is not:
 
 ## The decision rule
 
-A ladder is `OK` only if every required item was observed and passed. Anything the robot
-could not see, could not read, or is unsure about gives `PLEASE_CHECK`. A clear violation
-gives `NOT_OK`. An empty record is `PLEASE_CHECK`, never `OK`.
+A ladder is `OK` only if every required item was observed and passed, each in two independent
+looks. Anything the robot could not see, could not read, or is unsure about gives
+`PLEASE_CHECK`. A clear violation gives `NOT_OK`. An empty record is `PLEASE_CHECK`, never `OK`.
 
 The jury's first criterion is "no unsafe ladder marked safe", so the two errors do not cost
 the same: a wrong `OK` is the worst outcome, a `PLEASE_CHECK` on a good ladder costs a person
@@ -193,7 +194,8 @@ These are our assumptions in `ssp/decide.py`, not nesseler's stated policy:
 2. Empty inspection grid: `PLEASE_CHECK` (current) or `NOT_OK`?
 3. Inspection due this month: still valid (current) or already overdue?
 4. Standing on a pallet: `NOT_OK` above 5 cm (current)?
-5. Which checklist items must the robot have seen for `OK`? Current: rails, rungs, feet, marking, plus spreader for stepladders.
+5. Which checklist items must the robot have seen for `OK`? Current: rails, rungs, fittings (damage, completeness, wear), feet, marking, plus spreader for stepladders.
+6. May the robot write "in Ordnung" from photos at all? An item passes only after two independent looks, but a defect that both looks miss is still marked `OK` (`NIGHT_REPORT.md`).
 
 ## Not verified yet
 

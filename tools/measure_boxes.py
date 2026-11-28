@@ -58,7 +58,9 @@ def main() -> int:
             depth = data.depth_in_colour(ref)
             last = (name, depth, floors.update(depth, data.colour_k))
         _, depth, floor = last
-        m = G.measure_scene(G.points_in_box(depth, box, data.colour_k, grow=a.grow), floor)
+        points = G.points_in_box(depth, box, data.colour_k, grow=a.grow)
+        m = G.measure_scene(points, floor, core=G.in_box(points, box, data.colour_k),
+                            sample_area=G.box_sample_area(depth.shape, box, data.colour_k, grow=a.grow))
         print(f"{name} box {[int(v) for v in box]} ({label}) floor {floor.camera_height_m:.3f} m"
               f"{' ASSUMED' if floor.assumed else ''}: {describe(m)}")
     return 0

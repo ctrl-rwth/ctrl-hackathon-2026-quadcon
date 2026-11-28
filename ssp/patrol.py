@@ -30,11 +30,22 @@ from . import geometry as G
 from . import items as item_rules
 from .floor import Floor, FloorTracker
 from .interfaces import Observation
-from .record import SETUP_LEANING, SETUP_STANDING, Angle, Check, LadderRecord, Sticker
+from .record import DEFECT, OK, SETUP_LEANING, SETUP_STANDING, UNCERTAIN, Angle, Check, LadderRecord, Sticker
 from .tracker import Sighting, Track, Tracker
 
 # A track below either of these is still reported (a ladder too few is worse than a record too
 # many) but the record says that it may not be a ladder. CONFIRM
+# Views of one ladder that differ by more than this (and by more than three times their
+# uncertainty) do not describe the same thing: one of the boxes was around something else, for
+# example a shelf next to the ladder. Then no angle is reported at all.
+# Not smaller: on the organisers' bag the views of one two-sided ladder spread over 6 deg
+# (64 to 70), because its two halves stand at different angles. CONFIRM
+ANGLE_DISAGREE_DEG = 10.0
+# A checklist item counts as passed only if this many independent looks (different photos) say
+# so. One look that overlooks a defect must not be enough for "OK": in simulation a ladder with
+# rust on its fittings was marked OK after a single look that missed the rust. Two looks do not
+# make this impossible, only less likely, and less so the more alike the photos are. CONFIRM
+MIN_OK_LOOKS = 2
 WEAK_SIGHTINGS = 6
 WEAK_CONFIDENCE = 0.65
 LEANING_FAMILY = ("leaning", "extension", "rope", "sectional")
@@ -79,8 +90,8 @@ class Inspector(Protocol):
 @dataclass
 class _Findings:
     readings: list[tuple[LabelReading, str]] = field(default_factory=list)     # (reading, photo)
-    items: dict[str, Check] = field(default_factory=dict)
-    appearance: Appearance = field(default_factory=Appearance)
+    looks: list[dict[str, Check]] = field(default_factory=list)                # one dict per independent look at the ladder
+    appearances: list[Appearance] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
 
@@ -124,7 +135,9 @@ class Patrol:
     def measure_box(self, obs: Observation, box: tuple, floor: Floor) -> G.SceneMeasurement | None:
         if obs.depth is None:
             return None
-        m = G.measure_scene(G.points_in_box(obs.depth, box, obs.colour_k, grow=0.2), floor, max_range_m=6.5)
+        points = G.points_in_box(obs.depth, box, obs.colour_k, grow=0.2)
+        m = G.measure_scene(points, floor, max_range_m=6.5, core=G.in_box(points, box, obs.colour_k),
+                            sample_area=G.box_sample_area(obs.depth.shape, box, obs.colour_k, grow=0.2))
         if m.range_m is not None and m.range_m > G.MAX_MEASURE_RANGE_M:
             # Good enough to say where the ladder is, not to say how it stands.
             m.valid, m.angle_deg, m.sigma_deg, m.base_height_m, m.stands_on_slab = False, None, None, None, False
@@ -167,8 +180,11 @@ class Patrol:
         self.findings_for(track).readings.append((reading, photo))
 
     def add_items(self, track: Track, items: dict[str, Check], appearance: Appearance) -> None:
+        """One independent look at the ladder's condition: made from photos no other look used."""
         f = self.findings_for(track)
-        f.items, f.appearance = items, appearance
+        if items:
+            f.looks.append(items)
+        f.appearances.append(appearance)
 
     def note(self, track: Track, text: str) -> None:
         self.findings_for(track).notes.append(text)
@@ -177,18 +193,65 @@ class Patrol:
     @staticmethod
     def fuse_angle(track: Track) -> Angle:
         """Best estimate of the leaning angle from all near sightings. The uncertainty is the
-        best single sighting's: most of it is systematic and does not average away."""
+        best single sighting's: most of it is systematic and does not average away.
+
+        Views that contradict each other give no angle (and `view` says so). Picking the
+        majority would be right most of the time, but a wrong pick could turn "too steep" into
+        "fine", so the decision is left to a person."""
         ms = [(s, s.measurement) for s in track.sightings
               if s.measurement is not None and s.measurement.valid and s.measurement.angle_deg is not None]
         if not ms:
             return Angle()
         s_min = min(m.sigma_deg for _, m in ms)
         use = [(s, m) for s, m in ms if m.sigma_deg <= max(2.0 * s_min, s_min + 1.0)]
+        angles = np.array([m.angle_deg for _, m in use])
+        if angles.max() - angles.min() > max(ANGLE_DISAGREE_DEG, 3.0 * s_min):
+            return Angle(view=f"{len(use)} views disagree ({angles.min():.0f} to {angles.max():.0f} deg)")
         w = np.array([1.0 / m.sigma_deg ** 2 for _, m in use])
-        value = float((w * np.array([m.angle_deg for _, m in use])).sum() / w.sum())
+        value = float((w * angles).sum() / w.sum())
         best = min(use, key=lambda sm: sm[1].sigma_deg)[0]
         return Angle(value_deg=value, sigma_deg=float(s_min), n_points=int(sum(m.n_points for _, m in use)),
                      view=f"{len(use)} views", evidence=[f"{best.frame}.jpg"])
+
+    @staticmethod
+    def fuse_items(looks: list[dict[str, Check]]) -> dict[str, Check]:
+        """One Check per checklist item from several independent looks.
+
+        defect     any look reports one: the most confident report is kept. A look that saw
+                   nothing does not cancel it.
+        ok         at least MIN_OK_LOOKS looks say ok. The confidence is that of the weakest of
+                   the best MIN_OK_LOOKS, so each of them has to clear the decision threshold;
+                   the evidence is the photos of all of them.
+        uncertain  "ok" in fewer looks than that.
+        Anything else (uncertain, not assessed) is passed on as the first look reported it."""
+        out: dict[str, Check] = {}
+        for item_id in dict.fromkeys(k for look in looks for k in look):
+            checks = [look[item_id] for look in looks if item_id in look]
+            defects = [c for c in checks if c.status == DEFECT]
+            oks = sorted((c for c in checks if c.status == OK), key=lambda c: -(c.confidence or 0.0))
+            if defects:
+                out[item_id] = max(defects, key=lambda c: 1.0 if c.confidence is None else c.confidence)
+            elif len(oks) >= MIN_OK_LOOKS:
+                used = oks[:MIN_OK_LOOKS]
+                out[item_id] = Check(OK, "", used[-1].confidence, sorted({e for c in used for e in c.evidence}), used[0].source)
+            elif oks:
+                out[item_id] = Check(UNCERTAIN, f"no defect seen in {len(oks)} look; {MIN_OK_LOOKS} independent looks are needed",
+                                     oks[0].confidence, list(oks[0].evidence), oks[0].source)
+            else:
+                out[item_id] = checks[0]
+        return out
+
+    @staticmethod
+    def fuse_appearance(looks: list[Appearance]) -> tuple[Appearance, list[str]]:
+        """A field is kept if no two looks contradict each other on it; otherwise it stays open."""
+        out, notes = Appearance(), []
+        for name in ("ladder_type", "material", "rung_count", "setup"):
+            values = {getattr(a, name) for a in looks if getattr(a, name) is not None}
+            if len(values) == 1:
+                setattr(out, name, values.pop())
+            elif values:
+                notes.append(f"{name.replace('_', ' ')}: looks disagree ({', '.join(str(v) for v in sorted(values, key=str))})")
+        return out, notes
 
     @staticmethod
     def fuse_base(track: Track) -> tuple[float | None, str]:
@@ -247,30 +310,38 @@ class Patrol:
         for n, track in enumerate(self.tracks(), start=1):
             f = self.findings_for(track)
             label, _ = self.fuse_label(f.readings)
-            remarks = list(f.notes)
+            items = self.fuse_items(f.looks)
+            appearance, disagreements = self.fuse_appearance(f.appearances)
+            remarks = list(f.notes) + disagreements
             n_seen, best_conf = track.evidence()
             if n_seen < WEAK_SIGHTINGS or best_conf < WEAK_CONFIDENCE:
                 remarks.append(f"seen only {n_seen} times, detector confidence at most {best_conf:.2f}: may not be a ladder")
+            close = [s.measurement for s in track.sightings if s.measurement is not None and s.measurement.valid
+                     and s.measurement.fill is not None]
+            solid = sum(1 for m in close if m.fill >= G.SOLID_FILL)
+            if solid and 2 * solid >= len(close):
+                remarks.append(f"in {solid} of {len(close)} close views the nearest thing in the box was a surface without gaps: "
+                               "something stands in front of the ladder, or this is not a ladder")
             # Type and material: label and appearance must not contradict each other.
             def agree(a, b, what):
                 if a and b and a != b:
                     remarks.append(f"{what}: label says {a}, picture says {b}")
                     return None
                 return a or b
-            ladder_type = agree(label.ladder_type if label else None, f.appearance.ladder_type, "type") or "unknown"
-            material = agree(label.material if label else None, f.appearance.material, "material")
+            ladder_type = agree(label.ladder_type if label else None, appearance.ladder_type, "type") or "unknown"
+            material = agree(label.material if label else None, appearance.material, "material")
             x, y = track.position
             rec = LadderRecord(
                 ladder_id=(label.inventory_number if label and label.inventory_number else f"UNIDENTIFIED-{n}"),
                 inventory_number=label.inventory_number if label else None,
                 ladder_type=ladder_type, material=material,
-                rung_count=(label.rung_count if label and label.rung_count else f.appearance.rung_count),
+                rung_count=(label.rung_count if label and label.rung_count else appearance.rung_count),
                 manufacturer=label.manufacturer if label else None, article_number=label.article_number if label else None,
                 length_m=label.length_m if label else None, location=location or None,
                 position_map=(round(x, 2), round(y, 2)),
                 first_seen=f"{min(s.stamp for s in track.sightings):.1f}", last_seen=f"{max(s.stamp for s in track.sightings):.1f}",
                 photos=[f"{track.best.frame}.jpg"], has_wheels=False, has_accessories=False)
-            rec.setup = f.appearance.setup or (SETUP_LEANING if ladder_type in LEANING_FAMILY else
+            rec.setup = appearance.setup or (SETUP_LEANING if ladder_type in LEANING_FAMILY else
                                                SETUP_STANDING if ladder_type in STANDING_FAMILY else None)
             if label is not None:
                 rec.sticker = label.sticker
@@ -278,11 +349,13 @@ class Patrol:
                     remarks.append(f"label: {label.note}")
             if ladder_type in LEANING_FAMILY or ladder_type in ("unknown", "multipurpose", "other") and rec.setup != SETUP_STANDING:
                 rec.angle = self.fuse_angle(track)
+                if rec.angle.value_deg is None and rec.angle.view:
+                    remarks.append(f"leaning angle: {rec.angle.view}")
             rec.base_height_m, why = self.fuse_base(track)
             if rec.base_height_m is None:
                 remarks.append(f"base height: {why}")
             for item in C.ITEMS:
-                rec.items[item.id] = f.items.get(item.id) or Check()
+                rec.items[item.id] = items.get(item.id) or Check()
             item_rules.normalise(rec)
             rec.reasons = remarks                    # kept until decide.apply overwrites them; outputs add them to the remarks
             out.append(rec)

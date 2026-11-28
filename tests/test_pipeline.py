@@ -107,6 +107,14 @@ def test_angle_fusion_ignores_bad_views_and_keeps_the_best_sigma():
     assert Patrol.fuse_angle(track_of(m(None))).value_deg is None
 
 
+def test_views_that_contradict_each_other_give_no_angle():
+    """Five views of the ladder and one of the shelf beside it, merged into one track."""
+    a = Patrol.fuse_angle(track_of(m(68.2, 1.6), m(68.5, 1.5), m(67.9, 1.7), m(68.4, 1.5), m(68.0, 1.6), m(88.8, 3.0)))
+    assert a.value_deg is None and a.sigma_deg is None and "disagree (68 to 89 deg)" in a.view
+    near = Patrol.fuse_angle(track_of(m(64.3, 1.5), m(70.2, 1.6)))               # 6 deg apart: the two halves of one real ladder
+    assert near.value_deg == pytest.approx(67.1, abs=0.3)
+
+
 def test_base_height_fusion_is_careful_in_both_directions():
     floor, slab, unknown = m(base=0.0), m(base=0.145, slab=True), m(base=None)
     assert Patrol.fuse_base(track_of(floor, floor, floor))[0] == 0.0
@@ -144,3 +152,28 @@ def test_label_fusion_keeps_states_and_drops_contradicting_fields():
     a.manufacturer, b.manufacturer = "Nordholm", None
     fused, _ = Patrol.fuse_label([(a, "a.jpg"), (b, "b.jpg")])
     assert fused.inventory_number is None and fused.manufacturer == "Nordholm"
+
+
+# ------------------------------------------------------------------ several looks at one ladder
+def test_an_item_passes_only_when_two_independent_looks_say_so():
+    from ssp.record import DEFECT, OK, UNCERTAIN, Check
+    a = {"RAILS_DAMAGE": Check(OK, "", 0.9, ["a.jpg"], "vlm"), "FITTINGS_DAMAGE_CORROSION": Check(OK, "", 0.8, ["a.jpg"], "vlm"),
+         "RUNGS_DAMAGE": Check(OK, "", 0.95, ["a.jpg"], "vlm"), "FEET_COMPLETE": Check(UNCERTAIN, "no clear view", 0.4, ["a.jpg"], "vlm")}
+    b = {"RAILS_DAMAGE": Check(OK, "", 0.75, ["b.jpg"], "vlm"), "FITTINGS_DAMAGE_CORROSION": Check(DEFECT, "rust", 0.85, ["b.jpg"], "vlm"),
+         "FEET_COMPLETE": Check(OK, "", 0.9, ["b.jpg"], "vlm")}
+    one = Patrol.fuse_items([a])
+    assert {c.status for c in one.values()} == {UNCERTAIN} and "2 independent looks" in one["RAILS_DAMAGE"].note
+    two = Patrol.fuse_items([a, b])
+    assert two["RAILS_DAMAGE"].status == OK and two["RAILS_DAMAGE"].confidence == 0.75          # the weaker of the two
+    assert two["RAILS_DAMAGE"].evidence == ["a.jpg", "b.jpg"]
+    assert two["FITTINGS_DAMAGE_CORROSION"].status == DEFECT and two["FITTINGS_DAMAGE_CORROSION"].note == "rust"   # not cancelled by the look that missed it
+    assert two["RUNGS_DAMAGE"].status == UNCERTAIN                                             # the second look did not report it
+    assert two["FEET_COMPLETE"].status == UNCERTAIN                                            # ok once, unclear once
+    assert Patrol.fuse_items([]) == {}
+
+
+def test_appearance_fields_that_two_looks_contradict_stay_open():
+    from ssp.patrol import Appearance
+    out, notes = Patrol.fuse_appearance([Appearance("step", "aluminium", 6, "standing"), Appearance("step", None, 7, "standing")])
+    assert (out.ladder_type, out.material, out.rung_count, out.setup) == ("step", "aluminium", None, "standing")
+    assert notes == ["rung count: looks disagree (6, 7)"]

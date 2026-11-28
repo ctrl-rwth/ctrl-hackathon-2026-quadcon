@@ -114,9 +114,12 @@ ROBOT_CANNOT = frozenset(i.id for i in ITEMS if not i.robot_can_assess)
 NOT_ASSESSABLE_NOTE = "not assessable by robot"
 
 # Groups whose assessable items must all be seen and passed before the robot may say OK.
-# The spreader group joins them when the ladder has one. Fittings and accessories do not block
-# OK (same as the older group-level rule), but a defect there still counts. CONFIRM with nesseler.
-REQUIRED_GROUPS = ("rails", "rungs", "feet", "marking")
+# The spreader group joins them when the ladder has one. Accessories do not block OK, but a
+# defect there still counts. Fittings were not required at first (the older group-level rule);
+# then a simulated ladder with rust on its fittings was marked OK, and an item that need not be
+# looked at cannot protect against that. The fittings items a camera cannot judge (function,
+# lubrication) are in ROBOT_CANNOT and still do not block. CONFIRM with nesseler.
+REQUIRED_GROUPS = ("rails", "rungs", "fittings", "feet", "marking")
 
 
 def applicability(item: Item, ladder_type: Optional[str], material: Optional[str],

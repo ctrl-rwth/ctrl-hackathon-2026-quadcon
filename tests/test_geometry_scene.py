@@ -199,3 +199,83 @@ def test_a_wide_squarish_patch_gives_no_angle():
     wall = plane_patch([-0.8, 3.0, 0.0], [1.6, 0, 0], [0, 0, 2.6], 12000)
     m = measure(to_camera(np.vstack([bag, floor, wall])))
     assert m.angle_deg is None
+
+
+# ------------------------------------------------------------------ gaps: a ladder or a solid surface
+K = (600.0, 600.0, 320.0, 360.0)            # a 640 x 720 depth image, level camera at CAM_H
+
+
+def depth_image(thing):
+    """Floor, a wall 3 m away and, 1.5 m away, whatever `thing(x, height)` says is there
+    (x: metres to the right, height: metres above the floor)."""
+    v, u = np.mgrid[0:720, 0:640].astype(float)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        floor = np.where(v > K[3], CAM_H * K[1] / (v - K[3]), np.inf)
+    depth = np.minimum(3.0, floor)
+    x, height = (u - K[2]) * 1.5 / K[0], CAM_H - (v - K[3]) * 1.5 / K[1]
+    mask = thing(x, height) & (height > 0)
+    depth[mask] = 1.5
+    us, vs = np.nonzero(mask)[1], np.nonzero(mask)[0]
+    return depth, (us.min(), vs.min(), us.max() + 1, vs.max() + 1)
+
+
+def measure_image(thing):
+    depth, box = depth_image(thing)
+    return G.measure_scene(G.points_in_box(depth, box, K, grow=0.2), MEASURED_FLOOR,
+                           sample_area=G.box_sample_area(depth.shape, box, K, grow=0.2))
+
+
+def test_a_solid_strip_in_front_of_the_ladder_gets_no_angle_and_no_base_height():
+    """What a box around a half-hidden ladder holds: a strip of the big bag in front of it."""
+    m = measure_image(lambda x, h: (abs(x) < 0.12) & (h < 1.0))
+    assert m.valid and m.fill > G.SOLID_FILL
+    assert m.angle_deg is None and m.base_height_m is None and not m.stands_on_slab
+    assert any("without gaps" in n for n in m.notes)
+
+
+def test_rails_and_rungs_are_mostly_gaps_and_are_measured():
+    m = measure_image(lambda x, h: (h < 1.25) & (((abs(x) > 0.17) & (abs(x) < 0.23)) | ((abs(x) <= 0.17) & (h % 0.28 < 0.03))))
+    assert m.valid and m.fill < 0.6
+    assert m.angle_deg == pytest.approx(90.0, abs=3.0) and m.base_height_m == 0.0
+
+
+def test_without_the_sampling_area_nothing_is_said_about_gaps():
+    depth, box = depth_image(lambda x, h: (abs(x) < 0.12) & (h < 1.0))
+    m = G.measure_scene(G.points_in_box(depth, box, K, grow=0.2), MEASURED_FLOOR)
+    assert m.fill is None and m.angle_deg is not None
+
+
+def test_something_nearer_in_the_widened_margin_is_not_measured_instead_of_the_ladder():
+    """The detector's box is around the ladder. A big bag beside it, nearer to the camera,
+    reaches into the margin by which the box is widened. Seen in simulation: the bag's edge was
+    measured (84 deg) and the ladder at 68 deg was thrown away as background."""
+    ladder = leaning_ladder(68.0)
+    foot_y = 3.0 - 3.0 * math.cos(math.radians(68.0))
+    bag_edge = plane_patch([0.30, foot_y - 0.6, 0.0], [0.14, 0, 0], [0, 0, 1.0], 6000, noise=0.006)     # a vertical strip
+    floor = plane_patch([-0.8, 1.0, 0.0], [1.6, 0, 0], [0, 2.0, 0], 8000)
+    wall = plane_patch([-0.8, 3.0, 0.0], [1.6, 0, 0], [0, 0, 2.6], 20000)
+    pts = to_camera(np.vstack([ladder, bag_edge, floor, wall]))
+    inside = np.abs(pts[:, 0]) < 0.27                                    # the box as drawn: around the ladder only
+    fooled = measure(pts)
+    assert fooled.angle_deg is None or fooled.angle_deg > 80.0           # without the box: the bag's edge
+    m = measure(pts, core=inside)
+    assert m.valid and m.angle_deg == pytest.approx(68.0, abs=2.5) and m.base_height_m == 0.0
+
+
+def test_in_box_projects_points_to_pixels():
+    k = (100.0, 100.0, 50.0, 50.0)
+    pts = np.array([[0.0, 0.0, 2.0], [0.5, 0.0, 2.0], [0.0, -0.5, 1.0]])           # pixels (50, 50), (75, 50), (50, 0)
+    assert G.in_box(pts, (40, 40, 60, 60), k).tolist() == [True, False, False]
+    assert G.in_box(pts, (40, 0, 80, 60), k).tolist() == [True, True, True]
+
+
+def test_when_nothing_in_the_box_can_be_measured_the_thing_beside_it_gives_a_position_only():
+    """A far ladder that the depth camera does not resolve: the box is empty apart from wall and floor."""
+    post = plane_patch([0.30, 1.9, 0.0], [0.14, 0, 0], [0, 0, 1.2], 6000, noise=0.006)
+    floor = plane_patch([-0.8, 1.0, 0.0], [1.6, 0, 0], [0, 2.0, 0], 8000)
+    wall = plane_patch([-0.8, 3.0, 0.0], [1.6, 0, 0], [0, 0, 2.6], 20000)
+    pts = to_camera(np.vstack([post, floor, wall]))
+    m = measure(pts, core=np.abs(pts[:, 0]) < 0.27)
+    assert not m.valid and "beside" in m.why_invalid
+    assert m.foot_xyz is not None and m.range_m == pytest.approx(1.9, abs=0.1)
+    assert m.angle_deg is None and m.base_height_m is None

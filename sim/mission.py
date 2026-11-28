@@ -357,10 +357,14 @@ def _inspect(track: Track, robot: SimRobot, patrol: Patrol, navi: Navigator, sou
                 stats["labels_read"] += int(bool(reading.sticker.readable))
         if not navi.go_to(*back):
             navi.straight_to(*back)
-    if views:
-        items, appearance = inspector.inspect(views)
-        patrol.add_items(track, items, appearance)
-    else:
+    # Two independent looks at the ladder's condition: the views are dealt out to two hands, so
+    # that no photo is used twice (ssp.patrol.MIN_OK_LOOKS). With one view there is one look,
+    # and then no checklist item can pass.
+    for part in (views[0::2], views[1::2]):
+        if part:
+            items, appearance = inspector.inspect(part)
+            patrol.add_items(track, items, appearance)
+    if not views:
         stats["no_viewpoint"] += 1
         patrol.note(track, "no free viewpoint within 2 m: not inspected from close")
     state["observe"] = True
