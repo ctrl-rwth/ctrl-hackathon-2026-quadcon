@@ -1,0 +1,102 @@
+# RViz for click-to-go (ros/click_to_go.launch.py). Fixed frame: map.
+#   "2D Pose Estimate" -> /initialpose : where the robot stands (click, drag the way it faces)
+#   "2D Goal Pose"     -> /goal_pose   : where it shall go; refused goals are answered on /ssp/goal
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+  - Class: rviz_common/Tool Properties
+    Name: Tool Properties
+Visualization Manager:
+  Class: ""
+  Global Options:
+    Fixed Frame: map
+    Frame Rate: 30
+    Background Color: 48; 48; 48
+  Displays:
+    - Class: rviz_default_plugins/Map
+      Name: Map
+      Enabled: true
+      Topic:
+        Value: /map
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Depth: 1
+      Alpha: 0.7
+      Color Scheme: map
+      Draw Behind: true
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Scan in the map (2 Hz)
+      Enabled: true
+      Topic:
+        Value: /ssp/scan_map
+        Reliability Policy: Reliable
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Depth: 2
+      Style: Flat Squares
+      Size (m): 0.04
+      Color Transformer: FlatColor
+      Color: 235; 90; 40
+      Decay Time: 0
+    - Class: rviz_default_plugins/Path
+      Name: Plan
+      Enabled: true
+      Topic:
+        Value: /ssp/plan
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Depth: 1
+      Color: 40; 180; 80
+      Line Style: Billboards
+      Line Width: 0.06
+      Pose Style: None
+    - Class: rviz_default_plugins/Pose
+      Name: Pose (LiDAR)
+      Enabled: true
+      Topic:
+        Value: /ssp/pose
+        Reliability Policy: Reliable
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Depth: 5
+      Shape: Arrow
+      Color: 250; 200; 40
+      Shaft Length: 0.5
+      Shaft Radius: 0.04
+      Head Length: 0.15
+      Head Radius: 0.08
+    - Class: rviz_default_plugins/TF
+      Name: TF (map, base_link, lidar_link)
+      Enabled: true
+      Show Names: true
+      Show Axes: true
+      Show Arrows: false
+      Marker Scale: 0.6
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/SetInitialPose
+      Topic:
+        Value: /initialpose
+        Reliability Policy: Reliable
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Depth: 5
+    - Class: rviz_default_plugins/SetGoal
+      Topic:
+        Value: /goal_pose
+        Reliability Policy: Reliable
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Depth: 5
+    - Class: rviz_default_plugins/Measure
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Name: Current View
+      Target Frame: map
+      Scale: 70
+      X: 1.5
+      Y: 0
+      Angle: 0
