@@ -25,6 +25,8 @@ final class TestData {
     static final LocalDate TODAY = LocalDate.of(2026, 11, 28);
     static final Config CONFIG = Config.defaults(TODAY);
     static final Path PHOTO = Path.of("/photos/evidence.jpg");
+    /** The tag detector looked and found nothing. */
+    static final quadcon.protocol.input.TagData NO_TAG = new quadcon.protocol.input.TagData(0.0, PHOTO);
 
     private TestData() {
     }
@@ -62,7 +64,7 @@ final class TestData {
     static LadderInput input(LabelData label, DetectionData det, PlacementData placement, List<Observation> obs) {
         return new LadderInput(Path.of("ladder.json"),
                 OffsetDateTime.of(2026, 11, 28, 10, 0, 0, 0, ZoneOffset.ofHours(1)),
-                PHOTO, label, det, placement, obs, List.of());
+                PHOTO, label, det, placement, NO_TAG, obs, List.of());
     }
 
     static PlacementData ground() {

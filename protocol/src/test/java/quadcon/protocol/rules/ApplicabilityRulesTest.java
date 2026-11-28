@@ -69,4 +69,38 @@ class ApplicabilityRulesTest {
         assertEquals(APPLICABLE, ApplicabilityRules.of(CheckItem.ACCESSORIES_COMPLETE, withFlags));
         assertEquals(NOT_APPLICABLE, ApplicabilityRules.of(CheckItem.FEET_FUNCTION, type(LadderType.STEPLADDER)));
     }
+
+    /** Type and material only guessed from a photo (not read from the label). */
+    private static LadderProfile seen(LadderType t, Material m) {
+        return new LadderProfile(t, m, null, false, false, false, false);
+    }
+
+    @Test
+    void typeSeenOnlyInPhotoNeverRemovesAnItem() {
+        // Real case: a collapsed wooden stepladder was classified as LEANING_LADDER (0.9).
+        var leaning = seen(LadderType.LEANING_LADDER, Material.ALUMINIUM);
+        assertEquals(UNKNOWN, ApplicabilityRules.of(CheckItem.SPREADER_FUNCTION, leaning));
+        assertEquals(UNKNOWN, ApplicabilityRules.of(CheckItem.SPREADER_COMPLETE, leaning));
+        assertEquals(UNKNOWN, ApplicabilityRules.of(CheckItem.FITTINGS_FUNCTION, leaning));
+        assertEquals(APPLICABLE, ApplicabilityRules.of(CheckItem.PLACEMENT_ANGLE, leaning));
+        // The other way round: a leaning ladder seen as stepladder keeps its angle check.
+        var step = seen(LadderType.STEPLADDER, Material.ALUMINIUM);
+        assertEquals(UNKNOWN, ApplicabilityRules.of(CheckItem.PLACEMENT_ANGLE, step));
+        assertEquals(APPLICABLE, ApplicabilityRules.of(CheckItem.SPREADER_FUNCTION, step));
+        // A wooden ladder seen as aluminium keeps its wood protection check.
+        assertEquals(UNKNOWN, ApplicabilityRules.of(CheckItem.RAILS_WOOD_PROTECTION, step));
+    }
+
+    @Test
+    void unknownProfileStaysUnknownWithoutLabel() {
+        for (CheckItem item : CheckItem.values()) {
+            for (LadderType t : LadderType.values()) {
+                var a = ApplicabilityRules.of(item, seen(t, Material.ALUMINIUM));
+                boolean flagItem = item.applies().name().endsWith("_ONLY") && !item.applies().name().equals("WOOD_ONLY");
+                if (!flagItem) {
+                    assertEquals(true, a != NOT_APPLICABLE, item.name() + " / " + t + " -> " + a);
+                }
+            }
+        }
+    }
 }

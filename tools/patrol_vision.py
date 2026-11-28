@@ -1,6 +1,7 @@
 """The team's visual model on the records of a patrol: one photo per ladder, one request each.
 
-    photo of a track  ->  crop to the ladder's box  ->  ssp.visual_model.analyze_ladder (OpenAI)
+    photo of a track  ->  crop to the ladder's box  ->  ssp.tag_detector (local, "do not use" tag)
+                      ->  ssp.visual_model.analyze_ladder (OpenAI), unless the ladder is tagged
                       ->  tools.enrich_ladder.fill_record  ->  the record's items
 
 Used by tools/run_patrol.py (--vision on, --dry-vision) between the records and the protocol.
@@ -21,7 +22,7 @@ import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from ssp import openai_budget, visual_model
+from ssp import openai_budget, tag_detector, visual_model
 from ssp.items import normalise
 from ssp.record import LadderRecord
 from ssp.tracker import Track
@@ -42,6 +43,7 @@ class Choice:
     sent: bool = False
     outcome: str = ""
     usage: dict | None = None
+    tag_confidence: float | None = None  # strongest "do not use" tag box in the crop, None = not looked
 
 
 def sharpness(grey) -> float:
@@ -76,7 +78,21 @@ def best_photo(track: Track, photo_dir: Path, ladder_id: str = "") -> Choice:
     return choice
 
 
-def run(patrol, records: list[LadderRecord], send: bool, say=print) -> list[Choice]:
+def look_for_tag(record: LadderRecord, crop, photo_dir: Path, name: str, c: Choice, check=None) -> bool:
+    """Judy's tag model on the crop (local, no request). Fills the record's tag fields.
+    Returns True if the ladder is tagged: the visual model is then not asked."""
+    check = check or tag_detector.check
+    try:
+        found = check(crop, photo_dir / name)
+    except (ImportError, OSError, ValueError) as e:
+        c.outcome = f"tag model failed: {e}; "                   # A1 stays open: never OK
+        return False
+    record.out_of_service_tag_confidence = c.tag_confidence = found["confidence"]
+    record.out_of_service_tag_photo = name
+    return tag_detector.tagged(found["confidence"])
+
+
+def run(patrol, records: list[LadderRecord], send: bool, say=print, tag_check=None) -> list[Choice]:
     """One look of the visual model per record. send=False: only says which photo would be sent.
     records[i] belongs to patrol.tracks()[i] (ssp.patrol.Patrol.records keeps that order).
     Writes <out>/vision.json. Never raises for one ladder: what went wrong becomes a note."""
@@ -93,9 +109,13 @@ def run(patrol, records: list[LadderRecord], send: bool, say=print) -> list[Choi
                 crop = visual_model.crop_ladder(image.convert("RGB"), c.box)
             c.crop = f"{Path(c.photo).stem}_visual{n}.jpg"
             crop.save(photo_dir / c.crop, quality=90)
-            if not send:
-                c.outcome = f"would send {c.crop} ({crop.width} x {crop.height} px) to {visual_model.INSPECTION_MODEL}: 1 request"
+            if look_for_tag(record, crop, photo_dir, f"{Path(c.photo).stem}_tag{n}.jpg", c, tag_check):
+                c.outcome = (f"\"do not use\" tag found ({c.tag_confidence:.2f}): out of service, "
+                             f"visual model not asked")
+            elif not send:
+                c.outcome += f"would send {c.crop} ({crop.width} x {crop.height} px) to {visual_model.INSPECTION_MODEL}: 1 request"
             else:
+                prefix, c.outcome = c.outcome, ""
                 try:
                     from tools.enrich_ladder import fill_record
                     result, c.usage = visual_model.analyze_ladder(crop)       # counts against the cap itself
@@ -108,7 +128,8 @@ def run(patrol, records: list[LadderRecord], send: bool, say=print) -> list[Choi
                 except (ImportError, OSError, ValueError) as e:
                     c.sent = c.sent or not isinstance(e, ImportError)
                     c.outcome = f"visual model failed: {e}"
-        if send and c.outcome != "items filled from the visual model":
+                c.outcome = prefix + c.outcome
+        if send and c.outcome != "items filled from the visual model" and not tag_detector.tagged(c.tag_confidence):
             record.reasons.append(f"visual model: {c.outcome}")              # a note: at least PLEASE_CHECK
         where = f"{c.photo} box {c.box}" + (f", {c.range_m:.2f} m" if c.range_m else "") + f", sharpness {c.sharpness}, of {c.candidates} photos" if c.photo else "-"
         say(f"vision {record.ladder_id}: {where} -> {c.outcome}", flush=True)

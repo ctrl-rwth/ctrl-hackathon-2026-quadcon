@@ -258,6 +258,11 @@ public final class PdfFormWriter {
         f.gap(6);
         f.verdictBox(r.verdict());
         f.gap(4);
+        if (r.outOfService()) {
+            f.paragraph(bold, 9, RED, "Leiter ist bereits mit einem „Nicht benutzen“-Schild gekennzeichnet "
+                    + "(Prüfpunkt A1). Sie ist außer Betrieb; die Schadensprüfung (1–7, Z1, Z2) entfällt.");
+            f.gap(4);
+        }
         f.paragraph(regular, 8, GREY, Texts.DISCLAIMER);
         f.gap(8);
 

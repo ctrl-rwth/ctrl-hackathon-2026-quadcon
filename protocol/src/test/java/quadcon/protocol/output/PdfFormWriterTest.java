@@ -177,6 +177,16 @@ class PdfFormWriterTest {
     }
 
     @Test
+    void taggedLadderIsMarkedOutOfService() throws IOException {
+        try (PDDocument doc = writeAndLoad(OutputTestData.tagged(realImage()))) {
+            String all = new PDFTextStripper().getText(doc).replace("\n", " ");
+            assertTrue(all.contains("NICHT OK"), all);
+            assertTrue(all.contains("„Nicht benutzen“-Schild gekennzeichnet"), all);
+            assertTrue(all.contains("A1"), all);
+        }
+    }
+
+    @Test
     void pleaseCheckShowsOpenItems() throws IOException {
         try (PDDocument doc = writeAndLoad(OutputTestData.result(Verdict.PLEASE_CHECK))) {
             var p2 = PdfText.glyphs(doc, 1);

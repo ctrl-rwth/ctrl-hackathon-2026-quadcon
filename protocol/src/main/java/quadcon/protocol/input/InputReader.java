@@ -62,10 +62,11 @@ public final class InputReader {
         LabelData label = readLabel(f, f.obj(root, "label", "label"));
         DetectionData detection = readDetection(f, f.obj(root, "detection", "detection"));
         PlacementData placement = readPlacement(f, f.obj(root, "placement", "placement"));
+        TagData tag = readTag(f, f.obj(root, "out_of_service_tag", "out_of_service_tag"));
         List<Observation> observations = readItems(f, f.arr(root, "items", "items"), issues);
         readPerceptionNotes(f.arr(root, "perception_notes", "perception_notes"), issues);
 
-        return new LadderInput(file, inspectedAt, overview, label, detection, placement, observations, issues);
+        return new LadderInput(file, inspectedAt, overview, label, detection, placement, tag, observations, issues);
     }
 
     /**
@@ -173,6 +174,15 @@ public final class InputReader {
                 f.bool(o, "on_pallet", "placement.on_pallet"),
                 f.confidence(o, "ground_confidence", "placement.ground_confidence"),
                 f.photo(o, "photo", "placement.photo"));
+    }
+
+    private static TagData readTag(Fields f, JsonObject o) {
+        if (o == null) {
+            return null;
+        }
+        return new TagData(
+                f.confidence(o, "confidence", "out_of_service_tag.confidence"),
+                f.photo(o, "photo", "out_of_service_tag.photo"));
     }
 
     private static List<Observation> readItems(Fields f, JsonArray arr, List<String> issues) {

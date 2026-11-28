@@ -2,3 +2,4 @@ torch>=2.6
 transformers>=4.51,<5
 openai>=1.68,<3
 pillow>=10
+ultralytics>=8.3        # ssp/tag_detector.py (Judy's do-not-use tag model). AGPL-3.0

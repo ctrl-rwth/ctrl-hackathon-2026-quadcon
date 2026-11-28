@@ -32,6 +32,7 @@ import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 import quadcon.protocol.model.Status;
 import quadcon.protocol.model.Verdict;
+import quadcon.protocol.rules.Fmt;
 import quadcon.protocol.rules.ItemResult;
 import quadcon.protocol.rules.LadderResult;
 
@@ -270,7 +271,7 @@ public final class TelegramNotifier implements AutoCloseable {
         List<String> lines = new ArrayList<>();
         lines.add(GREETING);
         lines.add("");
-        lines.add(switch (r.verdict()) {
+        lines.add(r.outOfService() ? "🚫 <b>Leiterprüfung: NOT OK – bereits gesperrt</b>" : switch (r.verdict()) {
             case OK -> "✅ <b>Leiterprüfung: OK</b>";
             case PLEASE_CHECK -> "⚠️ <b>Leiterprüfung: PLEASE CHECK</b>";
             case NOT_OK -> "❌ <b>Leiterprüfung: NOT OK</b>";
@@ -288,6 +289,12 @@ public final class TelegramNotifier implements AutoCloseable {
         r.openItems().stream().filter(i -> i.status() != Status.DEFECT).forEach(i -> unsure.add(item(i)));
         r.issues().forEach(issue -> unsure.add(html(issue)));
 
+        if (r.outOfService()) {
+            outOfService(lines, r, defects, unsure);
+            lines.add("");
+            lines.add("<i>" + html(Texts.DISCLAIMER) + "</i>");
+            return joinWithin(lines, MAX_MESSAGE);
+        }
         switch (r.verdict()) {
             case OK -> {
                 lines.add("Keine Mängel festgestellt.");
@@ -322,6 +329,31 @@ public final class TelegramNotifier implements AutoCloseable {
         lines.add("");
         lines.add("<i>" + html(Texts.DISCLAIMER) + "</i>");
         return joinWithin(lines, MAX_MESSAGE);
+    }
+
+    /** Ladder already tagged "do not use": say so first; other defects only if there are any. */
+    private static void outOfService(List<String> lines, LadderResult r, List<String> defects, List<String> unsure) {
+        ItemResult tag = r.tag();
+        String conf = tag == null || tag.confidence() == null ? "" : " (Konfidenz " + Fmt.conf(tag.confidence()) + ")";
+        lines.add("Die Leiter ist bereits mit einem <b>„Nicht benutzen“-Schild</b> gekennzeichnet" + html(conf) + ".");
+        lines.add("Sie ist außer Betrieb, deshalb wurde sie <b>nicht weiter auf Schäden geprüft</b>.");
+        List<String> others = new ArrayList<>(defects);
+        if (tag != null) {
+            others.remove(item(tag));
+        }
+        if (!others.isEmpty()) {
+            lines.add("");
+            lines.add("<b>Außerdem festgestellt:</b>");
+            bullets(lines, others);
+        }
+        if (!unsure.isEmpty()) {
+            lines.add("");
+            lines.add("<b>Hinweise:</b>");
+            bullets(lines, unsure);
+        }
+        lines.add("");
+        lines.add("Die Leiter bleibt gesperrt, bis eine befähigte Person sie freigibt.");
+        lines.add("Prüfprotokoll (PDF) und Fotos folgen.");
     }
 
     private static void bullets(List<String> lines, List<String> items) {
@@ -377,10 +409,12 @@ public final class TelegramNotifier implements AutoCloseable {
         List<String> lines = new ArrayList<>();
         lines.add("📋 <b>Leiter-Screening " + DATE.format(date) + ": " + results.size()
                 + (results.size() == 1 ? " Leiter" : " Leitern") + "</b>");
-        lines.add("✅ " + ok + " OK   ⚠️ " + check + " PLEASE CHECK   ❌ " + notOk + " NOT OK");
+        long tagged = results.stream().filter(LadderResult::outOfService).count();
+        lines.add("✅ " + ok + " OK   ⚠️ " + check + " PLEASE CHECK   ❌ " + notOk + " NOT OK"
+                + (tagged == 0 ? "" : "   (davon 🚫 " + tagged + " bereits gesperrt)"));
         lines.add("");
         for (LadderResult r : results) {
-            String icon = switch (r.verdict()) {
+            String icon = r.outOfService() ? "🚫" : switch (r.verdict()) {
                 case OK -> "✅";
                 case NOT_OK -> "❌";
                 case PLEASE_CHECK -> "⚠️";

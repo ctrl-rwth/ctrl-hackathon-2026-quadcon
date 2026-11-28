@@ -27,6 +27,7 @@
     "has_wheels": false,
     "has_accessories": false
   },
+  "out_of_service_tag": {"confidence": 0.0, "photo": "../../context/nesseler-data/photos/ladder_02.jpg"},
   "placement": {
     "on_pallet": false, "ground_confidence": 0.93,
     "photo": "../../context/nesseler-data/photos/ladder_02.jpg"

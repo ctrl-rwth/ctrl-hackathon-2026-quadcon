@@ -17,6 +17,10 @@ import quadcon.protocol.model.Verdict;
  *   else                        -> OK
  * </pre>
  * Check list = unclear items (both phases) + soft defects + general issues (input, identity).
+ *
+ * <p>Ladder tagged "do not use" (item A1): NOT_OK through A1, which is a hard defect. Items that
+ * were not checked do not go on the check list: the ladder is out of service, nobody has to look
+ * at its rungs before a repair. Defects that were seen are still listed.
  */
 public final class Decision {
 
@@ -32,6 +36,10 @@ public final class Decision {
     }
 
     public static Outcome decide(List<ItemResult> items, List<String> generalIssues) {
+        return decide(items, generalIssues, false);
+    }
+
+    public static Outcome decide(List<ItemResult> items, List<String> generalIssues, boolean outOfService) {
         List<ItemResult> reasons = new ArrayList<>();
         List<ItemResult> open = new ArrayList<>();
         List<String> issues = new ArrayList<>(generalIssues);
@@ -43,7 +51,7 @@ public final class Decision {
             }
             if (r.status() == Status.DEFECT && r.item().phase() == Phase.HARD) {
                 reasons.add(r);
-            } else if (r.status() == Status.DEFECT || r.status() == Status.NOT_CHECKED) {
+            } else if (r.status() == Status.DEFECT || (r.status() == Status.NOT_CHECKED && !outOfService)) {
                 open.add(r);
             }
         }

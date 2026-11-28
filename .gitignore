@@ -44,3 +44,6 @@ ros2_ws/log/
 *.db3
 *.mcap
 rosbag2_*/
+
+# Finder/iCloud sync copies ("file 2.py")
+* 2.*

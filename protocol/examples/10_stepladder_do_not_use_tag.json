@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "inspected_at": "2026-11-28T10:12:00+01:00",
+  "photo_overview": "../../context/nesseler-data/photos/ladder_02.jpg",
+  "label": {
+    "present": true,
+    "readable": true,
+    "confidence": 0.94,
+    "photo": "../../context/nesseler-data/photos/ladder_01.jpg",
+    "ladder_id": "LE100010",
+    "ladder_id_barcode": "LE100010",
+    "manufacturer": "Layher",
+    "ladder_type": "STEPLADDER",
+    "material": "ALUMINIUM",
+    "tread_type": "STEPS",
+    "inspection_grid_empty": false,
+    "next_inspection_year": 2027,
+    "next_inspection_month": 11
+  },
+  "out_of_service_tag": {"confidence": 0.83, "photo": "../../context/nesseler-data/photos/ladder_02.jpg"}
+}

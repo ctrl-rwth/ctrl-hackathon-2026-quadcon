@@ -83,11 +83,13 @@ Filled from the Java protocol's `results.json` by `ssp/java_protocol.py`:
 | Leiter überprüft Datum | `inspected_on` | Java protocol run | yes |
 | extra: leaning angle | `angle.value_deg`, `angle.sigma_deg`, `angle.n_points`, `angle.view` | geometry | yes |
 | extra: feet above the floor | `base_height_m` | geometry | yes |
+| extra: "do not use" tag (A1) | `out_of_service_tag_confidence`, `out_of_service_tag_photo` | tag model (`ssp/tag_detector.py`) | yes |
 | what a person still has to do | `open_for_person` | Java protocol (open items) | - |
 
 Mapping to the Java input (`ssp/java_protocol.py`): `ladder_type`, `material`, `tread_type`
 -> `detection` (with `FUSED_CONFIDENCE`, CONFIRM); `sticker` + page-1 fields -> `label`;
-`angle`, `base_height_m` -> `placement` (`on_pallet` above 5 cm); `items` -> `items`
+`angle`, `base_height_m` -> `placement` (`on_pallet` above 5 cm); `out_of_service_tag_*` ->
+`out_of_service_tag` (only if the tag was looked for); `items` -> `items`
 (`ok`/`defect`/`uncertain` -> `OK`/`DEFECT`/`UNCLEAR`, `not_assessed` and `not_applicable` are not
 sent: the protocol works that out itself); the patrol's remarks -> `perception_notes` (each one
 makes the ladder at least `PLEASE_CHECK`).

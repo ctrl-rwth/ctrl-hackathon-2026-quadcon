@@ -120,6 +120,19 @@ class TelegramNotifierTest {
     }
 
     @Test
+    void taggedLadderSaysAlreadyOutOfService() {
+        String m = TelegramNotifier.message(OutputTestData.tagged(photo), "Halle 2", NOW);
+        assertTrue(m.contains("🚫 <b>Leiterprüfung: NOT OK – bereits gesperrt</b>\nLeiter: LE734255"), m);
+        assertTrue(m.contains("<b>„Nicht benutzen“-Schild</b> gekennzeichnet (Konfidenz 0,83)."), m);
+        assertTrue(m.contains("<b>nicht weiter auf Schäden geprüft</b>"), m);
+        assertFalse(m.contains("Außerdem festgestellt"), "the tag is not repeated as another defect: " + m);
+        assertFalse(m.contains("Bitte manuell prüfen"), m);
+        String s = TelegramNotifier.summary(List.of(OutputTestData.tagged(photo), OutputTestData.result(Verdict.OK)), DATE);
+        assertTrue(s.contains("❌ 1 NOT OK   (davon 🚫 1 bereits gesperrt)"), s);
+        assertTrue(s.contains("🚫 LE734255 (A1 Keine Sperrkennzeichnung"), s);
+    }
+
+    @Test
     void pleaseCheckListsUnsurePointsAndAsksForManualCheck() {
         String m = TelegramNotifier.message(OutputTestData.result(Verdict.PLEASE_CHECK, photo), null, NOW);
         assertTrue(m.contains("⚠️ <b>Leiterprüfung: PLEASE CHECK</b>"), m);
