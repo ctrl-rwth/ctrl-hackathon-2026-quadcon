@@ -101,6 +101,13 @@ class RosConfig:
     pose_topic: str = "/ssp/pose"              # geometry_msgs/PoseStamped: the LiDAR in the map, VALID fixes only
     state_topic: str = "/ssp/localisation"     # std_msgs/String, JSON: one line per scan, valid or not, and why
     follow_topic: str = "/ssp/follow"          # std_msgs/String, JSON: the command, the goal, and why the command is zero if it is
+    base_frame: str = "base_link"              # the body centre on the floor: TF map -> base_link, for RViz
+    initialpose_topic: str = "/initialpose"    # geometry_msgs/PoseWithCovarianceStamped: RViz's "2D Pose Estimate"
+    goal_topic: str = "/goal_pose"             # geometry_msgs/PoseStamped: RViz's "2D Goal Pose"
+    map_topic: str = "/map"                    # nav_msgs/OccupancyGrid, transient local
+    plan_topic: str = "/ssp/plan"              # nav_msgs/Path: the way to the clicked goal
+    scan_map_topic: str = "/ssp/scan_map"      # sensor_msgs/PointCloud2: the scan in the map frame, 2 Hz at most
+    goal_state_topic: str = "/ssp/goal"        # std_msgs/String, JSON: every clicked goal, accepted or refused, and why
     command_topic: str | None = None           # the robot's geometry_msgs/Twist topic. EMPTY ON PURPOSE: see command_topic()
     command_rate_hz: float = 20.0              # how often a command is published. CONFIRM what the robot expects
     max_vx: float = 0.6                        # the hard limits the supervisor allows for the base, m/s and rad/s;
@@ -148,7 +155,23 @@ class LocalizeCore:
         self.built = mapping.Map.load(map_dir)
         self.imu = ImuTrack(keep_s=60.0)
         self.start = settings["localisation"]["start_pose"]
+        self.geometry = navconfig.section(settings, "robot", mission.Geometry)
         self.localizer = localize.Localizer.from_map(self.built, localize.start_pose(self.start, self.built), self.imu)
+
+    def set_initial_pose(self, x: float, y: float, yaw: float) -> list[float]:
+        """Start again from a pose somebody clicked: the BODY CENTRE in the map (RViz's "2D Pose
+        Estimate" is given in the fixed frame, map). The localiser forgets its last pose and takes
+        this as its guess; as at start-up the first fix corrects a guess that is off by up to
+        0.5 m and 20 deg and refuses a worse one. Returns the LiDAR's x, y, yaw in degrees."""
+        f = self.geometry.lidar_forward_m
+        self.start = [round(x + f * math.cos(yaw), 3), round(y + f * math.sin(yaw), 3), round(math.degrees(yaw), 2)]
+        self.localizer = localize.Localizer(self.localizer.matcher, localize.start_pose(self.start, self.built), self.imu, self.localizer.limits)
+        return self.start
+
+    def base_pose(self, fix: localize.Fix) -> tuple[float, float, float]:
+        """The body centre (x, y, yaw) of a fix, which is the LiDAR's."""
+        f = self.geometry.lidar_forward_m
+        return fix.x - f * math.cos(fix.yaw), fix.y - f * math.sin(fix.yaw), fix.yaw
 
     def on_imu(self, stamp: float, orientation, angular_velocity, acceleration) -> None:
         self.imu.add(stamp, orientation, angular_velocity, acceleration)
@@ -176,13 +199,34 @@ def check_follower_within_bridge(ros: RosConfig, bridge) -> str | None:
     return "; ".join(over) or None
 
 
+MAX_GOAL_M = 6.0            # a clicked goal further away than this is refused. CONFIRM
+SCAN_MAP_POINTS = 4000      # points of the scan shown in RViz
+
+
+def occupancy(grid) -> tuple[int, int, float, tuple[float, float], list[int]]:
+    """An ssp.gridmap.GridMap as nav_msgs/OccupancyGrid wants it: width (cells along x), height
+    (along y), cell size, the map coordinates of the corner of cell (0, 0), and the cells row by
+    row (y outer, x inner): -1 unknown, 0 free, 100 occupied."""
+    from ssp import gridmap
+    cells = np.full(grid.cells.shape, -1, np.int8)
+    cells[grid.cells == gridmap.FREE] = 0
+    cells[grid.cells == gridmap.OCCUPIED] = 100
+    return grid.cells.shape[0], grid.cells.shape[1], float(grid.cell_m), (float(grid.origin[0]), float(grid.origin[1])), cells.T.flatten().tolist()
+
+
+def scan_in_map(xyz: np.ndarray, pose: np.ndarray, limit: int = SCAN_MAP_POINTS) -> np.ndarray:
+    """The points of a scan (LiDAR frame) in the map frame, thinned to `limit`: (N, 3) float32."""
+    step = max(1, -(-len(xyz) // limit))            # rounded up: never more than `limit` points
+    return (xyz[::step] @ pose[:3, :3].T + pose[:3, 3]).astype(np.float32)
+
+
 class FollowCore:
     """The taught route of a map, waypoint after waypoint, as velocity commands."""
 
     OBSTACLE_PATIENCE_S = 5.0            # as in ssp/mission.py: then the waypoint is skipped. CONFIRM
 
     def __init__(self, map_dir: str | Path, settings: dict | None = None, limits: SpeedLimits | None = None,
-                 ahead_m: float | None = None):
+                 ahead_m: float | None = None, click: bool = False):
         """ahead_m: instead of the taught route, ONE goal this far straight ahead of where the
         robot is when its first valid pose arrives (the first test on a robot). The way there is
         planned on the map's grid (ssp/planner.py); without a plan the route stays empty and the
@@ -198,6 +242,10 @@ class FollowCore:
                                              mission_cfg.waypoint_every_m, mission_cfg.waypoint_every_deg)
         if ahead_m is not None:
             self.route, self.plan_why = [], "waiting for the first valid pose to plan from"
+        self.click = click                               # goals come from set_goal (RViz): no goal, no motion
+        self.plan_points: list[tuple[float, float]] = [] # the plan as it is shown: from the robot to the goal
+        if click:
+            self.ahead_m, self.route, self.plan_why = None, [], "no goal yet"
         self.index = 0                                   # the waypoint being walked to
         self.goals: list[follow.Goal] = []               # what is left to do for it
         self.pose: tuple[float, float, float] | None = None      # body centre, map frame: the last valid pose
@@ -221,6 +269,50 @@ class FollowCore:
             self.pose, self.pose_stamp = (x - f * math.cos(yaw), y - f * math.sin(yaw), yaw), stamp
             if self.ahead_m is not None and not self.route and self.index == 0 and self.plan_why.startswith("waiting"):
                 self.plan_ahead()
+
+    def set_goal(self, x: float, y: float, yaw: float | None, now: float) -> tuple[bool, str]:
+        """A clicked goal (body centre, map frame). -> (accepted, what was done or why not).
+
+        Refused, in this order: no valid pose to plan from; further than MAX_GOAL_M from the
+        robot; not in a free cell of the map (occupied, never seen, or outside it); no way there
+        that keeps the robot's half width plus margin away from everything (ssp/planner.py).
+        A goal in a free cell that is too near a wall is moved to the nearest place the robot can
+        stand, at most the planner's goal_snap_m away, and the answer says so.
+        A new goal replaces the old one, also when it is refused: after a click that could not be
+        obeyed the robot stands, it does not go on to a goal the operator has just given up."""
+        from ssp import gridmap
+        self.route, self.goals, self.index, self._blocked_since, self.plan_points = [], [], 0, None, []
+
+        def refuse(why: str) -> tuple[bool, str]:
+            self.plan_why = f"goal ({x:.2f}, {y:.2f}) refused: {why}. No goal: the robot stands"
+            self.events.append({"t": round(now, 3), "kind": "goal refused", "detail": self.plan_why})
+            return False, self.plan_why
+
+        if self.pose is None or not self.valid:
+            return refuse(f"no valid pose to plan from ({self.why or 'no pose yet'})")
+        far = math.hypot(x - self.pose[0], y - self.pose[1])
+        if far > MAX_GOAL_M:
+            return refuse(f"{far:.1f} m away, at most {MAX_GOAL_M:.0f} m")
+        grid = self.built.grid
+        i, j = grid.index(x, y)
+        if not (0 <= i < grid.cells.shape[0] and 0 <= j < grid.cells.shape[1]):
+            return refuse("outside the map")
+        if grid.cells[i, j] != gridmap.FREE:
+            return refuse("not in a free map cell: " + ("an obstacle" if grid.cells[i, j] == gridmap.OCCUPIED else "never seen while mapping"))
+        plan = planner.Planner(grid, self.planner_config).plan(self.pose[:2], (x, y))
+        if not plan.ok:
+            return refuse(f"no way there: {plan.why}")
+        points = plan.waypoints[1:] or [plan.goal]
+        before = [self.pose[:2]] + points[:-1]
+        self.route = [(px, py, math.atan2(py - by, px - bx) if math.hypot(px - bx, py - by) > 1e-6 else self.pose[2])
+                      for (px, py), (bx, by) in zip(points, before)]
+        if yaw is not None:
+            self.route[-1] = (self.route[-1][0], self.route[-1][1], yaw)          # arrive facing the way the arrow was drawn
+        self.plan_points = [tuple(self.pose[:2])] + [tuple(p) for p in points]
+        self.plan_why = (f"goal ({x:.2f}, {y:.2f}) accepted: {len(self.route)} waypoint(s), {plan.length_m:.2f} m"
+                         + (f"; moved by {plan.goal_moved_m:.2f} m to where the robot can stand" if plan.goal_moved_m else ""))
+        self.events.append({"t": round(now, 3), "kind": "goal", "detail": self.plan_why})
+        return True, self.plan_why
 
     def plan_ahead(self) -> None:
         """The route to the one goal `ahead_m` straight ahead of the body centre, planned once."""
@@ -264,7 +356,8 @@ class FollowCore:
         goal = self.goal()
         cmd = self.follower.step(now, self.pose, self.pose_stamp, self.valid, goal, self.scan, self.scan_stamp, self.why)
         if self.finished:
-            cmd.detail = "the route is finished" if self.route or self.ahead_m is None else self.plan_why
+            cmd.detail = ("the goal is reached" if self.click and self.route else
+                          "the route is finished" if (self.route or self.ahead_m is None) and not self.click else self.plan_why)
         stop = cmd.stop if cmd.stop not in ("", follow.ARRIVED, follow.NO_GOAL) else ""
         if stop != self._stop:
             if stop:
