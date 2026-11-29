@@ -16,6 +16,10 @@ import quadcon.protocol.model.TreadType;
  */
 public final class PlacementRules {
 
+    /** Leaning ladder, but no angle: in PRAXIS this still stops an OK (Decision.blocks). */
+    static final String NO_ANGLE = "kein Winkel gemessen";
+
+
     static final double STEPS_MIN = 60.0;
     static final double STEPS_MAX = 70.0;
     static final double RUNGS_MIN = 65.0;
@@ -33,7 +37,7 @@ public final class PlacementRules {
             return ItemResult.notChecked(item, "unklar, ob Anlegeleiter (Leitertyp unbekannt)");
         }
         if (p == null || p.angleDeg() == null) {
-            return ItemResult.notChecked(item, "kein Winkel gemessen");
+            return ItemResult.notChecked(item, NO_ANGLE);
         }
         double a = p.angleDeg();
         if (a <= 0.0 || a >= 90.0) {

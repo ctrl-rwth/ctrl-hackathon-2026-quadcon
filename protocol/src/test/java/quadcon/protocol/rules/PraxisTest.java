@@ -64,6 +64,26 @@ class PraxisTest {
     }
 
     @Test
+    void suspectedSoftDefectIsOnlyAHint() {
+        List<Observation> obs = TestData.perfectStepladder().observations().stream()
+                .map(o -> o.item() == CheckItem.RUNGS_WEAR ? TestData.obs(CheckItem.RUNGS_WEAR, Finding.DEFECT, 0.4) : o)
+                .toList();
+        LadderResult r = run(TestData.perfectStepladder(), obs, List.of());
+        assertEquals(Verdict.OK, r.verdict(), r.openItems().toString());
+        assertTrue(r.hints().stream().anyMatch(i -> i.item() == CheckItem.RUNGS_WEAR));
+    }
+
+    @Test
+    void knownLeaningLadderWithoutAngleStopsOk() {
+        LadderInput p = TestData.perfectLeaningLadder();
+        LadderInput noAngle = new LadderInput(p.sourceFile(), p.inspectedAt(), p.overviewPhoto(), p.label(),
+                p.detection(), null, p.tag(), p.observations(), List.of());
+        LadderResult r = new Inspector(PRAXIS).inspect(noAngle, "L-1", List.of());
+        assertEquals(Verdict.PLEASE_CHECK, r.verdict());
+        assertTrue(r.openItems().stream().anyMatch(i -> i.item() == CheckItem.PLACEMENT_ANGLE));
+    }
+
+    @Test
     void confidentHardDefectIsNotOk() {
         List<Observation> obs = List.of(TestData.obs(CheckItem.SPREADER_COMPLETE, Finding.DEFECT, 0.9));
         assertEquals(Verdict.NOT_OK, run(TestData.perfectStepladder(), obs, List.of()).verdict());

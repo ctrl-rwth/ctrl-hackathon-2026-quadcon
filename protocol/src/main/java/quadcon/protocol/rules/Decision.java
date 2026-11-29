@@ -60,16 +60,21 @@ public final class Decision {
      * (LadderResult.hints), shown in PDF and Telegram but not a reason against OK.
      */
     static boolean blocks(ItemResult r, Config.Stufe stufe) {
-        return stufe == Config.Stufe.STRENG || r.suspected()
+        return stufe == Config.Stufe.STRENG
+                // a suspected defect of a hard item (a soft defect itself is only a hint here)
+                || (r.suspected() && r.item().phase() == quadcon.protocol.model.Phase.HARD)
                 || r.item().origin() == quadcon.protocol.model.Origin.LABEL
                 || notLookedAt(r)
-                || (r.item() == CheckItem.PLACEMENT_ANGLE && r.status() == Status.NOT_CHECKED);
+                || (r.item() == CheckItem.PLACEMENT_ANGLE && r.status() == Status.NOT_CHECKED
+                    && PlacementRules.NO_ANGLE.equals(r.remark()));
     }
 
     /**
      * A hard camera item for which no finding was delivered at all: the visual check did not run.
      * Without this, a ladder with only its label read would be OK in PRAXIS. The leaning angle is
-     * a core state of the course: not measured stops an OK as well (above).
+     * a core state of the course: a known leaning ladder without a measured angle stops an OK as
+     * well (above). With the type unknown it is a hint: a leaning ladder whose type neither label
+     * nor photos settle could then be OK without an angle (photo pipeline only; the patrol measures it).
      */
     static boolean notLookedAt(ItemResult r) {
         return r.status() == Status.NOT_CHECKED && r.item().phase() == quadcon.protocol.model.Phase.HARD

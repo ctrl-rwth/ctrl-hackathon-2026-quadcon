@@ -63,7 +63,7 @@ PROFILE_CHOICES = {
     "tread_type": ["RUNGS", "STEPS"],
 }
 PROFILE_FLAGS = ("has_wheels", "has_accessories")
-INSPECTION_PROMPT_VERSION = "sections-schema-runs-v4"
+INSPECTION_PROMPT_VERSION = "sections-schema-runs-v5"   # v5 (29 Nov): slight spreader sag is normal
 
 _checklist_text = "\n".join([
     *(f"{item.id}: {item.english}" for item in checklist.ITEMS if item.id in VISUAL_ITEMS),
@@ -80,9 +80,11 @@ Work in this order:
 2. "structure": answer from what is visible, null if you cannot tell.
    - two_legs_hinged_at_top: true if the ladder has two legs joined at the top (stepladder,
      platform ladder), even if it is folded, lying down or collapsed; false for one pair of rails.
-   - spreader_state: the belt, chain or bar that holds the legs apart. TAUT, SLACK (hangs loose
-     although the ladder stands open), BROKEN, MISSING, NOT_PRESENT (single-rail ladder) or
-     NOT_VISIBLE.
+   - spreader_state: the belt, chain or bar that holds the legs apart. A belt, rope or chain
+     always sags a little when the ladder stands fully open: that is normal and counts as TAUT.
+     SLACK only if it is clearly loose: it hangs in a deep loop, reaches down near the floor or
+     far below the lowest step, or the legs are visibly not spread as far as the spreader allows.
+     Otherwise BROKEN, MISSING, NOT_PRESENT (single-rail ladder) or NOT_VISIBLE.
 3. "classification": only what the photo supports, each with a confidence from 0 to 1.
 4. "items": one entry per item id below, each exactly once.
 
@@ -96,6 +98,7 @@ Rules for the findings:
 - NOT_APPLICABLE only if the ladder design clearly excludes the item. If you cannot tell whether
   the design ever had the part (for example feet on an old wooden ladder), use UNCLEAR.
 - A spreader that is SLACK, BROKEN or MISSING on a standing ladder is a DEFECT of SPREADER_COMPLETE.
+  A slight sag of a belt or rope on a fully open ladder is not a defect.
 - Leave the inspection label, mechanical function, angle, placement and the verdict to other
   stages.
 - "remark" and "requested_view" are null when not needed.
