@@ -121,7 +121,10 @@ def main() -> int:
             colour = COLOUR.get(t.get("verdict"), GREY)
             c = px(*t["position_map"][:2])
             cv2.circle(img, c, 16, colour, 3)
-            label(img, f"{t['number']}: {t.get('ladder_id') or '?'}  {t.get('verdict') or '?'}", (c[0] + 20, c[1] + 6), colour)
+            text = f"{t['number']}: {t.get('ladder_id') or '?'}  {t.get('verdict') or '?'}"
+            width = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)[0][0] + 6
+            left = c[0] + 20 if c[0] + 20 + width <= img.shape[1] else max(0, c[0] - 20 - width)     # kept inside the picture
+            label(img, text, (left, c[1] + 6), colour)
         cv2.imwrite(str(out / "map.png"), img)
         map_note = f"map.png: {len(tracks)} ladder(s) on the map of {len(m.path)} poses"
     info = {"frames": len(frames), "fps": round(fps, 2), "frames_with_a_ladder_box": boxed, "frames_with_people_pixelated": people_frames,
