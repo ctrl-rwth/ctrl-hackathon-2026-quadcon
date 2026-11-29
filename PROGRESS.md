@@ -749,7 +749,7 @@ re-run on the bag:**
 
 Tag `demo-safe-0336` = commit `93ed4af`: the state that worked on the robot (bridge, nudge, camera frame ->
 detector -> German form -> Telegram). Stop starting new items at 08:30; the tree is left green.
-**Paid calls of job 2: 10 of 40** (updated below as they are made) (ledger `out/openai_calls.json`: 52 before this job, limit now 92).
+**Paid calls of job 2: 20 of 40** (updated below as they are made) (ledger `out/openai_calls.json`: 52 before this job, limit now 92).
 If this file is found filled in after a switch-off: continue with the first row that is not `done`.
 
 | # | Item | State |
@@ -761,7 +761,7 @@ If this file is found filled in after a switch-off: continue with the first row 
 | A | TF tree and RViz | not started |
 | B | Mapping and localisation on the real bags | not started |
 | C | Navigation in the simulator (click-to-go, taught-route patrol, stopping zone) | not started |
-| D | Ladders, labels, forms on the real bags | not started |
+| D | Ladders, labels, forms on the real bags | done (the live-mode replay of the two earlier fixes: see the end of D) |
 | E | Demo package (DEMO.md, ros/snap.py, snap_and_report.sh, make_demo_video.sh, examples) | not started |
 | F | README | not started |
 | Z | Full test suite green at the end | not started |
@@ -879,3 +879,100 @@ No DO NOT USE block found, none reported by the model.
 Not right in this run, to be looked at in item D: 5 records for what I count as 3 ladders in the room
 (records 2 and 3 are the same Layher ladder from two sides of the walk; records 1 and 4 are the ladder at
 the far wall). One number from one ladder is not an accuracy figure.
+
+### D — ladders, labels and forms on the real bags (written 05:20; 10 paid requests, job 2 total 20 of 40, ledger 72 of 92)
+
+**DO NOT USE block per box on the bag frames** (`python tools/tag_check_bags.py out/walkby/<run> ...`, free;
+the check runs inside every box the walk-by kept as a ladder, on the unpixelated frame):
+
+| Bag | Ladder boxes | Boxes with a block reported | What they are (I looked at `out/tag_bags/<run>_found.jpg`) |
+|---|---|---|---|
+| tour3 | 417 | 0 | |
+| tour4_paul_model | 505 | 0 | |
+| sensors_28nov_night | 407 | 0 | |
+| all_20261128_214907 | 1209 | 5 | 3: the dark red pullover of a person standing in the ladder's box in front of a rail; 2: the end of the orange label of the lying wooden ladder |
+
+So on the bags: 5 false in 2538 boxes, 0 true. Whether a ladder with a real block stands in any of the four
+bags I cannot say from a list; I saw none in the frames I looked at, and no walk-by reported one.
+Fix for the 3 (kept): a block whose centre lies inside a box of the person detector is not counted; the
+entry says so and the ladder stays PLEASE_CHECK for it (`ssp/walkby.py`, `_tag_check`). Checked on the three
+frames: the person detector's box holds the block in all three. Not fixed, the 2 on the lying ladder's
+label: I measured how much label-orange lies around a block and it does not separate them (true blocks on
+the phone photos: up to 0.31 of the surroundings orange, because a tag often hangs next to the label; the
+two false ones: 0.06), and their size (22 x 13 and 28 x 18 px) is what a real tag has at 2 m. Left as a
+known false alarm: 2 of 2538 boxes.
+On the photos (item "three fixes", 02:50): 73 photos, 51 true, 1 false, 1 double, 2 missed. Unchanged:
+`ssp/tag_check.py` itself was not touched.
+
+**Walk-by on the four real bags, before and after four changes** (commit `12b657d`). Every run from the
+boxes the detector logged on that bag (`tools/walk_by.py --replay-boxes`: no GPU, no paid call, nothing
+sent), batch `out/run_replays.sh`, outputs `out/walkby/<bag>_r3`. "Before" is the last run of each bag with
+the code of 04:00 (`tour3_free2`, `tour4_paul_model_free2`, `sensors_28nov_night_free`, `all_v2`).
+
+What the measurements showed, and the change for each:
+
+1. *tour3: no label and no full view for any ladder, although the robot stood 0.5 m in front of a label.*
+   The ladder had been seen from 2.65 m, was finished 3 s after the robot turned away, and its label came
+   into view 20 s later, for a ladder already reported. A recorded tour gains nothing from an early report:
+   `tools/walk_by.py` now finishes every ladder at the end (`report_at_end`); `--report-when-passed` gives
+   the old behaviour, which a live walk needs.
+2. *One two-sided ladder was two records (tour3, sensors_28nov_night).* The tracker never merges two tracks
+   that got a box in the same frame ("two ladders side by side"). Standing close to a two-sided ladder the
+   camera sees its two halves as two leaning things, the top above the picture, and the detector boxes each
+   half: 3 such frames on tour3, 5 on sensors_28nov_night, every box cut by the image border (looked at:
+   `out/walkby/_both.jpg`). Now a shared frame counts as "two ladders" only if at least one of the two boxes
+   is whole in the picture (`ssp/tracker.py`, `seen_together`).
+3. *The label crop sent to the reader was a smeared one (tour4: 410 px, smeared by motion, preferred to a
+   sharp 363 px one).* The crop is now chosen by detail at the size the reader gets it (variance of the
+   Laplacian of the enlarged crop), among the 12 longest.
+4. *A label can come into view before the detector has ever boxed its ladder.* Such crops are kept with the
+   direction they were seen in and given to the ladder found there. On the four bags this rule gave a crop
+   to a ladder 0 times once change 1 was in (it had given 1 on tour3 without change 1): unit-tested, not
+   shown to matter on real data.
+
+| Bag | Records before | Records after | Ladders I count in the pictures | Records with a label of 150 px or more: before -> after | Longest sharp label: before -> after | Records with a whole view from 1.5 to 2.5 m: before -> after |
+|---|---|---|---|---|---|---|
+| tour3 | 3 | 3 | 2 seen close (Layher two-sided, step stool) | 0 -> 2 | none -> 345 px at 0.59 m | 0 -> 2 |
+| tour4_paul_model | 4 | 3 | 2 (Layher two-sided, step stool at the window) | 2 (one smeared) -> 2 | 410 px smeared -> 363 px sharp at 0.68 m | 1 -> 1 |
+| sensors_28nov_night | 5 | 4 | 4 (Layher two-sided, ladder at the far wall, step stool, wooden ladder lying) | 1 -> 1 | 370 px -> 376 px at 0.57 m | 1 -> 1 |
+| all_20261128_214907 | 6 | 6 | 5 (count of 02:30, from the pictures) | 2 -> 3 | 199 px -> 275 px at 0.62 m | not logged before -> 4 |
+
+What is still wrong after the changes (from the pictures of each record):
+- tour3 record 3, tour4 record 2, sensors record 3, all records 5 and 6: tracks of 2 to 4 sightings, boxes
+  cut by the image border, each a second record of a ladder that has one already. A track needs 2
+  sightings to become a record; I did not raise that number (it would be tuning on these four bags).
+- sensors_28nov_night: the wooden ladder lying on the floor has no record (the detector does not box it).
+- all_20261128_214907: tracks [1, 5] and [2] are, by the pictures, one ladder: still two records.
+- No track is in two records on any of the four bags (the fault of 02:30).
+
+**The label reader on the robot's frames** (paid; `tools/photos_to_pdf.py --full <frame> --label <frame>
+--paid --max-calls 2`, 5 ladders, 2 requests each, outputs `out/walkby_read/`; plus the paid walk-by of 0c).
+Truth: `data/label_truth.json`. Each cell: what was read, or that it was not readable at this range.
+
+| Bag, ladder | Label in the frame | Id (course box) | Maker, type, steps | Sticker year | Next inspection | DO NOT USE block | Verdict |
+|---|---|---|---|---|---|---|---|
+| tour3, Layher two-sided | 345 x 77 px at 0.59 m | not read (truth L3) | read: Layher, 8 steps (right); Stehleiter from our geometry | read **wrong**: "Endkontrolle 2020" (truth 2023) | read: grid empty (right) | none found | NOT_OK, "Prüfraster leer" (0,86): right |
+| tour3, step stool | 226 x 56 px at 0.81 m | not readable at this range | not readable at this range (reader: "sehr unscharf"); Tritt from our geometry | not readable at this range | not readable at this range | none found by colour. The visual checker claimed "tag present: DO NOT USE" (0.98): false, I looked at the frame, the stool carries only its orange label. A tag only the model sees is a note, so: | PLEASE_CHECK |
+| tour4_paul_model, Layher two-sided | 363 x 87 px at 0.68 m | **read: L3 (right)** | read: Layher, 8 steps, "Stufen Treppenstehleiter" (right) | read: 2023 (right) | read: grid empty (right) | none found | NOT_OK, "Prüfraster leer" (0,83): right |
+| sensors_28nov_night, Layher two-sided (0c) | 370 x 85 px at 0.56 m | not read | read: Layher, Stehleiter, 8 steps, 2 m (right) | read: 2023 (right) | read: grid empty (right) | none found | NOT_OK, "Prüfraster leer" (0,82): right |
+| sensors_28nov_night, ladder at the far wall | no label seen (nearest 3.47 m) | no label seen | visual checker: "Stehleiter" in one view, "Anlegeleiter" in another, aluminium | no label seen | no label seen | none found | PLEASE_CHECK |
+| sensors_28nov_night, step stool | 67 px at 1.30 m | not readable at this range | visual checker: Stehleiter, aluminium | not readable at this range | not readable at this range | none found | PLEASE_CHECK |
+| all_20261128_214907, Layher two-sided | 257 x 62 px at 0.89 m | not readable at this range | reader: "stark unscharf", only "Layher" (right), marked unreadable | not readable at this range | not readable at this range | none found | PLEASE_CHECK |
+| all_20261128_214907, HACA ladder at the wall | 275 x 46 px at 0.62 m | not readable at this range | reader: marked unreadable, and wrote "Munk" (**wrong**, the label says HACA) | not readable at this range | not readable at this range | none found | PLEASE_CHECK |
+| all_20261128_214907, step stool | 199 x 47 px at 0.93 m | not asked | Tritt from our geometry | not asked | not asked | none found | PLEASE_CHECK |
+
+From what label length it works on the robot's camera: **read at 345, 363 and 370 px (camera 0.56 to 0.68 m from
+the label), not at 226, 257 and 275 x 46 px.** That agrees with the 370 px found on the phone photos. Per
+field on the three readable ones: maker 3 of 3, number of steps 3 of 3, empty grid 3 of 3 (so the verdict
+was right 3 of 3), sticker year 2 of 3 (one wrong), course id 1 of 3 (never wrong), article number 0 of 3
+(1062.003, 1042.008, 1042.008 for 1062.008), sticker serial number 0 of 3. Three readings of one label
+type: a first measurement, not an accuracy figure. No label with a filled grid was read from the robot.
+
+A fault found here and fixed (`ssp/java_protocol.py`): the reader's guess from a label it calls unreadable
+was written into the form ("Munk"). Such fields are now left out; rebuilt from the stored answer with
+`tools/label_to_pdf.py`: "Munk" in the PDF text before 1 time, after 0.
+
+**Month grid and sticker year without a model** (`ssp/label_grid.py`, free) on the six best robot crops
+(345, 363, 376, 275, 226, 199 px): grid found in 0 of 6 (at best 0.52 of the twelve boxes' outlines are
+inked; the rule wants more), year read in 0 of 6. On the phone photos it works from about 400 px (5 right,
+0 wrong, 7 not found; 02:50). So on the robot the grid and the year come only from the paid reader.
