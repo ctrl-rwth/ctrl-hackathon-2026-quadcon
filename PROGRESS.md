@@ -687,3 +687,36 @@ and `NIGHT_REPORT.md`. The one-command run of item 7 is written and was not star
 - The lock-tag row needed a change in the team's Java code; their Java tests were not run (no gradle here).
 - The OpenAI key was invalidated during the night; 52 of 80 paid requests were used.
 - Items 7, 9 (RViz part) and 10: not done.
+
+## After 03:13: power back (AC on, 12 %), Oguz's second list
+
+Order asked for: (1) replay check of the three fixes, (2) the three new bags, then a paid walk-by on the
+best, (3) L3 and L4 forms read from the images, (4) `click_to_go_sim.sh`, (5) `full_patrol_sim.sh s1`,
+(6) full test suite; item 10 skipped. Also: the robot's speed caps to 1.0, and the nudge measurements into
+HANDOVER.md.
+
+**Paid steps: the key in `.env` is still the one OpenAI invalidated (file unchanged since 01:30).** The paid
+walk-by of (2) and all of (3) wait for a new key; I check the file again when I get there.
+
+### Speed caps of the B2: 0.2 -> 1.0 m/s, 0.3 -> 1.0 rad/s (03:20, commit `303c93a`)
+
+- `config/nav.b2.yaml`: `ros:` and `unitree:` `max_vx`, `max_vy`, `max_wz` = 1.0. `ros/unitree_adapter.py`: the
+  hard limits a settings file cannot pass are 1.0 m/s and 1.0 rad/s (they were 0.5 and 0.8). The clipping is
+  still there, at 1.0: a command above it is cut, and a cap above 1.0 in the file stops the bridge at start.
+  The class defaults (used only when a settings file names no cap) stay at 0.2 / 0.2 / 0.3.
+- **Changed with it, not asked for, because the old value was sized for 0.3 m/s:** the follower's stop zone.
+  It was a fixed 0.70 m ahead ("0.21 body + 0.37 s at 0.3 m/s + braking 0.05 + spare"). At 1.0 m/s the robot
+  travels 0.37 m before it reacts at all. Now (`ssp/follow.py`, `stopping_distance`):
+  needed(v) = 0.70 + travel(v) - travel(0.3), travel(v) = v x 0.37 s + v^2 / (2 x braking). With the braking of
+  `config/nav.b2.yaml` (0.40 m/s^2, see below): 0.70 m up to 0.3 m/s, 0.97 m at 0.5, **2.10 m at 1.0 m/s**.
+  Something inside the old 0.70 m: stop, as before. Something further away but inside the longer zone: the
+  robot is slowed to the speed it can still stop from (`Command.slowed`), not stopped.
+  At 0.3 m/s and below nothing changes by construction; the simulation runs at 0.3.
+- Braking 0.40 m/s^2 comes from the one nudge on the robot (0.2 m/s for 1 s: 0.025 m after the last command,
+  mean speed 0.708 x 0.2 = 0.142 m/s -> 0.142^2 / (2 x 0.025)). With that run's peak speed (0.26 m/s) it
+  would be 1.35; the cautious number is in the file. **Nothing was ever measured above 0.2 m/s on the robot.**
+- `HANDOVER.md`: the nudge numbers (delay 0.098 s, speed ratio 0.708, peak 0.26 m/s, 0.62 s to stand,
+  0.025 m after the last command, stops and stands on StopMove), the new caps, and the steps to go up in
+  (0.4, 0.6, 0.8, 1.0 m/s by nudge, each with free way ahead, CONFIRM with the challenge lead).
+- Tests run: `test_follow.py` (16, one new for 1.0 m/s), `test_unitree_bridge.py`, `test_navconfig.py`,
+  `test_mission.py`: 52 passed. Not run on the robot, and not in the closed-loop simulation at 1.0 m/s.
