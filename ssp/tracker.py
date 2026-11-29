@@ -116,16 +116,25 @@ class Track:
             return "leaning", f"one half at a wall in {len(one)} of {len(ms)} views: {one[0].why}"
         return "unknown", f"two-sided in {len(two)}, leaning at a wall in {len(one)} of {len(ms)} views"
 
-    def footprint_m(self) -> float:
-        """Radius of the floor area the ladder may stand on: half its extent at the feet (its
-        width, or for a two-sided one the distance between its two halves), plus how uncertain
-        a position is at the range it was seen from."""
+    def extent_m(self) -> float:
+        """The ladder's extent at the feet as this track measured it: its width, or for a
+        two-sided one the distance between its two halves (median over the views). 0 if unknown."""
         shapes = [s.measurement.shape for s in self.sightings if s.measurement is not None and s.measurement.shape is not None]
         widths = [sh.width_low_m for sh in shapes if sh.width_low_m is not None]
         gaps = [sh.back_gap_m for sh in shapes if sh.a_frame and sh.back_gap_m is not None]
-        extent = max(float(np.median(widths)) if widths else 0.0, float(np.median(gaps)) if gaps else 0.0)
+        return max(float(np.median(widths)) if widths else 0.0, float(np.median(gaps)) if gaps else 0.0)
+
+    def position_uncertainty_m(self) -> float:
+        """How uncertain a position is at the range the ladder was seen from."""
         ranges = [s.range_m for s in self.sightings if s.range_m]
-        return max(0.4, 0.5 * extent) + MERGE_RADIUS_PER_M * (float(np.median(ranges)) if ranges else 0.0)
+        return MERGE_RADIUS_PER_M * (float(np.median(ranges)) if ranges else 0.0)
+
+    def footprint_m(self, extent_m: float | None = None) -> float:
+        """Radius of the floor area the ladder may stand on: half its extent at the feet (its
+        width, or for a two-sided one the distance between its two halves), plus how uncertain
+        a position is at the range it was seen from. extent_m: use this extent instead of the
+        track's own (see same_ladder_reach)."""
+        return max(0.4, 0.5 * (self.extent_m() if extent_m is None else extent_m)) + self.position_uncertainty_m()
 
     def seen_from(self) -> tuple[float, float] | None:
         """Where the robot stood for the best sighting."""
@@ -180,6 +189,22 @@ def pick_evidence(candidates: list[tuple[float, float, object]]):
     return max((c for c in candidates if c[0] >= EVIDENCE_SAME_SIZE * largest), key=lambda c: c[1])[2]
 
 
+def same_ladder_reach(a: Track, b: Track) -> float:
+    """How far apart two tracks of ONE two-sided ladder can be: one track at the foot of each
+    half is the full distance between the halves apart, plus both position uncertainties.
+
+    Both tracks are given the larger of the two measured extents. Before 29 Nov each used its
+    own: the sum of two half-extents is the full extent only if both tracks measured the same
+    ladder size, and the short track of a duplicate has few, cut-off views and measures too
+    little. On conferenceRoomNew (all frames) the two tracks of the Layher step ladder are
+    1.40 m apart; one measured 1.39 m between the halves (65 views), the other 0.46 m (4 views);
+    the old sum was 1.38 m, 2 cm short, and the ladder was reported twice.
+    Loosening this makes it easier to merge two real ladders that stand closer than one ladder
+    is wide at the floor; the other conditions of merge_two_sided still have to hold."""
+    extent = max(a.extent_m(), b.extent_m())
+    return a.footprint_m(extent) + b.footprint_m(extent)
+
+
 def expected_in_view(a: Track, b: Track) -> int:
     """In how many sightings of a the place of b was in the picture (within VIEW_HALF_DEG of the
     optical axis and no further than MAX_RANGE_FOR_TRACK_M). Sightings without a robot pose do not count."""
@@ -199,8 +224,9 @@ def merge_two_sided(tracks: list[Track], kind_of=None) -> list[Track]:
     """Two tracks of one two-sided ladder -> one. Seen from the front and from the side, a
     two-sided ladder's foot is put in two places further apart than the tracker's merge radius.
 
-    Always required: the footprints overlap, and no frame shows both (two ladders side by side
-    are seen together in some frame; one ladder never is). Then one of two rules:
+    Always required: the two positions are nearer than one ladder can put them (same_ladder_reach),
+    and no frame shows both (two ladders side by side are seen together in some frame; one
+    ladder never is). Then one of two rules:
 
     1. Both are of type "step" and their positions are at most STEP_MERGE_M apart.
     2. One box where two were expected: one is "step", the other "step" or "unknown", and there
@@ -230,7 +256,7 @@ def merge_two_sided(tracks: list[Track], kind_of=None) -> list[Track]:
         for d, i, j in pairs:
             a, b = out[i], out[j]
             ka, kb = kinds[a.track_id], kinds[b.track_id]
-            if d >= a.footprint_m() + b.footprint_m():
+            if d >= same_ladder_reach(a, b):
                 continue
             if {s.frame for s in a.sightings} & {s.frame for s in b.sightings}:
                 continue

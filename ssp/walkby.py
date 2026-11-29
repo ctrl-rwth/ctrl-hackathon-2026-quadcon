@@ -252,6 +252,9 @@ class WalkBy:
         if full is not None:
             full_name, box = f"{full.frame}_full.jpg", full.box
             self._save(full.rgb, photos / full_name, keep=[full.box])
+            if getattr(self.patrol.anonymiser, "last_person_in_kept_box", False):
+                entry["person_inside_ladder_box"] = ("a person overlaps the ladder's box in the full view and is NOT pixelated there "
+                                                     "(ladder boxes are never pixelated): look at the photo before it leaves the team")
             entry["full_view"] = {"photo": full_name, "range_m": round(full.range_m, 2), "detector_confidence": round(full.conf, 2),
                                   "sharpness": round(full.sharpness, 1)}
         else:

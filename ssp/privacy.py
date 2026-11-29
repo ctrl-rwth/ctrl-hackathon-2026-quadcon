@@ -67,4 +67,7 @@ class PersonDetector:
     def anonymise(self, rgb: np.ndarray, keep: list[tuple[float, float, float, float]] | None = None) -> tuple[np.ndarray, bool]:
         """(image with people blurred, was anyone in it). keep: boxes left sharp (see blur_regions)."""
         boxes = self.boxes(rgb)
+        # A person box that reaches into a kept box: that part of the person stays visible.
+        self.last_person_in_kept_box = any(min(p[2], k[2]) > max(p[0], k[0]) and min(p[3], k[3]) > max(p[1], k[1])
+                                           for p in boxes for k in keep or [])
         return (blur_regions(rgb, boxes, keep=keep), True) if boxes else (rgb, False)
