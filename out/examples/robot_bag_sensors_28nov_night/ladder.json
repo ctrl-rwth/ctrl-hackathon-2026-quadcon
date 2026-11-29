@@ -1,0 +1,370 @@
+{
+  "ladder_id": "UNIDENTIFIED-1",
+  "inventory_number": null,
+  "ladder_type": "step",
+  "material": "aluminium",
+  "rung_count": 8,
+  "manufacturer": "Layher",
+  "position_map": [
+    1.83,
+    -0.28
+  ],
+  "first_seen": "1795904904.7",
+  "last_seen": "1795904947.0",
+  "sticker": {
+    "found": true,
+    "readable": true,
+    "next_month": null,
+    "next_year": null,
+    "grid_empty": true,
+    "dirty": null,
+    "confidence": 0.82,
+    "evidence": [
+      "000381_labelcrop.jpg"
+    ],
+    "torn": null,
+    "month_candidates": []
+  },
+  "criteria": {
+    "rails": {
+      "status": "uncertain",
+      "note": "close-up of full rail edges",
+      "confidence": 0.8,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "rungs": {
+      "status": "uncertain",
+      "note": "close-up of rung/tread edges",
+      "confidence": 0.8,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "spreader": {
+      "status": "uncertain",
+      "note": "view to confirm existence and attachment of spreader or chain",
+      "confidence": 0.7,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "fittings": {
+      "status": "uncertain",
+      "note": "close-up of all visible fittings",
+      "confidence": 0.7,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "feet": {
+      "status": "uncertain",
+      "note": "close-up of all feet for wear or damage",
+      "confidence": 0.8,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "accessories": {
+      "status": "not_applicable",
+      "note": "",
+      "confidence": null,
+      "evidence": [],
+      "source": "none"
+    },
+    "marking": {
+      "status": "ok",
+      "note": "",
+      "confidence": 0.9,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    }
+  },
+  "angle": {
+    "value_deg": null,
+    "sigma_deg": null,
+    "n_points": 0,
+    "view": "",
+    "evidence": []
+  },
+  "base_height_m": 0.0,
+  "verdict": "NOT_OK",
+  "reasons": [
+    "Z3.2 Prüfplakette: Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten) – Prüfraster leer, keine gültige Prüfung eingetragen (0,82)"
+  ],
+  "photos": [
+    "000099_full.jpg",
+    "000381_labelcrop.jpg"
+  ],
+  "location": "sensors_28nov_night",
+  "length_m": 2,
+  "shortened_to_m": null,
+  "article_number": "1062.003",
+  "purchase_date": null,
+  "retirement_date": null,
+  "inspector_name": null,
+  "tread_type": "rungs",
+  "has_wheels": false,
+  "has_accessories": false,
+  "setup": "standing",
+  "items": {
+    "RAILS_DEFORMATION": {
+      "status": "ok",
+      "note": "",
+      "confidence": 0.95,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "RAILS_DAMAGE": {
+      "status": "ok",
+      "note": "",
+      "confidence": 0.95,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "RAILS_SHARP_EDGES": {
+      "status": "uncertain",
+      "note": "close-up of full rail edges",
+      "confidence": 0.8,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "RAILS_WEAR": {
+      "status": "uncertain",
+      "note": "close-up of high-wear rail sections",
+      "confidence": 0.8,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "RAILS_WOOD_PROTECTION": {
+      "status": "not_applicable",
+      "note": "only for wood; this ladder is aluminium",
+      "confidence": null,
+      "evidence": [],
+      "source": "none"
+    },
+    "RUNGS_DEFORMATION": {
+      "status": "ok",
+      "note": "",
+      "confidence": 0.9,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "RUNGS_DAMAGE": {
+      "status": "ok",
+      "note": "",
+      "confidence": 0.9,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "RUNGS_SHARP_EDGES": {
+      "status": "uncertain",
+      "note": "close-up of rung/tread edges",
+      "confidence": 0.8,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "RUNGS_RAIL_JOINT": {
+      "status": "uncertain",
+      "note": "close-up of rung/rail joints",
+      "confidence": 0.8,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "RUNGS_WEAR": {
+      "status": "uncertain",
+      "note": "close-up of rung surfaces",
+      "confidence": 0.8,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "SPREADER_COMPLETE": {
+      "status": "uncertain",
+      "note": "view to confirm existence and attachment of spreader or chain",
+      "confidence": 0.7,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "SPREADER_FUNCTION": {
+      "status": "not_assessed",
+      "note": "not assessable by robot",
+      "confidence": null,
+      "evidence": [],
+      "source": "none"
+    },
+    "SPREADER_DAMAGE": {
+      "status": "uncertain",
+      "note": "close-up of spreader or chain",
+      "confidence": 0.7,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "FITTINGS_DAMAGE_CORROSION": {
+      "status": "uncertain",
+      "note": "close-up of all visible fittings",
+      "confidence": 0.7,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "FITTINGS_COMPLETE": {
+      "status": "uncertain",
+      "note": "close-up of all visible fittings for completeness",
+      "confidence": 0.7,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "FITTINGS_FUNCTION": {
+      "status": "not_assessed",
+      "note": "not assessable by robot",
+      "confidence": null,
+      "evidence": [],
+      "source": "none"
+    },
+    "FITTINGS_WEAR": {
+      "status": "uncertain",
+      "note": "close-up of all visible fittings for wear",
+      "confidence": 0.7,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "FITTINGS_LUBRICATION": {
+      "status": "not_assessed",
+      "note": "not assessable by robot",
+      "confidence": null,
+      "evidence": [],
+      "source": "none"
+    },
+    "FEET_COMPLETE": {
+      "status": "ok",
+      "note": "",
+      "confidence": 0.9,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "FEET_WEAR_DAMAGE": {
+      "status": "uncertain",
+      "note": "close-up of all feet for wear or damage",
+      "confidence": 0.8,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "FEET_FUNCTION": {
+      "status": "not_applicable",
+      "note": "no rollers on this ladder",
+      "confidence": null,
+      "evidence": [],
+      "source": "none"
+    },
+    "ACCESSORIES_COMPLETE": {
+      "status": "not_applicable",
+      "note": "no accessories on this ladder",
+      "confidence": null,
+      "evidence": [],
+      "source": "none"
+    },
+    "MARKING_INSTRUCTIONS": {
+      "status": "ok",
+      "note": "",
+      "confidence": 0.9,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "RAILS_NO_PATCH": {
+      "status": "ok",
+      "note": "",
+      "confidence": 0.9,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "NO_CONTAMINATION": {
+      "status": "ok",
+      "note": "",
+      "confidence": 0.9,
+      "evidence": [
+        "000099_crop.jpg"
+      ],
+      "source": "vlm"
+    }
+  },
+  "result": "discard",
+  "remarks": [
+    "Z3.2 Prüfplakette: Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten) – Prüfraster leer, keine gültige Prüfung eingetragen (0,82)",
+    "1.3 Holme: Scharfe Kanten, Splitter, Grat – Erkennung unklar (close-up of full rail edges) (0,80)",
+    "1.4 Holme: Abnutzung – Erkennung unklar (close-up of high-wear rail sections) (0,80)",
+    "2.3 Sprossen/Stufen/Plattform: Scharfe Kanten, Splitter, Grat – Erkennung unklar (close-up of rung/tread edges) (0,80)",
+    "2.4 Sprossen/Stufen/Plattform: Verbindung zum Holm (z.B. Bördelung, Schraub-/Niet-Verbindung, Schweißnaht) – Erkennung unklar (close-up of rung/rail joints) (0,80)",
+    "2.5 Sprossen/Stufen/Plattform: Abnutzung (z.B. Trittfläche, Plattformauflage) – Erkennung unklar (close-up of rung surfaces) (0,80)",
+    "3.1 Spreizsicherung: Vollständigkeit/Befestigung – Erkennung unklar (view to confirm existence and attachment of spreader or chain) (0,70)",
+    "3.2 Spreizsicherung: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+    "3.3 Spreizsicherung: Beschädigung – Erkennung unklar (close-up of spreader or chain) (0,70)",
+    "4.1 Beschlagteile: Beschädigung/Korrosion – Erkennung unklar (close-up of all visible fittings) (0,70)",
+    "4.2 Beschlagteile: Vollständigkeit/Befestigung – Erkennung unklar (close-up of all visible fittings for completeness) (0,70)",
+    "4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+    "4.4 Beschlagteile: Abnutzung – Erkennung unklar (close-up of all visible fittings for wear) (0,70)",
+    "4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert",
+    "5.2 Leiter-/Trittfüße/Rollen: Abnutzung/Beschädigung – Erkennung unklar (close-up of all feet for wear or damage) (0,80)",
+    "keine eindeutige Leiter-ID lesbar, Zuordnung vor Ort prüfen (Datei 001_UNIDENTIFIED-1.json)",
+    "Stufen/Sprossen widersprüchlich: Plakette Stufen, Erkennung Sprossen"
+  ],
+  "inspected_on": "2026-11-29",
+  "open_for_person": [
+    "1.3 Holme: Scharfe Kanten, Splitter, Grat – Erkennung unklar (close-up of full rail edges) (0,80)",
+    "1.4 Holme: Abnutzung – Erkennung unklar (close-up of high-wear rail sections) (0,80)",
+    "2.3 Sprossen/Stufen/Plattform: Scharfe Kanten, Splitter, Grat – Erkennung unklar (close-up of rung/tread edges) (0,80)",
+    "2.4 Sprossen/Stufen/Plattform: Verbindung zum Holm (z.B. Bördelung, Schraub-/Niet-Verbindung, Schweißnaht) – Erkennung unklar (close-up of rung/rail joints) (0,80)",
+    "2.5 Sprossen/Stufen/Plattform: Abnutzung (z.B. Trittfläche, Plattformauflage) – Erkennung unklar (close-up of rung surfaces) (0,80)",
+    "3.1 Spreizsicherung: Vollständigkeit/Befestigung – Erkennung unklar (view to confirm existence and attachment of spreader or chain) (0,70)",
+    "3.2 Spreizsicherung: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+    "3.3 Spreizsicherung: Beschädigung – Erkennung unklar (close-up of spreader or chain) (0,70)",
+    "4.1 Beschlagteile: Beschädigung/Korrosion – Erkennung unklar (close-up of all visible fittings) (0,70)",
+    "4.2 Beschlagteile: Vollständigkeit/Befestigung – Erkennung unklar (close-up of all visible fittings for completeness) (0,70)",
+    "4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+    "4.4 Beschlagteile: Abnutzung – Erkennung unklar (close-up of all visible fittings for wear) (0,70)",
+    "4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert",
+    "5.2 Leiter-/Trittfüße/Rollen: Abnutzung/Beschädigung – Erkennung unklar (close-up of all feet for wear or damage) (0,80)"
+  ]
+}

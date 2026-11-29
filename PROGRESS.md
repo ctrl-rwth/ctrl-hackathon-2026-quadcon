@@ -749,14 +749,14 @@ re-run on the bag:**
 
 Tag `demo-safe-0336` = commit `93ed4af`: the state that worked on the robot (bridge, nudge, camera frame ->
 detector -> German form -> Telegram). Stop starting new items at 08:30; the tree is left green.
-**Paid calls of job 2: 4 of 40** (updated below as they are made) (ledger `out/openai_calls.json`: 52 before this job, limit now 92).
+**Paid calls of job 2: 10 of 40** (updated below as they are made) (ledger `out/openai_calls.json`: 52 before this job, limit now 92).
 If this file is found filled in after a switch-off: continue with the first row that is not `done`.
 
 | # | Item | State |
 |---|---|---|
 | 0a | Operating speed in `config/nav.b2.yaml`: 0.3 m/s, 0.5 rad/s; hard cap 1.0 unchanged | done 03:40 (`1f38c18`) |
 | 0b | Maps and free walk-by of tour3, tour4_paul_model, sensors_28nov_night | done 04:18 |
-| 0c | Paid walk-by on the best of the three | running: sensors_28nov_night |
+| 0c | Paid walk-by on the best of the three | done 04:29: sensors_28nov_night, 6 paid requests |
 | 0d | L3 and L4 forms read from the images (paid) | done 04:09, 4 paid requests |
 | A | TF tree and RViz | not started |
 | B | Mapping and localisation on the real bags | not started |
@@ -843,3 +843,39 @@ walk-by runs on it. What the three bags do not have: a full view AND a readable 
 ladder; in tour3 the robot never comes near a label at all.
 Open in these runs (looked at in item D): in sensors_28nov_night records 2 and 3 show the same Layher
 ladder (two records for one ladder), and records 1 and 4 are the far ladder at the wall seen twice.
+
+### 0c — paid walk-by on sensors_28nov_night (04:29, 6 paid requests; job 2 total 10 of 40; ledger 62 of 92)
+
+`python tools/walk_by.py --folder out/bag/sensors_28nov_night --out out/walkby/sensors_28nov_night_paid
+--date 2026-11-29 --paid` (no `--send`: nothing went to Telegram). 455 frames, 407 boxes, 5 records, 580 s
+wall time on the laptop. Requests: the visual checker once per record (5), the team's label reader once
+(1): only record 3 had a label crop of at least 150 px.
+
+**First form whose label fields were read from a robot frame** (record 3, the two-sided Layher ladder;
+label 370 x 85 px in the frame at 0.56 m, crop `000381_labelcrop.jpg`, sharpness 394):
+
+| Field | Read from the robot's crop | Truth (`data/label_truth.json`, L3) | |
+|---|---|---|---|
+| Manufacturer | Layher | Layher | right |
+| Type | STEPLADDER, steps | Stufen Treppenstehleiter | right |
+| Steps | 8 | 8 | right |
+| Length | 2 m | 2.00 m | right |
+| Inspection grid | empty | empty | right |
+| Article number | 1062.003 | 1062.008 | **wrong in the last digit** |
+| Course id | not read | L3 | not read |
+| Sticker | "2023 Endkontrolle", number "LE??????" (reader: "not safely legible") | 2023, LE534306 | year right, number not read |
+
+Reader's own confidence 0.82, its note: "Bild ist unscharf". Verdict by the Java rules: **NOT_OK**, reason
+"Z3.2 Prüfplakette ... Prüfraster leer, keine gültige Prüfung eingetragen (0,82)", which is the truth for
+this ladder (empty grid). The form (I looked at the pages): Stehleiter and Aluminium ticked, 8 steps,
+2.00 m, Layher, 1062.003, "Raster leer", "NICHT OK". Because the course id was not read, the form is named
+UNIDENTIFIED-1. Copied to `out/examples/robot_bag_sensors_28nov_night/` (form.pdf, ladder.json, the full
+view with the person pixelated, the label crop, the reader's raw answer).
+
+The other four records: PLEASE_CHECK, no label large enough to send (87 px, 67 px, none, none); the visual
+checker named type and material for each (Stehleiter or Anlegeleiter, aluminium) and reported no defect.
+No DO NOT USE block found, none reported by the model.
+
+Not right in this run, to be looked at in item D: 5 records for what I count as 3 ladders in the room
+(records 2 and 3 are the same Layher ladder from two sides of the walk; records 1 and 4 are the ladder at
+the far wall). One number from one ladder is not an accuracy figure.
