@@ -8,7 +8,7 @@ CTRL Construction Robotics Hackathon 2026, challenge **Site Safety Patrol** (par
 against nesseler's checklist and sends the site manager nesseler's own filled-in inspection form, with
 photo evidence, straight to their phone.**
 
-> **Demo video (2 min, real robot):** [final version](https://drive.google.com/file/d/1rytaZYH50U-LzzlfD3MtdkHuw8Y6uwgR/view?usp=drive_link)
+> **Short movie (2 min, real robot):** [final version](https://drive.google.com/file/d/1rytaZYH50U-LzzlfD3MtdkHuw8Y6uwgR/view?usp=drive_link)
 >
 > **Demo of the full system:** [final demo version](https://drive.google.com/file/d/1LOkDjGY8oP6yY-hnrNE8D8Dd1vZSKMnb/view?usp=sharing)
 
