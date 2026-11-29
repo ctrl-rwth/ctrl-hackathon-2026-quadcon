@@ -157,11 +157,12 @@ def main() -> int:
             finding, conf, remark = site_prompt.out_of_use_tag(result)
             info["visual_checker"] = {"prompt": site_prompt.VERSION, "items_answered": len(result.get("items", [])), "usage": usage,
                                       "out_of_use_tag": {"finding": finding, "confidence": conf, "remark": remark}}
-            if finding == "DEFECT" and (conf or 0.0) >= 0.8:
+            if finding == "DEFECT":
                 if extra_items:      # colour and model agree: the model's words go into the remark
                     extra_items[0] = tag_check.java_item(blocks, "tag.jpg", words=remark)
-                else:
-                    extra_items.append(tag_check.java_item([], "crop.jpg", words=remark, confidence=conf))
+                else:                # the model alone is a doubt, not a defect (ssp/walkby.py says why)
+                    notes.append(f"the visual checker reports an out-of-use tag (\"{remark[:80]}\") where the colour check "
+                                 "found no block: not counted as a defect, look at the ladder")
         except Exception as e:
             info["calls"] += 1
             info["visual_checker"] = {"error": f"{type(e).__name__}: {e}"[:300]}

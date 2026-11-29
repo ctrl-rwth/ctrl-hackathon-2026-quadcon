@@ -270,18 +270,33 @@ def test_without_the_block_nothing_is_reported_on_that_row(tmp_path):
     assert entry["verdict"] == "PLEASE_CHECK"
 
 
-def test_a_tag_only_the_model_sees_goes_to_the_rules_with_the_models_confidence(tmp_path):
+def test_a_tag_only_the_model_sees_is_a_doubt_and_not_a_defect(tmp_path):
+    """Measured: the model called an orange sleeve an out-of-use tag. Alone it must not take a ladder out of use."""
     def visual_checker(crop):
         return {"classification": {}, "items": [{"id": "RAILS_DAMAGE", "finding": "OK", "confidence": 0.9},
-                                                {"id": "OUT_OF_USE_TAG", "finding": "DEFECT", "confidence": 0.93, "remark": "DO NOT USE"}]}, None
+                                                {"id": "OUT_OF_USE_TAG", "finding": "DEFECT", "confidence": 0.93, "remark": "orange tag"}]}, None
     patrol, w, _ = walk(tmp_path, paid=True, label_reader=never, visual_checker=visual_checker)
     for k in range(3):
         patrol.see(f"t{k}", 1, (2.0, 0.0), 1.8)
         w.observe(Observation(f"t{k}", 10.0 + k, label_picture(tag=False), None, (500.0, 500.0, 320.0, 180.0), (5.0, 0.0, 0.0)))
     (entry,) = w.finish()
     sent = json.loads(next((tmp_path / "ladder_01" / "ladders").glob("*.json")).read_text())
+    assert not any(i["id"] == "RAILS_NO_PATCH" and i["finding"] == "DEFECT" for i in sent["items"])
+    assert any("out-of-use tag" in n for n in sent["perception_notes"]) and entry["verdict"] == "PLEASE_CHECK"
+
+
+def test_when_colour_and_model_agree_the_models_words_are_on_the_form(tmp_path):
+    def visual_checker(crop):
+        return {"classification": {}, "items": [{"id": "RAILS_DAMAGE", "finding": "OK", "confidence": 0.9},
+                                                {"id": "OUT_OF_USE_TAG", "finding": "DEFECT", "confidence": 0.95, "remark": "DO NOT USE"}]}, None
+    patrol, w, _ = walk(tmp_path, paid=True, label_reader=never, visual_checker=visual_checker)
+    for k in range(3):
+        patrol.see(f"t{k}", 1, (2.0, 0.0), 1.8)
+        w.observe(Observation(f"t{k}", 10.0 + k, label_picture(tag=True), None, (500.0, 500.0, 320.0, 180.0), (5.0, 0.0, 0.0)))
+    (entry,) = w.finish()
+    sent = json.loads(next((tmp_path / "ladder_01" / "ladders").glob("*.json")).read_text())
     (item,) = [i for i in sent["items"] if i["id"] == "RAILS_NO_PATCH" and i["finding"] == "DEFECT"]
-    assert item["confidence"] == 0.93 and "DO NOT USE" in item["remark"] and entry["verdict"] == "NOT_OK"
+    assert 'Bildmodell: "DO NOT USE"' in item["remark"] and entry["verdict"] == "NOT_OK"
 
 
 def test_pixelation_leaves_the_ladder_box_sharp():

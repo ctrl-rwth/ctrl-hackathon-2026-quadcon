@@ -325,9 +325,14 @@ class WalkBy:
         label_extra: dict = {}
         entry["checker"] = self._check(record, photos, read_crop or label_name, bool(read_crop), crop_name, entry, notes, label_extra)
         tag = (entry["checker"].get("visual_checker") or {}).get("out_of_use_tag")
-        if tag and tag["finding"] == "DEFECT" and (tag["confidence"] or 0.0) >= 0.8 and not extra_items:
-            # The colour check saw nothing, the model sees a tag: its own confidence goes to the rules.
-            extra_items.append(tag_check.java_item([], crop_name, words=tag["remark"], confidence=tag["confidence"]))
+        if tag and tag["finding"] == "DEFECT":
+            if extra_items:               # colour check and model agree: the model's words go onto the form as well
+                extra_items[0]["remark"] += f' Bildmodell: "{tag["remark"][:80]}"'
+            else:
+                # Only the model sees a tag. Measured on 8 photos (29 Nov): it called the orange Layher sleeve of
+                # the wooden ladder an out-of-use tag. Alone it is therefore a doubt (PLEASE_CHECK), not a defect.
+                notes.append(f"the visual checker reports an out-of-use tag (\"{tag['remark'][:80]}\") where the colour check "
+                             "found no block: not counted as a defect, look at the ladder")
         # 4. The team's rules, PDF and Telegram.
         record.photos = [n for n in (full_name, labelcrop_name or label_name) if n]
         try:

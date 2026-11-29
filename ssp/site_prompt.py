@@ -17,6 +17,13 @@ one section to it and sends that instead. What the section changes, and why:
    The team's rule for fine detail (sharp edges, wear, fine cracks, joints, small fittings:
    an overview cannot give OK) is kept word for word.
 
+Measured on 29 Nov (tools/prompt_compare.py, 8 phone photos, PROGRESS.md item 5): version 2 of
+the section removed all 5 false "contamination" defects, and it also turned two hard defects of
+the team's prompt into OK on the one photo with a real defect (L6: two feet wrapped in duct
+tape; RAILS_DAMAGE and RAILS_DEFORMATION went from DEFECT to OK, only the soft FEET_WEAR_DAMAGE
+stayed). Version 3 therefore says that tape around a foot or a rail end is a missing cap and a
+makeshift repair, and that the section takes away surface findings only.
+
 What this can make worse, stated plainly: points 2 and 3 make OK easier to reach. Point 2 on
 purpose (dry paint). Point 3 for the four items only; a rail bent in a direction the picture
 does not show could now be answered OK where it was UNCLEAR. Whether that happens has NOT been
@@ -30,7 +37,7 @@ from __future__ import annotations
 
 from . import visual_model
 
-VERSION = "site-v2 on " + visual_model.INSPECTION_PROMPT_VERSION
+VERSION = "site-v3 on " + visual_model.INSPECTION_PROMPT_VERSION
 # An item of ours, added to the list the checker answers. The team's code skips ids it does not
 # know (tools/enrich_ladder.fill_record), so the answer is read here (out_of_use_tag).
 TAG_ITEM = "OUT_OF_USE_TAG"
@@ -44,16 +51,19 @@ A DEFECT is one of these, and nothing else:
 - a rail, rung, step or platform that is bent, kinked, cracked, split or broken;
 - a part that is missing: a rung or step, a foot cap, a hinge or locking part, the spreader
   strap or chain. A missing rung or step is visible in any overview: report it;
-- a foot cap that hangs off or is worn through;
+- a foot cap that is missing, hangs off or is worn through. Tape wrapped around a foot or around
+  the lower end of a rail means the cap under it is missing or broken: FEET_COMPLETE is DEFECT
+  and RAILS_NO_PATCH is DEFECT;
 - a spreader strap or chain that is torn, detached at one end, or hangs slack while the ladder
   stands open;
-- a makeshift repair: a rail, rung or joint held together with tape, wire, a clamp, a splint,
-  or a weld that is not the factory's.
+- a makeshift repair: tape, wire, a clamp or a splint wrapped around or bound to a rail, a rail
+  end, a rung, a joint or a foot, or a weld that is not the factory's.
 
 NOT a defect. Do not report these as DEFECT, and do not answer UNCLEAR because of them:
 - dried paint, paint splashes, plaster, mortar, cement or dust on any part;
 - scratches, scuffs, a dull or discoloured surface without a dent or a crack;
-- stickers, labels, inspection tags, marking tape and colour marks that lie flat on a surface;
+- stickers, labels, inspection tags and colour marks that lie flat on one face of a part and do
+  not go around it;
 - a spreader strap that is only dirty.
 If paint, dirt or tape covers a spot so completely that a crack or dent under it could not be
 seen, answer UNCLEAR for that one item and name the spot in "requested_view". A few splashes
@@ -61,8 +71,10 @@ do not hide a crack.
 
 NO_CONTAMINATION is DEFECT only for something a hand or a shoe would slip on: oil, grease, wet
 paint or a layer of mud on a tread, rung or rail. Dry paint and dust are OK for this item.
-RAILS_NO_PATCH is DEFECT only for a makeshift repair as described above. Tape or a sticker
-lying flat is OK.
+RAILS_NO_PATCH is DEFECT only for a makeshift repair as described above. A sticker lying flat
+is OK; tape that goes around a part is not.
+This section takes surface findings away and nothing else. A rail or rung that looks bent,
+dented, kinked or cracked is reported exactly as it would be without this section.
 
 Do not answer UNCLEAR for a part you can plainly see. For {", ".join(WHOLE_PART_ITEMS)} the
 whole part is what is judged, and a picture that shows the part completely is enough: answer

@@ -32,8 +32,10 @@ def main() -> None:
     ap.add_argument("--defect", nargs="*", default=[], help="photos (file names) that show a ladder with a real defect")
     ap.add_argument("--out", default=str(ROOT / "out/prompt_compare"))
     ap.add_argument("--max-calls", type=int, required=True)
+    ap.add_argument("--reuse-before", help="answers.json of an earlier run: its 'before' answers are kept and only our prompt is asked again (1 request per photo)")
     a = ap.parse_args()
-    need = 2 * len(a.photos)
+    earlier = json.loads(Path(a.reuse_before).read_text(encoding="utf-8")) if a.reuse_before else {}
+    need = sum(1 if Path(p).name in earlier else 2 for p in a.photos)
     if need > a.max_calls:
         sys.exit(f"{need} requests needed, --max-calls allows {a.max_calls}: nothing sent.")
     if len(os.environ.get("OPENAI_API_KEY", "")) < 20:
@@ -46,17 +48,25 @@ def main() -> None:
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     answers: dict = {}
+    remarks: dict = {}       # what the checker said about every DEFECT and UNCLEAR
     for photo in a.photos:
         with Image.open(photo) as im:
             image = im.convert("RGB")
-        row = {}
+        row, said = {}, {}
         for name, call in (("before", visual_model.analyze_ladder), ("after", site_prompt.analyze_ladder_site)):
+            if name == "before" and Path(photo).name in earlier:
+                row[name] = earlier[Path(photo).name]["before"]
+                continue
             try:
                 result, _ = call(image)
                 row[name] = {i["id"]: i.get("finding") for i in result.get("items", [])}
+                said[name] = {i["id"]: (i.get("remark") or i.get("requested_view") or "") for i in result.get("items", [])
+                              if i.get("finding") in ("DEFECT", "UNCLEAR")}
             except Exception as e:
                 row[name] = {"_error": f"{type(e).__name__}: {e}"[:200]}
         answers[Path(photo).name] = row
+        remarks[Path(photo).name] = said
+        (out / "remarks.json").write_text(json.dumps(remarks, indent=1, ensure_ascii=False), encoding="utf-8")
         (out / "answers.json").write_text(json.dumps(answers, indent=1), encoding="utf-8")      # after every photo
 
     items = sorted({i for r in answers.values() for side in r.values() for i in side if not i.startswith("_")})
