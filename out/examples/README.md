@@ -61,3 +61,16 @@ The older `L3/` and `L4/` folders hold the forms whose label fields were typed i
 | `click_to_go/` | `rviz_sim.png`: RViz during `tools/click_to_go_sim.sh` after a goal was reached (simulated robot in a synthetic room) | `tools/click_to_go_sim.sh` |
 
 All numbers and what was wrong in these runs: `PROGRESS.md`, items 0c, A, B, C, D.
+
+## Map pictures and the demo video (29 Nov, 06:42)
+
+`maps/three_bags_top_views.jpg`: the maps built from the three bags of 28 Nov night, with the driven path.
+`maps/tour4_paul_model_map_with_ladders.png`: the map of tour4_paul_model with the path and the three ladder
+records of the paid walk-by (`tools/make_demo_video.sh out/bag/tour4_paul_model out/walkby/tour4_paul_model_paid`).
+`maps/tour4_video_frame.jpg`: one frame of the video that command wrote (`walk.mp4`, 61 s, 8.6 MB, not in git:
+`out/walkby/tour4_paul_model_paid/demo/walk.mp4` on the laptop): the tracked box with "ladder 1: L3 PLEASE_CHECK".
+
+The same label crop was read twice by the paid reader, and the two answers differ: `robot_bag_tour4_L3/`
+(05:16: confidence 0.83, "2023 Endkontrolle", form L3, NOT_OK for the empty grid) and the walk-by of 06:40
+(confidence 0.75, "2019 Endkontrolle", a different wrong serial number; under the rules' 0.80, so the form
+is UNIDENTIFIED-1 and PLEASE_CHECK). Both read L3, Layher, 8 steps, 2 m, grid empty. Neither says OK.

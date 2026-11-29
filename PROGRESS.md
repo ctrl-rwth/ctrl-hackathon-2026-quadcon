@@ -749,7 +749,7 @@ re-run on the bag:**
 
 Tag `demo-safe-0336` = commit `93ed4af`: the state that worked on the robot (bridge, nudge, camera frame ->
 detector -> German form -> Telegram). Stop starting new items at 08:30; the tree is left green.
-**Paid calls of job 2: 20 of 40** (updated below as they are made) (ledger `out/openai_calls.json`: 52 before this job, limit now 92).
+**Paid calls of job 2: 25 of 40** (updated below as they are made) (ledger `out/openai_calls.json`: 52 before this job, limit now 92).
 If this file is found filled in after a switch-off: continue with the first row that is not `done`.
 
 | # | Item | State |
@@ -762,7 +762,7 @@ If this file is found filled in after a switch-off: continue with the first row 
 | B | Mapping and localisation on the real bags | done 05:43: numbers on three bags, one change kept (missed scans) |
 | C | Navigation in the simulator (click-to-go, taught-route patrol, stopping zone) | click-to-go run; `full_patrol_sim.sh s1` stopped after 40 min unfinished (06:28); a short run follows |
 | D | Ladders, labels, forms on the real bags | done (the live-mode replay of the two earlier fixes: see the end of D) |
-| E | Demo package (DEMO.md, ros/snap.py, snap_and_report.sh, make_demo_video.sh, examples) | DEMO.md, snap, launch file and examples done; `make_demo_video.sh` not run yet (waits for the GPU) |
+| E | Demo package (DEMO.md, ros/snap.py, snap_and_report.sh, make_demo_video.sh, examples) | done 06:43 (the ssh step of snap_and_report.sh has not run: no robot) |
 | F | README | written 06:16 (the patrol's numbers still to be put in) |
 | Z | Full test suite green at the end | not started |
 
@@ -1122,3 +1122,33 @@ Started 05:47 with `PYTHON=<venv> taskset -c 16-23 tools/full_patrol_sim.sh s1`.
   distance numbers.** Nothing in the output shows a failure; it was too slow for the night.
 - One thing the script got wrong and I changed: Python's output went through a pipe and was held back, so
   `run.log` showed two lines in 40 minutes and I could not see how far the patrol was (see part 3).
+
+### E — part 2: paid walk-by of tour4 with the night's code, the video and the map picture (06:43; 5 paid requests, job 2 total 25 of 40, ledger 77 of 92)
+
+`python tools/walk_by.py --folder out/bag/tour4_paul_model --out out/walkby/tour4_paul_model_paid --date
+2026-11-29 --paid` (GPU detector, people pixelated, no Telegram): 608 frames, 505 boxes, **3 records** (the
+same three as the replay in D), 738 s. 5 requests: visual checker 3, label reader 2.
+- Record 1, the Layher two-sided ladder (tracks 1 + 3, 477 sightings, full view from 1.75 m, label
+  363 x 87 px): course id **L3** read again, Layher, Stehleiter, 8 steps, 2 m, grid empty. But this second
+  reading of the SAME crop differs from the one in D: reader's confidence 0.75 (0.83 before), "2019
+  Endkontrolle" (2023 before; truth 2023), serial "LE454354" (truth LE534306), article 1042.603 (truth
+  1062.008). Under the rules' 0.80 the label counts as "not safely read": verdict **PLEASE_CHECK** (NOT_OK
+  before), and the rules name the form UNIDENTIFIED-1 although L3 was read. So on this label the verdict
+  flips between NOT_OK and PLEASE_CHECK from one request to the next; it was never OK.
+- Records 2 and 3: PLEASE_CHECK; record 2's label (237 px) "not readable" by the reader's own word.
+- No DO NOT USE block found, none reported by the model. 72 evidence photos had people pixelated.
+
+Two faults of our adapter found here and fixed (`ssp/java_protocol.py`, `ee56a3b`, 15 tests pass):
+an id the reader itself gives under 0.80 is not taken (of 11 stored readings with an id, the 10 with 0.88
+or more were right, the one with 0.70 was this wrong serial); and the reader's confidence in its own id
+is no longer attached to the course id. Checked with the team's jar on the stored input: the form is
+still UNIDENTIFIED-1, because their rule then falls back to the reading's 0.75. Whether a course id read
+from large print should name the form in that case is a question for Paul and Mara; I did not invent a
+confidence for it. The walk-by now says in its entry when the form's name differs from the id read.
+
+`tools/make_demo_video.sh out/bag/tour4_paul_model out/walkby/tour4_paul_model_paid`: `walk.mp4` (608 frames,
+10 fps, 60.8 s, 8.6 MB, H.264; a ladder box with "ladder n: id verdict" in 540 frames, people pixelated in
+100 frames) and `map.png` (map, path, three ladder rings). I looked at three frames and the map: boxes and
+labels are right; in a label close-up there is no box (the detector has none there). I did not watch the
+whole video: **look at it for unpixelated people before it is shown.** The video is on the laptop only;
+the map picture and one frame are in `out/examples/maps/`.
