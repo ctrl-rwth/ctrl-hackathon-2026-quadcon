@@ -38,14 +38,15 @@ def test_all_runs_ok_gives_ok_with_lowest_confidence():
     assert items["RAILS_DAMAGE"] == {"id": "RAILS_DAMAGE", "finding": "OK", "confidence": 0.85}
 
 
-def test_majority_defect_is_defect_single_defect_is_unclear_never_ok():
+def test_majority_defect_is_defect_single_defect_is_suspected_never_ok():
     two = [answer({"RAILS_DAMAGE": "DEFECT"}), answer({"RAILS_DAMAGE": "DEFECT"}), answer({})]
     assert by_id(vm.merge_runs(two, 3, BIG))["RAILS_DAMAGE"]["finding"] == "DEFECT"
     assert "2/3" in by_id(vm.merge_runs(two, 3, BIG))["RAILS_DAMAGE"]["remark"]
     one = [answer({"RAILS_DAMAGE": "DEFECT"}), answer({}), answer({})]
     item = by_id(vm.merge_runs(one, 3, BIG))["RAILS_DAMAGE"]
-    assert item["finding"] == "UNCLEAR"
-    assert "1 von 3" in item["requested_view"]
+    # a defect with its confidence scaled by 1/3: below the protocol's 0.80, so "Mangel vermutet"
+    assert item["finding"] == "DEFECT" and item["confidence"] < 0.8
+    assert "nur 1/3" in item["remark"]
 
 
 def test_disagreement_or_missing_run_is_unclear():

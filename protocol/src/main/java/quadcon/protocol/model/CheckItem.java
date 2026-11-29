@@ -145,6 +145,16 @@ public enum CheckItem {
     }
 
     /**
+     * Function and lubrication: they need hands, not a camera (ssp/checklist.py ROBOT_CANNOT).
+     * Without a finding they are left to a competent person and do not stop an OK
+     * (team decision 29 Nov 2026). A defect reported for them still counts.
+     */
+    public boolean personOnly() {
+        return this == SPREADER_FUNCTION || this == FITTINGS_FUNCTION || this == FITTINGS_LUBRICATION
+                || this == FEET_FUNCTION;
+    }
+
+    /**
      * Lookup by ID from external input. Unknown or null IDs return empty,
      * so callers can never accidentally map garbage to a real item.
      */

@@ -68,8 +68,9 @@ def test_visual_type_alone_cannot_drop_the_spreader_check(tmp_path):
                          dt.datetime(2026, 11, 28, 10).astimezone())
     result = verdict(tmp_path, doc)
     assert result["verdict"] != "OK"
-    open_ids = {r["item"] for r in result["open_items"]}
-    assert "SPREADER_FUNCTION" in open_ids
+    # Not dropped as "does not apply": open (STRENG) or a hint (PRAXIS, the default since 29 Nov).
+    listed = {r["item"] for r in result["open_items"] + result["hints"]}
+    assert "SPREADER_COMPLETE" in listed
 
 
 def test_photos_disagreeing_on_type_give_no_type(tmp_path):

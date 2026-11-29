@@ -55,7 +55,7 @@ public final class LabelReader {
      * null. Everything else (the inspection marking) must be identical in all answers.
      */
     static final Set<String> MAJORITY = Set.of("manufacturer", "ladder_type", "material", "tread_type",
-            "rungs", "length_m", "article_number", "ladder_id");
+            "rungs", "length_m", "article_number", "ladder_id", "purchase_date");
 
     /** Fields that the catalog compares; disagreement or correction here blocks learning. */
     static final Set<String> CATALOG_FIELDS = Set.of("manufacturer", "ladder_type", "material", "tread_type",
@@ -67,6 +67,12 @@ public final class LabelReader {
 
     /** Confidence of master data confirmed by the verified manufacturer catalog (see catalogConfirmed). */
     static final double CATALOG_CONFIRMED_CONFIDENCE = 0.95;
+    /**
+     * Master data that every run read the same way, with no correction, but no catalog entry to
+     * confirm it (labels without manufacturer or article number). Above the protocol's 0.80, so
+     * type and material count; printed "lt. Plakette". Team decision 29 Nov 2026. CONFIRM
+     */
+    static final double LABEL_AGREED_CONFIDENCE = 0.85;
 
     /** Rotations of the serial number crop: stickers are glued at any angle. */
     static final int[] SERIAL_ROTATIONS = {0, 90, 180, 270};
@@ -234,7 +240,7 @@ public final class LabelReader {
             label.add("ladder_id_confidence", merged.get("ladder_id").isJsonNull() || idConfidence == null
                     ? JsonNull.INSTANCE : new JsonPrimitive(idConfidence));
             for (String key : List.of("manufacturer", "ladder_type", "material", "tread_type", "rungs",
-                    "length_m", "article_number", "inspection_grid_empty",
+                    "length_m", "article_number", "purchase_date", "inspection_grid_empty",
                     "next_inspection_year", "next_inspection_month")) {
                 label.add(key, merged.get(key));
             }
@@ -251,16 +257,25 @@ public final class LabelReader {
 
         // 5. ladder catalog
         JsonObject catalogReport = null;
+        // every run answered, they agree on all master data and nothing had to be corrected
+        boolean high = vlm != null && runs >= 2 && answers.size() == runs && errors.isEmpty()
+                && disagreements.stream().noneMatch(CATALOG_FIELDS::contains)
+                && notes.stream().noneMatch(LabelReader::touchesCatalogField);
         if (catalog != null) {
-            boolean high = vlm != null && runs >= 2 && answers.size() == runs && errors.isEmpty()
-                    && disagreements.stream().noneMatch(CATALOG_FIELDS::contains)
-                    && notes.stream().noneMatch(LabelReader::touchesCatalogField);
             var ctx = new CatalogMatcher.Context(high, abs.toString(), vlm == null ? "-" : vlm.model(),
                     LocalDate.now(clock).toString());
             catalogReport = catalog.apply(label, ean, ctx);
             if (catalogConfirmed(catalogReport)) {
                 label.addProperty("master_data_confidence", CATALOG_CONFIRMED_CONFIDENCE);
+                label.addProperty("master_data_source", "catalog");
             }
+        }
+        // Only for labels without an article number: one the catalog could have checked but did not
+        // confirm may be misread, so its master data stay untrusted (catalog decision of 28 Nov).
+        boolean noArticle = merged != null && (merged.get("article_number") == null || merged.get("article_number").isJsonNull());
+        if (!label.has("master_data_confidence") && high && noArticle) {
+            label.addProperty("master_data_confidence", LABEL_AGREED_CONFIDENCE);
+            label.addProperty("master_data_source", "label");
         }
 
         JsonObject meta = new JsonObject();

@@ -20,6 +20,9 @@ import quadcon.protocol.model.Status;
  */
 public final class ItemEvaluator {
 
+    /** Nobody looked at the item at all (as opposed to: looked, but could not tell). */
+    public static final String NO_FINDING = "kein Befund von der Erkennung geliefert";
+
     private ItemEvaluator() {
     }
 
@@ -38,11 +41,23 @@ public final class ItemEvaluator {
         if (applicability == Applicability.NOT_APPLICABLE) {
             return ItemResult.notApplicable(item, "trifft auf diesen Leitertyp nicht zu");
         }
+        // A suspected defect is not hidden behind "type unknown": otherwise an unknown type could
+        // turn a suspicion into a mere hint (found 29 Nov on ladder 123, fittings 0.65).
+        for (ItemResult r : single) {
+            if (r.suspected()) {
+                return r;
+            }
+        }
         if (applicability == Applicability.UNKNOWN) {
             return ItemResult.notChecked(item, "unklar, ob zutreffend (Leitertyp/Ausstattung unbekannt)");
         }
         if (single.isEmpty()) {
-            return ItemResult.notChecked(item, "kein Befund von der Erkennung geliefert");
+            return ItemResult.notChecked(item, NO_FINDING);
+        }
+        for (ItemResult r : single) {
+            if (r.suspected()) {
+                return r;                     // a suspected defect outranks "could not see"
+            }
         }
         for (ItemResult r : single) {
             if (r.status() != Status.OK) {
@@ -73,8 +88,7 @@ public final class ItemEvaluator {
             case DEFECT -> confident
                     ? new ItemResult(item, Status.DEFECT, o.confidence(),
                             o.remark() == null ? "Mangel erkannt" : o.remark(), o.photo())
-                    : new ItemResult(item, Status.NOT_CHECKED, o.confidence(),
-                            "Mangel vermutet, Konfidenz " + threshold + note, o.photo());
+                    : ItemResult.suspect(item, o.confidence(), "Mangel vermutet, Konfidenz " + threshold + note, o.photo());
             case OK -> {
                 if (!confident) {
                     yield new ItemResult(item, Status.NOT_CHECKED, o.confidence(),

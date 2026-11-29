@@ -29,7 +29,9 @@ from .java_protocol import JAVA_TO_MATERIAL, JAVA_TO_TYPE
 
 MODEL_ID = "IDEA-Research/grounding-dino-tiny"
 INSPECTION_MODEL = os.environ.get("SSP_VISUAL_MODEL", "gpt-5.5")   # same model as the label reader
-RUNS = int(os.environ.get("SSP_VISUAL_RUNS", "3"))                  # CONFIRM: 3 runs, as for labels
+# 2 runs (29 Nov, was 3): a third of the time and cost. With 2 runs a defect needs both runs and
+# OK needs both; one of two seeing a defect is UNCLEAR, so OK never gets easier. CONFIRM
+RUNS = int(os.environ.get("SSP_VISUAL_RUNS", "2"))
 REQUEST_TIMEOUT_S = 120
 
 # A crop whose longer side is shorter than this cannot show cracks, wear or sharp edges. CONFIRM:
@@ -61,7 +63,7 @@ PROFILE_CHOICES = {
     "tread_type": ["RUNGS", "STEPS"],
 }
 PROFILE_FLAGS = ("has_wheels", "has_accessories")
-INSPECTION_PROMPT_VERSION = "sections-schema-runs-v4"
+INSPECTION_PROMPT_VERSION = "sections-schema-runs-v5"   # v5 (29 Nov): slight spreader sag is normal
 
 _checklist_text = "\n".join([
     *(f"{item.id}: {item.english}" for item in checklist.ITEMS if item.id in VISUAL_ITEMS),
@@ -78,9 +80,11 @@ Work in this order:
 2. "structure": answer from what is visible, null if you cannot tell.
    - two_legs_hinged_at_top: true if the ladder has two legs joined at the top (stepladder,
      platform ladder), even if it is folded, lying down or collapsed; false for one pair of rails.
-   - spreader_state: the belt, chain or bar that holds the legs apart. TAUT, SLACK (hangs loose
-     although the ladder stands open), BROKEN, MISSING, NOT_PRESENT (single-rail ladder) or
-     NOT_VISIBLE.
+   - spreader_state: the belt, chain or bar that holds the legs apart. A belt, rope or chain
+     always sags a little when the ladder stands fully open: that is normal and counts as TAUT.
+     SLACK only if it is clearly loose: it hangs in a deep loop, reaches down near the floor or
+     far below the lowest step, or the legs are visibly not spread as far as the spreader allows.
+     Otherwise BROKEN, MISSING, NOT_PRESENT (single-rail ladder) or NOT_VISIBLE.
 3. "classification": only what the photo supports, each with a confidence from 0 to 1.
 4. "items": one entry per item id below, each exactly once.
 
@@ -94,6 +98,7 @@ Rules for the findings:
 - NOT_APPLICABLE only if the ladder design clearly excludes the item. If you cannot tell whether
   the design ever had the part (for example feet on an old wooden ladder), use UNCLEAR.
 - A spreader that is SLACK, BROKEN or MISSING on a standing ladder is a DEFECT of SPREADER_COMPLETE.
+  A slight sag of a belt or rope on a fully open ladder is not a defect.
 - Leave the inspection label, mechanical function, angle, placement and the verdict to other
   stages.
 - "remark" and "requested_view" are null when not needed.
@@ -244,9 +249,15 @@ def _merge_item(item_id: str, entries: list, runs: int) -> dict:
         return {"id": item_id, "finding": "DEFECT", "confidence": min(confs) if confs else None,
                 "remark": f"{remark} ({len(defects)}/{runs} Abfragen)".strip()}
     if defects:
+        # A minority saw a defect: sent as a DEFECT whose confidence is scaled by the share of runs
+        # (0.9 seen by 1 of 2 -> 0.45). It stays below the protocol's threshold, so the protocol
+        # reports "Mangel vermutet": PLEASE_CHECK in both levels, never NOT_OK and never OK.
+        confs = [c for c in (_conf(e.get("confidence")) for e in defects) if c is not None]
         remark = next((e["remark"] for e in defects if e.get("remark")), "")
-        return {"id": item_id, "finding": "UNCLEAR", "confidence": _lowest(entries),
-                "requested_view": f"nur {len(defects)} von {runs} Abfragen sahen einen Mangel: {remark}".strip()}
+        share = len(defects) / runs
+        return {"id": item_id, "finding": "DEFECT",
+                "confidence": round((min(confs) if confs else 0.5) * share, 3),
+                "remark": f"{remark} (nur {len(defects)}/{runs} Abfragen)".strip()}
     findings = {e.get("finding") for e in entries if e}
     if complete and findings == {"OK"}:
         return {"id": item_id, "finding": "OK",
