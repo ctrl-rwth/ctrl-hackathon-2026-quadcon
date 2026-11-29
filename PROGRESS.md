@@ -577,3 +577,42 @@ I checked that the key is in no tracked file and in no commit of any branch (`gi
 only in `.env` (ignored by git) and in the chat. Why it was invalidated I do not know. **Paid requests of
 the whole job: 52 of 80** (item 3: 24, item 5: 24, walk-by: 4); 12 further requests were refused and cost
 nothing (8 at 00:28 with the placeholder, 4 now). Every paid step still open needs a new key in `.env`.
+
+### Item 6 — the paid walk-by on the new bag `all_20261128_214907` (02:48)
+
+`python tools/walk_by.py --folder out/bag/all_20261128_214907 --out out/walkby/all_v1 --date 2026-11-29
+--every 2 --paid`: 1339 frames (every 2nd of the extracted ones), 1209 detector boxes, 3395 s on the wall
+clock (it shared the CPU with my other work for the last third), no Telegram. 6 checker calls, 4 answered
+(paid) and 2 refused (the key had been invalidated by then). Code state: the walk-by of 01:42, so with the
+visual question version 2, the reader's own id instead of the course box, and the block check before fix 1.
+All five records are **PLEASE_CHECK**; no DO NOT USE block was found on any (none is on these ladders, as
+far as I can see in the five full views). Sheet of the five full views: `out/walkby/all_v1/_sheet.jpg`.
+
+| Record | What it is (my reading of the pictures) | Images kept | Label crop: found, range, size | Fields read | Checklist (visual checker) | PDF |
+|---|---|---|---|---|---|---|
+| 1 | the two-sided step ladder standing in the room | full view `000174` at 2.47 m | none | none (no label image) | 8 OK, 12 UNCLEAR, 0 DEFECT; type "Stehleiter", material **wood (wrong: it is aluminium)** | `out/walkby/all_v1/ladder_01/pdf/` |
+| 2 | **the same step ladder again** (the two crops are the same ladder) | full view `000222` at 2.19 m | none | none | 8 OK, 12 UNCLEAR; same type and material | `.../ladder_02/pdf/` |
+| 3 | the step stool L4 | full view `004116` at 1.98 m; close-up frame `004308` at 0.98 m | **found**, frame `004338`, 0.95 m, 179 x 43 px | reader asked: label found, **not readable** (its confidence 0.55); it named the maker "Layher", which is wrong for L4, and the form left the maker empty because of the low confidence | 8 OK, 9 UNCLEAR; "Tritt", "Aluminium" (ticked on the form, checked by eye) | `.../ladder_03/pdf/` |
+| 4 | the HACA ladder L6, seen from very near | evidence photo `003834` at 2.35 m (2 sightings) | none | none | request refused (401) | `.../ladder_04/pdf/` |
+| 5 | the Layher ladder L3, seen from very near | evidence photo `005388` at 3.52 m (2 sightings) | found, 67 x 29 px, **not sent** (under 150 px) | none | request refused (401) | `.../ladder_05/pdf/` |
+
+What this run shows, plainly:
+- **No label was read on the robot's frames.** The free scan had found label candidates in 1153 frames, up
+  to 283 px long (L6, L4, L3). The walk-by gave a crop to a ladder in only two cases (179 px and 67 px),
+  and the one that went to the paid reader came back unreadable. Two reasons, both in our adapter:
+  (1) a crop is given to a ladder only when the detector has a box around that ladder in the same frame, or
+  the robot is within 1.0 m of the ladder's position; in the frames with the largest crops the robot stands
+  so close that the detector has no box, and the ladder's position was 1.09 m away or the track was not a
+  record; (2) see the next point.
+- **A track with 35 sightings gave no record** ("track 3 ... not a ladder record"). Tracks that look like a
+  vertical narrow structure (86 degrees or steeper and under 0.55 m wide: the rule against columns and door
+  frames, `Track.vertical_structure`) are not records. Which ladder track 3 is, is being checked by a
+  replay; the HACA ladder L6 stands folded and almost upright in the phone photos, and it is the ladder
+  whose label was seen largest.
+- **One step ladder, two records again** (records 1 and 2). Both tracks are of kind "unknown" (no view
+  showed two halves), so neither merge rule of `merge_two_sided` applies: both need at least one "step".
+- The lying wooden ladder L2 is in the background of two full views and has no record of its own.
+- The visual checker called the aluminium step ladder "wood" on a crop of 285 x 315 px.
+- Reading distance: 179 px at 0.95 m (measured here) fits a label about 0.26 m long
+  (179 x 0.95 / 645.6). For the 400 px that the month grid needs (fix 2) and the 370 px from which the paid
+  reader got the month right on the phone photos, the camera has to be about 0.42 to 0.45 m from the label.
