@@ -744,3 +744,34 @@ re-run on the bag:**
 2. A ladder is not finished while the robot is still within 2.5 m of it (`LABEL_ASSIGN_MAX_M`): the full
    view comes first, the walk to the label afterwards. Before, it was reported 3 s after its last box,
    and the close-up label views came too late. The three new bags below are run with these two changes.
+
+# Overnight job 2 (instruction of 03:36) — until morning
+
+Tag `demo-safe-0336` = commit `93ed4af`: the state that worked on the robot (bridge, nudge, camera frame ->
+detector -> German form -> Telegram). Stop starting new items at 08:30; the tree is left green.
+**Paid calls of job 2: 0 of 40** (ledger `out/openai_calls.json`: 52 before this job, limit now 92).
+If this file is found filled in after a switch-off: continue with the first row that is not `done`.
+
+| # | Item | State |
+|---|---|---|
+| 0a | Operating speed in `config/nav.b2.yaml`: 0.3 m/s, 0.5 rad/s; hard cap 1.0 unchanged | done 03:40 (`1f38c18`) |
+| 0b | Maps and free walk-by of tour3, tour4_paul_model, sensors_28nov_night | running |
+| 0c | Paid walk-by on the best of the three | not started |
+| 0d | L3 and L4 forms read from the images (paid) | not started |
+| A | TF tree and RViz | not started |
+| B | Mapping and localisation on the real bags | not started |
+| C | Navigation in the simulator (click-to-go, taught-route patrol, stopping zone) | not started |
+| D | Ladders, labels, forms on the real bags | not started |
+| E | Demo package (DEMO.md, ros/snap.py, snap_and_report.sh, make_demo_video.sh, examples) | not started |
+| F | README | not started |
+| Z | Full test suite green at the end | not started |
+
+Carried over from the list of 03:13 and folded into the items above: `click_to_go_sim.sh` and
+`full_patrol_sim.sh s1` -> item C; the full test suite -> item Z.
+
+### 0a — operating speed (03:40)
+
+`config/nav.b2.yaml`, sections `ros:` and `unitree:`: `max_vx` 0.3, `max_vy` 0.3, `max_wz` 0.5 (they were 1.0
+for 21 minutes, since 03:19). The hard cap in `ros/unitree_adapter.py` stays at 1.0 m/s and 1.0 rad/s. At
+0.3 m/s the follower's stop zone is the old 0.70 m (by construction of `stopping_distance`). The bridge's
+code was not touched. Tests: `test_unitree_bridge.py`, `test_navconfig.py`, `test_follow.py`: 32 passed.
