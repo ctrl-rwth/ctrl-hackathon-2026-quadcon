@@ -197,15 +197,16 @@ So if kiss-icp or OpenCV cannot be installed in time, A to D still run; only E a
 
 `/cmd_vel` (Twist) -> `ros/unitree_bridge.py` -> `/api/sport/request`: Move (api_id 1008, JSON
 `{"x": vx, "y": vy, "z": vyaw}`) and StopMove (api_id 1003), nothing else, never `/lowcmd`.
-Caps **1.0 m/s and 1.0 rad/s** since 29 Nov (`config/nav.b2.yaml`, sections `ros:` and `unitree:`; they were
-0.2 m/s and 0.3 rad/s; the bridge refuses anything above 1.0). The robot stands and is
+Operating speed **0.3 m/s and 0.5 rad/s** (`config/nav.b2.yaml`, sections `ros:` and `unitree:`; 0.2 and
+0.3 until 28 Nov). The hard cap that no settings file can pass is 1.0 m/s and 1.0 rad/s
+(`ros/unitree_adapter.py`); the bridge refuses to start above it. The robot stands and is
 in the mode the supervisor chose before any of this; nothing here stands it up or changes its mode.
 
 **Measured on the robot on 28 Nov** (step C, `python3 ros/nudge.py --vx 0.2 --duration 1.0`): the robot
 started 0.098 s after the first command, walked at 0.708 of the commanded speed on average, peaked at
 0.26 m/s, stood 0.62 s after the last command and moved 0.025 m after it. **It stops and stands on StopMove.**
 
-**What the higher caps mean, and what was not measured.** Only 0.2 m/s has ever been commanded on the robot.
+**If the speed is raised above 0.3 m/s, and what was not measured.** Only 0.2 m/s has ever been commanded on the robot.
 At 0.2 m/s it overshot to 0.26 m/s (130 %); what it does at 1.0 m/s is not known. The follower's stop zone
 ahead now grows with the commanded speed (`ssp/follow.py`, `stopping_distance`): 0.70 m up to 0.3 m/s,
 0.97 m at 0.5 m/s, 2.10 m at 1.0 m/s, with the braking taken from the one nudge above (0.40 m/s^2, the
