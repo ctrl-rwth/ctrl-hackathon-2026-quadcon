@@ -1,9 +1,8 @@
 from pathlib import Path
 import csv
 import torch
-from PIL import Image, ImageDraw
+from PIL import Image
 from transformers import AutoProcessor, AutoModelForZeroShotObjectDetection
-import os
 import json
 import base64
 from openai import OpenAI

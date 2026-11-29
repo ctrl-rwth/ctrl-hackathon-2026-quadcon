@@ -48,7 +48,7 @@ what it does then (walking slowly, kill the bridge) and keep the remote in hand.
 | `motion_guard/guard_view.py` | Live terminal view of `/safety/status` (for demos and debugging) |
 | `motion_guard/demo_wall.py` | 45 s scripted demo: approach, stop, back away, worker, e-stop |
 | `config/guard.yaml` | Every threshold and topic name |
-| `test/` | 37 unit tests + `sim_smoke_test.sh` (end-to-end, against the simulator) |
+| `test/` | 40 unit tests (pytest; also run by `python -m pytest -q` from the repo root) + `sim_smoke_test.sh` (end-to-end, against the simulator) |
 
 ## Build and test (in the kit's `unitree-ros` container)
 

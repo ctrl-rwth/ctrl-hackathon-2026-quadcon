@@ -1,7 +1,6 @@
 """The checklist rule tables, the item-level decision, section 8 and the filled PDF."""
 import datetime as dt
 import json
-import random
 
 import pytest
 
