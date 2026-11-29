@@ -69,7 +69,7 @@ def test_visual_type_alone_cannot_drop_the_spreader_check(tmp_path):
     result = verdict(tmp_path, doc)
     assert result["verdict"] != "OK"
     open_ids = {r["item"] for r in result["open_items"]}
-    assert "SPREADER_FUNCTION" in open_ids
+    assert "SPREADER_COMPLETE" in open_ids         # 3.2 (function) is left to a person since 29 Nov
 
 
 def test_photos_disagreeing_on_type_give_no_type(tmp_path):
