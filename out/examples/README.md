@@ -50,3 +50,14 @@ PDF's text.
 | L3 | full view d45 (the two-sided Layher ladder; that it is the ladder of label L3 is my reading of the photos), label p17 | id L3, Layher, 1062.008, 8 steps, 2 m, grid empty, Stehleiter, Stufen | 11 OK, 8 UNCLEAR | NOT_OK: "Prüfraster leer, keine gültige Prüfung eingetragen" |
 
 The older `L3/` and `L4/` folders hold the forms whose label fields were typed in by hand (see the top).
+
+## From the robot's own frames (recorded bags of 28 Nov, 29 Nov morning)
+
+| Folder | What | How it was made |
+|---|---|---|
+| `robot_bag_tour4_L3/` | `form_L3.pdf`: the Layher two-sided ladder of the bag tour4_paul_model. Full view from 1.75 m (a person at the image edge is pixelated), label 363 x 87 px in the frame at 0.68 m. Read from the label by the team's reader: course id **L3**, Layher, 8 steps, grid empty. Verdict NOT_OK, "Prüfraster leer": right for this ladder | `tools/photos_to_pdf.py --full <frame 001209> --label <frame 000351> --paid --max-calls 2`; the two frames were chosen by the walk-by (`tools/walk_by.py`) |
+| `robot_bag_sensors_28nov_night/` | `form.pdf`: the same ladder in the bag sensors_28nov_night, through the whole walk-by with `--paid`. Read: Layher, Stehleiter, 8 steps, 2 m, grid empty; the course id was not read, so the form is named UNIDENTIFIED-1; the article number is wrong in its last digit (1062.003 for 1062.008) | `tools/walk_by.py --folder out/bag/sensors_28nov_night --paid` |
+| `tf/` | `frames.png`: the TF tree of our nodes on a replay of the bag tour3 (one tree under `map`); `rviz_tour3_replay.png`: RViz with `ros/ssp.rviz` during that replay (map, scan in the map frame, planned path, ladder markers with id and verdict, camera image, the two tools) | `tools/tf_tree_check.sh <bag> out/bag/tour3 --rviz --records ...` |
+| `click_to_go/` | `rviz_sim.png`: RViz during `tools/click_to_go_sim.sh` after a goal was reached (simulated robot in a synthetic room) | `tools/click_to_go_sim.sh` |
+
+All numbers and what was wrong in these runs: `PROGRESS.md`, items 0c, A, B, C, D.

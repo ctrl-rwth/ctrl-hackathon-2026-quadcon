@@ -1,0 +1,372 @@
+{
+  "ladder_id": "L3",
+  "inventory_number": "L3",
+  "ladder_type": "step",
+  "material": "aluminium",
+  "rung_count": 8,
+  "manufacturer": "Layher",
+  "position_map": null,
+  "first_seen": null,
+  "last_seen": null,
+  "sticker": {
+    "found": true,
+    "readable": true,
+    "next_month": null,
+    "next_year": null,
+    "grid_empty": true,
+    "dirty": null,
+    "confidence": 0.83,
+    "evidence": [
+      "label.jpg"
+    ],
+    "torn": null,
+    "month_candidates": []
+  },
+  "criteria": {
+    "rails": {
+      "status": "uncertain",
+      "note": "close-up, all rails, top to bottom",
+      "confidence": 0.2,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "rungs": {
+      "status": "uncertain",
+      "note": "close-up, rungs, especially edges",
+      "confidence": 0.2,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "spreader": {
+      "status": "ok",
+      "note": "",
+      "confidence": 0.9,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "fittings": {
+      "status": "uncertain",
+      "note": "close-up, all fittings",
+      "confidence": 0.2,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "feet": {
+      "status": "uncertain",
+      "note": "close-up, all feet including bottom and sides",
+      "confidence": 0.2,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "accessories": {
+      "status": "uncertain",
+      "note": "close-up, potential accessories or top/beside views",
+      "confidence": 0.2,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "marking": {
+      "status": "uncertain",
+      "note": "close-up, rails and all sides for markings/instructions",
+      "confidence": 0.1,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    }
+  },
+  "angle": {
+    "value_deg": null,
+    "sigma_deg": null,
+    "n_points": 0,
+    "view": "",
+    "evidence": []
+  },
+  "base_height_m": null,
+  "verdict": "NOT_OK",
+  "reasons": [
+    "Z3.2 Prüfplakette: Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten) – Prüfraster leer, keine gültige Prüfung eingetragen (0,83)"
+  ],
+  "photos": [
+    "full.jpg",
+    "label.jpg"
+  ],
+  "location": null,
+  "length_m": null,
+  "shortened_to_m": null,
+  "article_number": null,
+  "purchase_date": null,
+  "retirement_date": null,
+  "inspector_name": null,
+  "tread_type": "rungs",
+  "has_wheels": null,
+  "has_accessories": null,
+  "setup": null,
+  "items": {
+    "RAILS_DEFORMATION": {
+      "status": "ok",
+      "note": "",
+      "confidence": 0.95,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "RAILS_DAMAGE": {
+      "status": "ok",
+      "note": "",
+      "confidence": 0.9,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "RAILS_SHARP_EDGES": {
+      "status": "uncertain",
+      "note": "close-up, all rails, top to bottom",
+      "confidence": 0.2,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "RAILS_WEAR": {
+      "status": "uncertain",
+      "note": "close-up, all rails, top to bottom",
+      "confidence": 0.2,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "RUNGS_DEFORMATION": {
+      "status": "ok",
+      "note": "",
+      "confidence": 0.95,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "RUNGS_DAMAGE": {
+      "status": "ok",
+      "note": "",
+      "confidence": 0.95,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "RUNGS_SHARP_EDGES": {
+      "status": "uncertain",
+      "note": "close-up, rungs, especially edges",
+      "confidence": 0.2,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "RUNGS_RAIL_JOINT": {
+      "status": "uncertain",
+      "note": "close-up, joints between rungs and rails",
+      "confidence": 0.2,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "RUNGS_WEAR": {
+      "status": "uncertain",
+      "note": "close-up, all rungs",
+      "confidence": 0.2,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "SPREADER_COMPLETE": {
+      "status": "ok",
+      "note": "",
+      "confidence": 0.95,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "SPREADER_DAMAGE": {
+      "status": "ok",
+      "note": "",
+      "confidence": 0.9,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "FITTINGS_DAMAGE_CORROSION": {
+      "status": "uncertain",
+      "note": "close-up, all fittings",
+      "confidence": 0.2,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "FITTINGS_COMPLETE": {
+      "status": "ok",
+      "note": "",
+      "confidence": 0.9,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "FITTINGS_WEAR": {
+      "status": "uncertain",
+      "note": "close-up, all fittings",
+      "confidence": 0.2,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "FEET_COMPLETE": {
+      "status": "ok",
+      "note": "",
+      "confidence": 0.9,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "FEET_WEAR_DAMAGE": {
+      "status": "uncertain",
+      "note": "close-up, all feet including bottom and sides",
+      "confidence": 0.2,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "ACCESSORIES_COMPLETE": {
+      "status": "uncertain",
+      "note": "close-up, potential accessories or top/beside views",
+      "confidence": 0.2,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "MARKING_INSTRUCTIONS": {
+      "status": "uncertain",
+      "note": "close-up, rails and all sides for markings/instructions",
+      "confidence": 0.1,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "RAILS_NO_PATCH": {
+      "status": "ok",
+      "note": "",
+      "confidence": 0.95,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "NO_CONTAMINATION": {
+      "status": "ok",
+      "note": "",
+      "confidence": 0.95,
+      "evidence": [
+        "crop.jpg"
+      ],
+      "source": "vlm"
+    },
+    "RAILS_WOOD_PROTECTION": {
+      "status": "not_applicable",
+      "note": "only for wood; this ladder is aluminium",
+      "confidence": null,
+      "evidence": [],
+      "source": "none"
+    },
+    "SPREADER_FUNCTION": {
+      "status": "not_assessed",
+      "note": "not assessable by robot",
+      "confidence": null,
+      "evidence": [],
+      "source": "none"
+    },
+    "FITTINGS_FUNCTION": {
+      "status": "not_assessed",
+      "note": "not assessable by robot",
+      "confidence": null,
+      "evidence": [],
+      "source": "none"
+    },
+    "FITTINGS_LUBRICATION": {
+      "status": "not_assessed",
+      "note": "not assessable by robot",
+      "confidence": null,
+      "evidence": [],
+      "source": "none"
+    },
+    "FEET_FUNCTION": {
+      "status": "not_assessed",
+      "note": "not assessable by robot",
+      "confidence": null,
+      "evidence": [],
+      "source": "none"
+    }
+  },
+  "result": "discard",
+  "remarks": [
+    "Z3.2 Prüfplakette: Prüfplakette gültig (Raster ausgefüllt, Prüftermin nicht überschritten) – Prüfraster leer, keine gültige Prüfung eingetragen (0,83)",
+    "1.3 Holme: Scharfe Kanten, Splitter, Grat – Erkennung unklar (close-up, all rails, top to bottom) (0,20)",
+    "1.4 Holme: Abnutzung – Erkennung unklar (close-up, all rails, top to bottom) (0,20)",
+    "2.3 Sprossen/Stufen/Plattform: Scharfe Kanten, Splitter, Grat – Erkennung unklar (close-up, rungs, especially edges) (0,20)",
+    "2.4 Sprossen/Stufen/Plattform: Verbindung zum Holm (z.B. Bördelung, Schraub-/Niet-Verbindung, Schweißnaht) – Erkennung unklar (close-up, joints between rungs and rails) (0,20)",
+    "2.5 Sprossen/Stufen/Plattform: Abnutzung (z.B. Trittfläche, Plattformauflage) – Erkennung unklar (close-up, all rungs) (0,20)",
+    "3.2 Spreizsicherung: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+    "4.1 Beschlagteile: Beschädigung/Korrosion – Erkennung unklar (close-up, all fittings) (0,20)",
+    "4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+    "4.4 Beschlagteile: Abnutzung – Erkennung unklar (close-up, all fittings) (0,20)",
+    "4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert",
+    "5.2 Leiter-/Trittfüße/Rollen: Abnutzung/Beschädigung – Erkennung unklar (close-up, all feet including bottom and sides) (0,20)",
+    "5.3 Leiter-/Trittfüße/Rollen: Funktionsfähigkeit – unklar, ob zutreffend (Leitertyp/Ausstattung unbekannt)",
+    "6.1 Zubehör (z.B. Holmverlängerung, Fußverbreiterung, Wandabstützung): Vollständigkeit/Befestigung – unklar, ob zutreffend (Leitertyp/Ausstattung unbekannt)",
+    "7.1 Kennzeichnung: Betriebsanleitung (z.B. Piktogramm) – Erkennung unklar (close-up, rails and all sides for markings/instructions) (0,10)",
+    "S2 Standort: Aufstellfläche (nicht auf Palette) – Aufstellfläche nicht erkannt",
+    "Stufen/Sprossen widersprüchlich: Plakette Stufen, Erkennung Sprossen"
+  ],
+  "inspected_on": "2026-11-29",
+  "open_for_person": [
+    "1.3 Holme: Scharfe Kanten, Splitter, Grat – Erkennung unklar (close-up, all rails, top to bottom) (0,20)",
+    "1.4 Holme: Abnutzung – Erkennung unklar (close-up, all rails, top to bottom) (0,20)",
+    "2.3 Sprossen/Stufen/Plattform: Scharfe Kanten, Splitter, Grat – Erkennung unklar (close-up, rungs, especially edges) (0,20)",
+    "2.4 Sprossen/Stufen/Plattform: Verbindung zum Holm (z.B. Bördelung, Schraub-/Niet-Verbindung, Schweißnaht) – Erkennung unklar (close-up, joints between rungs and rails) (0,20)",
+    "2.5 Sprossen/Stufen/Plattform: Abnutzung (z.B. Trittfläche, Plattformauflage) – Erkennung unklar (close-up, all rungs) (0,20)",
+    "3.2 Spreizsicherung: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+    "4.1 Beschlagteile: Beschädigung/Korrosion – Erkennung unklar (close-up, all fittings) (0,20)",
+    "4.3 Beschlagteile: Funktionsfähigkeit – kein Befund von der Erkennung geliefert",
+    "4.4 Beschlagteile: Abnutzung – Erkennung unklar (close-up, all fittings) (0,20)",
+    "4.5 Beschlagteile: Schmierung (mechanische Teile) – kein Befund von der Erkennung geliefert",
+    "5.2 Leiter-/Trittfüße/Rollen: Abnutzung/Beschädigung – Erkennung unklar (close-up, all feet including bottom and sides) (0,20)",
+    "5.3 Leiter-/Trittfüße/Rollen: Funktionsfähigkeit – unklar, ob zutreffend (Leitertyp/Ausstattung unbekannt)",
+    "6.1 Zubehör (z.B. Holmverlängerung, Fußverbreiterung, Wandabstützung): Vollständigkeit/Befestigung – unklar, ob zutreffend (Leitertyp/Ausstattung unbekannt)",
+    "7.1 Kennzeichnung: Betriebsanleitung (z.B. Piktogramm) – Erkennung unklar (close-up, rails and all sides for markings/instructions) (0,10)",
+    "S2 Standort: Aufstellfläche (nicht auf Palette) – Aufstellfläche nicht erkannt"
+  ]
+}
