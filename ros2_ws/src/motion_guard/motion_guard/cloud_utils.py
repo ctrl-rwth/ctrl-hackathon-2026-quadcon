@@ -76,7 +76,14 @@ def side_distances(points: np.ndarray,
     left = y[corridor_x & (y > half_width)] - half_width
     right = -y[corridor_x & (y < -half_width)] - half_width
 
+    # Turning on the spot: the corners sweep a circle of radius sqrt(L^2 + W^2). Any obstacle
+    # point outside the body but inside that circle would be hit at some angle.
+    outside_body = (np.abs(x) > half_length) | (np.abs(y) > half_width)
+    sweep = math.hypot(half_length, half_width)
+    turn = np.hypot(x[outside_body], y[outside_body]) - sweep
+
     return Distances(front=robust_min(front, ignore_closest),
                      back=robust_min(back, ignore_closest),
                      left=robust_min(left, ignore_closest),
-                     right=robust_min(right, ignore_closest))
+                     right=robust_min(right, ignore_closest),
+                     turn=robust_min(turn, ignore_closest))

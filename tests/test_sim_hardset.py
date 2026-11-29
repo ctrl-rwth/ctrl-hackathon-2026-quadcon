@@ -133,14 +133,14 @@ def test_the_old_evaluation_counts_ok_against_a_please_check_truth_as_false_ok()
 
 def test_every_distractor_kind_builds_and_is_not_a_ladder(tmp_path):
     hs = hardset.get("H11")
-    assert {d.kind for d in hs.site.distractors} == set(D.KINDS)
+    assert {d.kind for d in hs.site.distractors} == set(hardset.H11_KINDS) | {"staircase"}
     files = textures.write_all(hs.site, tmp_path / "tex")
     m = mujoco.MjModel.from_xml_string(scene.site_xml(hs.site, files))
     names = [m.geom(i).name for i in range(m.ngeom)]
     for d in hs.site.distractors:
         assert any(n.startswith(d.name + "/") for n in names), d.kind
     rows = truth.object_rows(hs.site)
-    assert {r["class"] for r in rows} >= set(D.KINDS) and not any(r["is_ladder"] for r in rows)
+    assert {r["class"] for r in rows} >= set(hardset.H11_KINDS) and not any(r["is_ladder"] for r in rows)
 
 
 def test_distractors_stand_at_the_stated_gap_beside_their_ladder():
@@ -215,7 +215,7 @@ def test_lighting_presets_stay_within_eight_lights(preset, tmp_path):
     shadows = int(m.light_castshadow.sum())
     assert shadows == (3 if preset == "normal" else 1)
     window = m.material("window").id
-    assert (m.mat_emission[window] > 0.5) == (preset == "backlight")
+    assert (m.mat_emission[window] > 0.5) == (preset in ("backlight", "site"))
 
 
 def test_normal_lighting_is_what_every_site_had_before(tmp_path):
@@ -240,3 +240,18 @@ def test_a_record_on_a_person_is_counted_as_one(tmp_path):
     person = hardset.walker_rows(hardset.get("H18").walkers)[0]
     f = _folder(tmp_path, [_rec(person["centre"])], [], [person])
     assert evaluate.hardset_folder(f)["false_by_class"] == {"person": 1}
+
+
+def test_mapping_drive_keeps_the_nose_off_the_walls_and_still_reaches_every_room():
+    from sim import mission, nav
+    site = L.default_site()
+    cfg = mission.MissionConfig()
+    wide, tight = nav.Grid(site, cfg.teach_inflate_m), nav.Grid(site, cfg.plan_inflate_m)
+    assert cfg.teach_inflate_m >= 0.55 + 0.15                       # half the B2's length and a margin
+    start = site.start_pose[:2]
+    points = mission.survey_points(wide, start, cfg.survey_spacing_m)
+    assert len(points) >= 15
+    for room in ((14.4, 2.5), (14.4, 7.5), (11.2, 5.0)):            # both rooms and the corridor of the annex
+        assert any(math.dist(p, room) < 1.6 for p in points), room
+    for p in points:
+        assert wide.plan(start, p) or tight.plan(start, p), p

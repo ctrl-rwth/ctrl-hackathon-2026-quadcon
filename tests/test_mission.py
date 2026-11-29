@@ -336,7 +336,7 @@ def test_a_ladder_is_looked_at_from_in_front_of_its_labelled_side_after_standing
     assert max(math.dist(r[1:3], shot[1:3]) for r in still) < 1e-9                  # it stood for the second before
 
 
-NAVIGATION_MODULES = ("mission", "planner", "follow", "localize", "mapping", "motion", "imu", "navconfig", "gridmap")
+NAVIGATION_MODULES = ("mission", "planner", "follow", "localize", "mapping", "motion", "imu", "navconfig", "gridmap", "coverage")
 
 
 @pytest.mark.parametrize("module", NAVIGATION_MODULES)
@@ -361,3 +361,39 @@ def test_importing_the_mission_loads_no_simulator_module():
            "print(bad); sys.exit(1 if bad else 0)"
     done = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
     assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_turn_on_the_spot_is_four_waypoints_with_spot_deg_and_still_a_full_turn():
+    turn = np.column_stack([np.zeros(361), np.zeros(361), np.radians(np.arange(361))])
+    wp = MI.teach_waypoints(turn, spot_deg=90.0)
+    steps = np.degrees(np.diff(np.unwrap([p[2] for p in wp])))
+    assert len(wp) == 5 and steps.sum() == pytest.approx(360.0) and np.all(steps <= 90.0 + 1e-6)
+    moving = np.column_stack([np.linspace(0, 2.0, 201), np.zeros(201), np.radians(np.linspace(0, 90, 201))])
+    assert MI.teach_waypoints(moving, spot_deg=90.0) == MI.teach_waypoints(moving)   # on the move: every 20 deg as before
+
+
+def test_waypoints_next_to_one_that_was_given_up_are_skipped():
+    from types import SimpleNamespace
+    tried, events = [], []
+
+    def drive(goal, what=""):
+        tried.append((round(goal.x, 2), round(goal.y, 2)))
+        if goal.x == 1.0:
+            return "in the way for 5 s: obstacle"
+        fake.pose = (goal.x, goal.y, goal.yaw or 0.0)
+        return ""
+
+    def go_to(x, y, yaw=None, what=""):
+        tried.append((round(x, 2), round(y, 2)))
+        fake.pose = (x, y, yaw)
+        return True
+
+    fake = SimpleNamespace(lost=None, pose=(0.0, 0.0, 0.0), observing=False, config=MI.MissionConfig(),
+                           follower=SimpleNamespace(config=follow.FollowerConfig()), drive=drive, go_to=go_to,
+                           _event=lambda kind, detail, **k: events.append(kind))
+    # waypoint 2 is blocked; 3 and 4 are the same spot (a turn); 5 is 1.5 m further on
+    route = [(0.5, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 0.0, 1.57), (1.1, 0.1, 3.14), (2.5, 0.0, 0.0)]
+    reached = MI.Mission.follow_route(fake, route)
+    assert reached == 2 and events.count("skipped") == 2
+    assert (1.1, 0.1) not in tried and tried[-1] == (2.5, 0.0)       # not walked to; planned straight to the next free one
+    assert tried[2:4] == [(0.5, 0.0), (0.5, 0.0)]                     # their headings taken where the robot stood

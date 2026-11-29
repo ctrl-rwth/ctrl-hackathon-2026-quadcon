@@ -1,0 +1,160 @@
+# The one RViz config of the stack (click-to-go, first waypoint, replay of a bag). Fixed frame: map.
+#   "2D Pose Estimate" -> /initialpose : where the robot stands (click, drag the way it faces)
+#   "2D Goal Pose"     -> /goal_pose   : where it shall go; refused goals are answered on /ssp/goal
+# One TF tree: map -> base_link (ros/localize_node.py) -> lidar_link -> head_link -> camera frames, and
+# base_link -> imu_link (ros/frames_node.py). If a display says "No transform", that node is not running.
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+  - Class: rviz_common/Tool Properties
+    Name: Tool Properties
+Visualization Manager:
+  Class: ""
+  Global Options:
+    Fixed Frame: map
+    Frame Rate: 30
+    Background Color: 48; 48; 48
+  Displays:
+    - Class: rviz_default_plugins/Map
+      Name: Map
+      Enabled: true
+      Topic:
+        Value: /map
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Depth: 1
+      Alpha: 0.7
+      Color Scheme: map
+      Draw Behind: true
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Scan in the map (2 Hz)
+      Enabled: true
+      Topic:
+        Value: /ssp/scan_map
+        Reliability Policy: Reliable
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Depth: 2
+      Style: Flat Squares
+      Size (m): 0.04
+      Color Transformer: FlatColor
+      Color: 235; 90; 40
+      Decay Time: 0
+    - Class: rviz_default_plugins/Polygon
+      Name: Robot outline (1.10 x 0.45 m)
+      Enabled: true
+      Topic:
+        Value: /ssp/footprint
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Depth: 1
+      Color: 250; 200; 40
+      Alpha: 1
+    - Class: rviz_default_plugins/Pose
+      Name: Pose (LiDAR in the map)
+      Enabled: true
+      Topic:
+        Value: /ssp/pose
+        Reliability Policy: Reliable
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Depth: 5
+      Shape: Arrow
+      Color: 250; 200; 40
+      Shaft Length: 0.5
+      Shaft Radius: 0.04
+      Head Length: 0.15
+      Head Radius: 0.08
+    - Class: rviz_default_plugins/Path
+      Name: Planned path
+      Enabled: true
+      Topic:
+        Value: /ssp/plan
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Depth: 1
+      Color: 40; 180; 80
+      Line Style: Billboards
+      Line Width: 0.06
+      Pose Style: None
+    - Class: rviz_default_plugins/Pose
+      Name: Goal (last click)
+      Enabled: true
+      Topic:
+        Value: /goal_pose
+        Reliability Policy: Reliable
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Depth: 5
+      Shape: Arrow
+      Color: 40; 180; 80
+      Shaft Length: 0.4
+      Shaft Radius: 0.05
+      Head Length: 0.18
+      Head Radius: 0.10
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Ladders (id and verdict)
+      Enabled: true
+      Topic:
+        Value: /ssp/ladders
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Depth: 1
+      Namespaces:
+        ladders: true
+    - Class: rviz_default_plugins/TF
+      Name: Frames
+      Enabled: true
+      Show Names: true
+      Show Axes: true
+      Show Arrows: true
+      Marker Scale: 0.5
+      Update Interval: 0
+      Frame Timeout: 15
+    - Class: rviz_default_plugins/Image
+      Name: Camera (colour)
+      Enabled: true
+      Topic:
+        Value: /camera_depth/head/color/image_raw
+        Reliability Policy: Best Effort
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Depth: 2
+      Normalize Range: true
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/SetInitialPose
+      Topic:
+        Value: /initialpose
+        Reliability Policy: Reliable
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Depth: 5
+    - Class: rviz_default_plugins/SetGoal
+      Topic:
+        Value: /goal_pose
+        Reliability Policy: Reliable
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Depth: 5
+    - Class: rviz_default_plugins/Measure
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Name: Current View
+      Target Frame: map
+      Scale: 45
+      X: 0
+      Y: 0
+      Angle: 0
+Window Geometry:
+  Height: 950
+  Width: 1600
+  X: 40
+  Y: 30
+  Hide Left Dock: false
+  Hide Right Dock: true

@@ -50,6 +50,11 @@ PALLET_MIN_HEIGHT_M = 0.05
 FUSED_CONFIDENCE = 0.9
 
 VERDICTS = ("OK", "PLEASE_CHECK", "NOT_OK")
+# Fields of the Java reader's "label" block that LadderRecord does not carry (ssp/record.py is the
+# team contract and was not changed): handed from the reader to the protocol unchanged.
+ID_MIN_CONFIDENCE = 0.80        # the Java rules' own threshold for "safely read" (Z3.1). CONFIRM
+LABEL_PASS_THROUGH = ("ladder_type", "material", "tread_type", "ladder_id_barcode", "ladder_id_confidence",
+                      "master_data_confidence")
 
 
 class JavaProtocolError(RuntimeError):
@@ -62,6 +67,29 @@ def find_jar() -> Path:
     if shutil.which("java") is None:
         raise JavaProtocolError("java nicht gefunden (Java 17 oder neuer installieren)")
     return JAR
+
+
+_TAG_ROW: dict[tuple, str] = {}
+
+
+def tag_item_id() -> str:
+    """The checklist row a "DO NOT USE" tag is reported on: the row of its own (OUT_OF_USE_TAG,
+    "Z4") if this jar has it, otherwise the fallback Z1 (RAILS_NO_PATCH).
+
+    Z4 exists only in a jar built from branch oguz/nav (29 Nov); the team's own build does not
+    know it and would drop the observation. The jar is asked, not assumed: the name is looked
+    for in its CheckItem class. CONFIRM the row with Paul and Mara."""
+    from . import tag_check
+    key = (str(JAR), JAR.stat().st_mtime if JAR.is_file() else 0)
+    if key not in _TAG_ROW:
+        import zipfile
+        try:
+            with zipfile.ZipFile(JAR) as z:
+                known = tag_check.TAG_ITEM_ID.encode() in z.read("quadcon/protocol/model/CheckItem.class")
+        except (OSError, KeyError, zipfile.BadZipFile):
+            known = False
+        _TAG_ROW[key] = tag_check.TAG_ITEM_ID if known else tag_check.TAG_ITEM_FALLBACK
+    return _TAG_ROW[key]
 
 
 def _safe(name: str) -> str:
@@ -80,11 +108,19 @@ def _photo(name: Optional[str], photo_dir: Optional[Path], placeholder: Optional
 
 
 def to_ladder_json(rec: LadderRecord, inspected_at: dt.datetime, photo_dir: Optional[Path] = None,
-                   placeholder: Optional[Path] = None, notes: Optional[list[str]] = None) -> dict:
+                   placeholder: Optional[Path] = None, notes: Optional[list[str]] = None,
+                   label_extra: Optional[dict] = None, extra_items: Optional[list[dict]] = None) -> dict:
     """One LadderRecord -> one ladder JSON of the Java protocol (schema_version 1).
 
     Only what the record knows is written; a missing field means "not known" and can never
-    lead to OK. notes: doubts of the perception, each one makes the ladder at least PLEASE_CHECK."""
+    lead to OK. notes: doubts of the perception, each one makes the ladder at least PLEASE_CHECK.
+    label_extra: the "label" block as the Java label reader wrote it. The record has no place for
+    six of its fields (LABEL_PASS_THROUGH); without them the form's type, material and tread
+    lines stayed empty and the reader's own confidences were lost. They are copied as read.
+    extra_items: further observations in the Java input's own format ({"id", "finding",
+    "confidence", "remark", "photo"}), added after the record's. The Java rules take the worst
+    observation per checklist row, so a DEFECT here is not hidden by an OK of the record
+    (used for the DO NOT USE block, ssp/tag_check.py)."""
     def photo(name):
         return _photo(name, photo_dir, placeholder)
 
@@ -110,6 +146,16 @@ def to_ladder_json(rec: LadderRecord, inspected_at: dt.datetime, photo_dir: Opti
         }
         if s.month_candidates:
             label["next_inspection_month_candidates"] = list(s.month_candidates)
+        for key in LABEL_PASS_THROUGH:
+            # Not from a label the reader called unreadable (label_json_to_reading); a barcode is still taken.
+            if label_extra and label_extra.get(key) is not None and (label_extra.get("readable") is not False or key == "ladder_id_barcode"):
+                # The reader's confidence in ITS id says nothing about another id. When the record's id is the
+                # course box ("L3", java_protocol.course_id) and the reader's id was the sticker's serial number,
+                # its 0.70 for the serial made the Java rules drop "L3": the form of tour4_paul_model came out
+                # as UNIDENTIFIED-1 (29 Nov).
+                if key == "ladder_id_confidence" and label_extra.get("ladder_id") != label.get("ladder_id"):
+                    continue
+                label[key] = label_extra[key]
         doc["label"] = {k: v for k, v in label.items() if v is not None}
 
     detection: dict = {}
@@ -159,6 +205,12 @@ def to_ladder_json(rec: LadderRecord, inspected_at: dt.datetime, photo_dir: Opti
         if p:
             entry["photo"] = p
         items.append(entry)
+    for extra in extra_items or []:
+        entry = {k: v for k, v in extra.items() if v is not None and k != "photo"}
+        p = photo(extra.get("photo"))
+        if p:
+            entry["photo"] = p
+        items.append(entry)
     if items:
         doc["items"] = items
     if notes:
@@ -169,7 +221,9 @@ def to_ladder_json(rec: LadderRecord, inspected_at: dt.datetime, photo_dir: Opti
 def run_protocol(records: list[LadderRecord], out_dir: Path, today: dt.date, location: str = "",
                  photo_dir: Optional[Path] = None, pdf: bool = True, telegram: bool = False,
                  placeholder: Optional[Path] = None, notes: Optional[list[list[str]]] = None,
-                 inspected_at: Optional[dt.datetime] = None, timeout_s: int = 900) -> dict:
+                 inspected_at: Optional[dt.datetime] = None, timeout_s: int = 900,
+                 label_extras: Optional[list[Optional[dict]]] = None,
+                 extra_items: Optional[list[Optional[list[dict]]]] = None) -> dict:
     """Decide all records with the Java protocol and write its outputs into out_dir.
 
     Changes the records in place (verdict, reasons, remarks, open_for_person, result,
@@ -187,7 +241,8 @@ def run_protocol(records: list[LadderRecord], out_dir: Path, today: dt.date, loc
     for i, rec in enumerate(records):
         name = f"{i + 1:03d}_{_safe(rec.ladder_id)}.json"
         names.append(name)
-        doc = to_ladder_json(rec, when, photo_dir, placeholder, notes[i] if notes else None)
+        doc = to_ladder_json(rec, when, photo_dir, placeholder, notes[i] if notes else None,
+                             label_extras[i] if label_extras else None, extra_items[i] if extra_items else None)
         (ladders_dir / name).write_text(json.dumps(doc, indent=2, ensure_ascii=False), encoding="utf-8")
 
     cmd = ["java", "-jar", str(jar), "--input", str(ladders_dir), "--output", str(out), "--today", today.isoformat()]
@@ -240,30 +295,56 @@ def verdicts(records: list[LadderRecord], workdir: Path, today: dt.date) -> list
 
 # ---------------------------------------------------------------------------- label reader
 
+COURSE_ID = re.compile(r"\bL\s?(\d{1,2})\b")
+
+
+def course_id(label_text: Optional[str]) -> Optional[str]:
+    """The course's ladder id (the box "L3" at the top right of the course label) in the Java
+    reader's own transcription (label_reading.label_text), if exactly one such id is in it.
+
+    The reader has no field for the box: its ladder_id is the serial or internal number. Its
+    prompt is not changed; the transcription it already returns is searched. Measured on eight
+    phone photos (29 Nov): right on 4 of 8 upright crops and 3 of 8 whole photos, never wrong,
+    otherwise empty. Fails when: the header is not transcribed (label far away), or the text
+    holds another "L<number>" (then two ids are found and none is used)."""
+    found = {f"L{m}" for m in COURSE_ID.findall(label_text or "")}
+    return found.pop() if len(found) == 1 else None
+
+
 def label_json_to_reading(label: dict, photo: str):
     """The "label" block written by the Java label command -> the patrol's LabelReading."""
     from .patrol import LabelReading
     readable = label.get("readable")
+    # When the reader itself says "not readable", what it still wrote down is a guess and does not go
+    # into the form. Measured on five label crops from the robot's bags (29 Nov): with readable = true
+    # the manufacturer was right 3 of 3 times; with readable = false it was right once, wrong once
+    # ("Munk" on a HACA label of 275 x 46 px) and could not be checked once. A barcode is not a guess.
+    read = label if readable is not False else {"ladder_id_barcode": label.get("ladder_id_barcode")}
     sticker = Sticker(
         found=label.get("present"),
         readable=readable,
-        next_month=label.get("next_inspection_month"),
-        next_year=label.get("next_inspection_year"),
-        grid_empty=label.get("inspection_grid_empty"),
+        next_month=read.get("next_inspection_month"),
+        next_year=read.get("next_inspection_year"),
+        grid_empty=read.get("inspection_grid_empty"),
         confidence=label.get("confidence"),
         evidence=[photo],
-        month_candidates=list(label.get("next_inspection_month_candidates") or []),
+        month_candidates=list(read.get("next_inspection_month_candidates") or []),
     )
-    ladder_id = label.get("ladder_id_barcode") or label.get("ladder_id")
+    # The reader gives its own confidence for the id. Under ID_MIN_CONFIDENCE the id is not written into
+    # the form: of 11 stored readings with an id (29 Nov; 10 from phone photos, 1 from a robot frame) the
+    # 10 with 0.88 or more were right and the one with 0.70 was wrong ("LE454354" for LE534306).
+    id_confidence = read.get("ladder_id_confidence")
+    read_id = read.get("ladder_id") if id_confidence is None or id_confidence >= ID_MIN_CONFIDENCE else None
+    ladder_id = read.get("ladder_id_barcode") or read_id
     return LabelReading(
         sticker=sticker,
         inventory_number=ladder_id,
-        manufacturer=label.get("manufacturer"),
-        article_number=label.get("article_number"),
-        ladder_type=JAVA_TO_TYPE.get(label.get("ladder_type")),
-        material=JAVA_TO_MATERIAL.get(label.get("material")),
-        rung_count=label.get("rungs"),
-        length_m=label.get("length_m"),
+        manufacturer=read.get("manufacturer"),
+        article_number=read.get("article_number"),
+        ladder_type=JAVA_TO_TYPE.get(read.get("ladder_type")),
+        material=JAVA_TO_MATERIAL.get(read.get("material")),
+        rung_count=read.get("rungs"),
+        length_m=read.get("length_m"),
         note="",                      # a note would become a perception doubt (PLEASE_CHECK)
     )
 

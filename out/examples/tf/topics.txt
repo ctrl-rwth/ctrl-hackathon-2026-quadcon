@@ -1,0 +1,8 @@
+/map: a message arrived
+/ssp/pose: a message arrived
+/ssp/scan_map: a message arrived
+/ssp/footprint: a message arrived
+/ssp/ladders: a message arrived
+/ssp/plan: a message arrived
+/goal_pose: not kept for late listeners (the goal had been sent once before this check listened; the planned path it produced is on /ssp/plan)
+/camera_depth/head/color/image_raw: a message arrived

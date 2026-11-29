@@ -89,7 +89,7 @@ public final class Main {
             out.println("Keine Leitern in " + o.input + ": leeres Protokoll.");
         }
 
-        Config config = new Config(o.minConfidence, Config.DEFAULT_MAX_YEARS_AHEAD, o.today);
+        Config config = new Config(o.minConfidence, Config.DEFAULT_MAX_YEARS_AHEAD, o.today, o.stufe);
         List<LadderResult> results = new ProtocolRun(config).run(files);
 
         // 1. CSV first: this is the protocol of record.
@@ -104,7 +104,7 @@ public final class Main {
 
         int exit = EXIT_OK;
 
-        // Telegram: prepared before the PDFs, so every ladder is sent as soon as its PDF exists.
+        // Telegram: prepared here, but nothing is sent before every file of the run is written (below).
         TelegramNotifier notifier = null;
         boolean telegramFailed = false;
         if (o.telegram) {
@@ -138,11 +138,6 @@ public final class Main {
                     exit = EXIT_PDF;
                 }
             }
-            // Here the final result, the PDF and the photo paths of this ladder are complete:
-            // hand them to Telegram. Returns at once, sending runs in the background.
-            if (notifier != null) {
-                notifier.notifyLadderAsync(result, pdf, o.location);
-            }
             pdfs.add(pdf);
         }
         if (o.pdf) {
@@ -159,8 +154,13 @@ public final class Main {
 
         printSummary(results, out);
 
-        // 3. Telegram: the command line run must not end before the messages are out.
+        // 3. Telegram, only now: CSV, every PDF and results.json are complete on disk, so nobody
+        //    gets a message whose protocol is still being written (team decision 29 Nov).
+        //    The command line run must not end before the messages are out.
         if (notifier != null) {
+            for (int i = 0; i < results.size(); i++) {
+                notifier.notifyLadderAsync(results.get(i), pdfs.get(i), o.location);
+            }
             if (results.size() > 1) {
                 notifier.notifySummaryAsync(results, o.today);
             }
@@ -217,6 +217,8 @@ public final class Main {
                   --output DIR          Zielordner für protocol.csv und pdf/
                   --today YYYY-MM-DD    Stichtag für die Prüffrist (Standard: heute)
                   --min-confidence X    Konfidenz-Schwelle 0..1 (Standard: 0.8)
+                  --stufe praxis|streng praxis (Standard): nur Mangel, Mangelverdacht und fehlende/unlesbare
+                                        Plakette verhindern OK; streng: jeder nicht sicher geprüfte Punkt
                   --location TEXT       Standort/Abteilung für das Formular
                   --no-pdf              keine PDFs erzeugen
                   --allow-empty         ein Ordner ohne .json-Dateien ist kein Fehler: leeres Protokoll
@@ -228,6 +230,7 @@ public final class Main {
         Path output;
         LocalDate today = LocalDate.now();
         double minConfidence = Config.DEFAULT_MIN_CONFIDENCE;
+        Config.Stufe stufe = Config.DEFAULT_STUFE;
         String location;
         boolean pdf = true;
         boolean telegram;
@@ -258,6 +261,14 @@ public final class Main {
                         }
                         if (!(o.minConfidence > 0 && o.minConfidence <= 1)) {
                             throw new IllegalArgumentException("--min-confidence muss in (0, 1] liegen");
+                        }
+                    }
+                    case "--stufe" -> {
+                        String v = value(args, ++i, a);
+                        try {
+                            o.stufe = Config.Stufe.valueOf(v.strip().toUpperCase(java.util.Locale.ROOT));
+                        } catch (IllegalArgumentException e) {
+                            throw new IllegalArgumentException("--stufe erwartet praxis oder streng, nicht " + v);
                         }
                     }
                     case "--location" -> o.location = value(args, ++i, a);

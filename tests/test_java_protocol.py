@@ -179,3 +179,46 @@ def test_telegram_without_credentials_keeps_the_protocol(tmp_path, photos, monke
     assert res["exit"] == 3 and r.verdict is not None
     assert (tmp_path / "out" / "protocol.csv").is_file()
     assert any("TELEGRAM_BOT_TOKEN" in e for e in res["errors"])
+
+
+def test_the_course_id_is_taken_from_the_transcription_only_when_it_is_the_only_one():
+    from ssp.java_protocol import course_id
+    assert course_id("Layher L3 | Stufen Treppenstehleiter | 1062.008") == "L3"
+    assert course_id("Plattformtritt L 4 | Alu-Tritt") == "L4"
+    assert course_id("HACA L6 | ... | L2") is None            # two ids: none is used
+    assert course_id("LE534306 | 1-teilig | Layher") is None   # a serial number is not the box
+    assert course_id(None) is None and course_id("") is None
+
+
+def test_what_the_reader_wrote_down_from_a_label_it_calls_unreadable_does_not_reach_the_form():
+    """Bag all_20261128_214907, 29 Nov: readable false, confidence 0.45, manufacturer "Munk" on a HACA label."""
+    label = {"present": True, "readable": False, "confidence": 0.45, "manufacturer": "Munk", "ladder_type": "STEPLADDER",
+             "rungs": 8, "inspection_grid_empty": True, "ladder_id": "X1"}
+    r = J.label_json_to_reading(label, "/tmp/l.jpg")
+    assert r.sticker.found is True and r.sticker.readable is False and r.sticker.confidence == 0.45
+    assert (r.manufacturer, r.ladder_type, r.rung_count, r.inventory_number, r.sticker.grid_empty) == (None, None, None, None, None)
+    assert J.label_json_to_reading({**label, "ladder_id_barcode": "LE999999"}, "/tmp/l.jpg").inventory_number == "LE999999"
+    readable = J.label_json_to_reading({**label, "readable": True}, "/tmp/l.jpg")
+    assert readable.manufacturer == "Munk" and readable.rung_count == 8 and readable.sticker.grid_empty is True
+
+
+def test_an_id_the_reader_is_not_sure_of_is_not_written_into_the_form():
+    """tour4_paul_model, 29 Nov: "LE454354" with the reader's confidence 0.70, for a sticker that says LE534306."""
+    label = {"present": True, "readable": True, "confidence": 0.75, "ladder_id": "LE454354", "ladder_id_confidence": 0.7, "manufacturer": "Layher"}
+    r = J.label_json_to_reading(label, "/tmp/l.jpg")
+    assert r.inventory_number is None and r.manufacturer == "Layher"
+    assert J.label_json_to_reading({**label, "ladder_id_confidence": 0.9}, "/tmp/l.jpg").inventory_number == "LE454354"
+    assert J.label_json_to_reading({**label, "ladder_id_confidence": None}, "/tmp/l.jpg").inventory_number == "LE454354"     # no confidence given: taken
+    assert J.label_json_to_reading({**label, "ladder_id_barcode": "LE534306"}, "/tmp/l.jpg").inventory_number == "LE534306"   # a barcode is not a guess
+
+
+def test_the_readers_confidence_in_its_own_id_is_not_put_on_the_course_id():
+    """tour4_paul_model, 29 Nov: record id "L3" (the course box), reader id "LE454354" at 0.70 -> the form was UNIDENTIFIED-1."""
+    import datetime as dt
+    from ssp.record import LadderRecord, Sticker
+    rec = LadderRecord(ladder_id="L3", inventory_number="L3", sticker=Sticker(found=True, readable=True, confidence=0.75))
+    when = dt.datetime(2026, 11, 29, 6, 0)
+    doc = J.to_ladder_json(rec, when, label_extra={"readable": True, "ladder_id": "LE454354", "ladder_id_confidence": 0.7, "tread_type": "STEPS"})
+    assert doc["label"]["ladder_id"] == "L3" and "ladder_id_confidence" not in doc["label"] and doc["label"]["tread_type"] == "STEPS"
+    same = J.to_ladder_json(rec, when, label_extra={"readable": True, "ladder_id": "L3", "ladder_id_confidence": 0.7})
+    assert same["label"]["ladder_id_confidence"] == 0.7           # the reader's own id: its confidence goes with it

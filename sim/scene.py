@@ -152,7 +152,7 @@ def _base_xml(lad: L.Ladder) -> str:
 
 # Lighting presets. MuJoCo's renderer uses at most 8 active lights, the headlight included; the
 # new presets have one shadow-casting light. "normal" is the lighting every site had before.
-LIGHTING = ("normal", "backlight", "low_light")
+LIGHTING = ("normal", "backlight", "low_light", "site")
 MAX_LIGHTS = 8
 
 
@@ -192,17 +192,41 @@ def _lighting(site: L.Site) -> tuple[str, str, str]:
         # One weak lamp left on at each end of the room. CONFIRM (not measured on the course)
         lights = [lamp(k, x, y, 0.16, k == 0) for k, (x, y) in enumerate(_lamp_grid(site, 2))]
         head = '<headlight ambient="0.12 0.12 0.12" diffuse="0.08 0.08 0.08" specular="0 0 0"/>'
+    elif site.lighting == "site":
+        # A shell building: daylight through the window openings (one shadow-casting sun) and four
+        # work lights on stands round the hall. CONFIRM (not the course's lighting)
+        lights = [lamp(k, x, y, 0.38, False) for k, (x, y) in enumerate(_lamp_grid(site, 6))]
+        lights.append('<light name="sun" directional="true" pos="0 0 8" dir="0.35 -0.45 -0.82" diffuse="0.55 0.53 0.48" '
+                      'specular="0.2 0.2 0.2" castshadow="true"/>')
+        head = '<headlight ambient="0.36 0.36 0.36" diffuse="0.2 0.2 0.2" specular="0 0 0"/>'
+        glass = '<material name="window" rgba="0.92 0.96 1 1" emission="0.8"/>'
     else:
         raise ValueError(f"unknown lighting {site.lighting!r}; one of {LIGHTING}")
     assert len(lights) + 1 <= MAX_LIGHTS, "MuJoCo renders at most 8 lights, the headlight included"
     return "\n".join(lights), head, glass
 
 
+def _wall_material(site: L.Site) -> str:
+    """Walls and columns: plain grey, or on a construction site fair-faced concrete with formwork
+    joints and tie holes (a cube texture: MuJoCo puts it once on every face of a box)."""
+    if site.style == "construction":
+        return '<material name="wall" texture="concrete" rgba="1 1 1 1"/>'
+    return '<material name="wall" rgba="0.66 0.67 0.67 1"/>'
+
+
+def _style_materials(site: L.Site) -> str:
+    if site.style == "construction":
+        return ('<material name="bigbag" texture="weave" rgba="1 1 1 1"/>\n'
+                '    <material name="wood" texture="plywood" rgba="1 1 1 1"/>')
+    return '<material name="bigbag" rgba="0.92 0.93 0.91 1"/>\n    <material name="wood" rgba="0.80 0.66 0.45 1"/>'
+
+
 def site_xml(site: L.Site, texture_files: dict[str, Path]) -> str:
     """The site without a robot, as MJCF."""
     x0, y0, x1, y1 = site.bounds
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-    tex = "\n".join(f'<texture name="{k}" type="2d" file="{v}"/>' for k, v in texture_files.items())
+    cube = ("concrete", "weave", "plywood")              # textures put on every face of a box
+    tex = "\n".join(f'<texture name="{k}" type="{"cube" if k in cube else "2d"}" file="{v}"/>' for k, v in texture_files.items())
     sticker_mats = "\n".join(
         f'<material name="{kind}_{l.ladder_id}" texture="{kind}_{l.ladder_id}" specular="0.05" shininess="0.1"/>'
         for l in site.ladders for kind in ("tag", "label") if f"{kind}_{l.ladder_id}" in texture_files)
@@ -226,11 +250,10 @@ def site_xml(site: L.Site, texture_files: dict[str, Path]) -> str:
   <asset>
     <texture type="skybox" builtin="gradient" rgb1="0.78 0.83 0.88" rgb2="0.55 0.6 0.65" width="256" height="1536"/>
     {tex}
-    <material name="floor" texture="floor" texuniform="true" texrepeat="0.25 0.25" reflectance="0.03"/>
-    <material name="wall" rgba="0.66 0.67 0.67 1"/>
+    <material name="floor" texture="{'site_floor' if site.style == 'construction' else 'floor'}" texuniform="true" texrepeat="0.25 0.25" reflectance="0.03"/>
+    {_wall_material(site)}
     <material name="plasterboard" rgba="0.86 0.85 0.8 1"/>
-    <material name="bigbag" rgba="0.92 0.93 0.91 1"/>
-    <material name="wood" rgba="0.80 0.66 0.45 1"/>
+    {_style_materials(site)}
     <material name="barrier" rgba="0.85 0.2 0.12 1"/>
     <material name="alu" rgba="0.78 0.79 0.80 1" specular="0.6" shininess="0.6"/>
     <material name="steel" rgba="0.42 0.44 0.47 1" specular="0.4" shininess="0.4"/>
@@ -242,6 +265,16 @@ def site_xml(site: L.Site, texture_files: dict[str, Path]) -> str:
     <material name="strap" rgba="0.85 0.1 0.08 1"/>
     <material name="brick" rgba="0.68 0.3 0.2 1"/>
     <material name="crate" rgba="0.15 0.35 0.7 1"/>
+    <material name="cement" rgba="0.74 0.71 0.62 1"/>
+    <material name="tank" rgba="0.93 0.93 0.9 1" specular="0.3"/>
+    <material name="black" rgba="0.08 0.08 0.08 1"/>
+    <material name="white" rgba="0.95 0.95 0.93 1"/>
+    <material name="orange" rgba="0.98 0.42 0.06 1"/>
+    <material name="yellow" rgba="0.97 0.80 0.08 1"/>
+    <material name="green" rgba="0.12 0.45 0.2 1"/>
+    <material name="toolred" rgba="0.78 0.1 0.08 1" specular="0.4"/>
+    <material name="formwork" rgba="0.95 0.72 0.12 1"/>
+    <material name="marking" rgba="0.98 0.82 0.05 1"/>
     {window}
     {sticker_mats}
   </asset>

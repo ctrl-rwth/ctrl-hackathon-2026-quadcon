@@ -159,8 +159,11 @@ Photo paths are relative to the JSON file. Parsing is strict (no comments, no du
     "next_inspection_month": 11,
     "next_inspection_month_candidates": [11],   // all marked months; more than one = ambiguous
     "ladder_id_confidence": 0.95,      // optional: confidence of the ID alone (else "confidence")
-    "master_data_confidence": 0.95     // optional: type, material, steps, length, maker, article number
-                                       // (0.95 when the verified catalog confirmed them; else "confidence")
+    "master_data_confidence": 0.95,    // optional: type, material, steps, length, maker, article number
+                                       // (0.95 when the verified catalog confirmed them; 0.85 when every
+                                       // reading agreed on a label without article number; else "confidence")
+    "master_data_source": "catalog",   // optional: "catalog" or "label" (printed "lt. Plakette")
+    "purchase_date": "2023-03-15"      // optional: "Kaufdatum", fills "Datum der Anschaffung"
   },
   "detection": {                      // ladder-level facts from the ML model
     "ladder_type": "STEPLADDER", "ladder_type_confidence": 0.96,

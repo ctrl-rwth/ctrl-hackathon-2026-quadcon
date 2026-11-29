@@ -35,7 +35,7 @@ def test_evaluation_seeds_are_refused_and_splits_are_disjoint():
 
 def test_training_rooms_hold_what_the_detector_misses():
     kinds = set()
-    for seed in range(100, 110):
+    for seed in range(100, 140):
         site = hardset.training_site(seed)
         kinds |= {l.checklist_type for l in site.ladders} | {d.kind for d in site.distractors}
     assert {"stool", "step", "platform", "leaning", "staircase", "mesh_fence", "trestle", "pallet_on_edge", "radiator",

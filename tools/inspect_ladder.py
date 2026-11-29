@@ -38,6 +38,7 @@ DETECTION_FIELDS = ("ladder_type", "material", "tread_type")
 DETECTION_FLAGS = ("has_wheels", "has_accessories")
 MIN_FLAG_CONFIDENCE = 0.8      # same threshold as the Java rules (--min-confidence). CONFIRM
 MAX_VISUAL_REQUESTS = 20       # cost guard for one ladder: photos x runs. CONFIRM
+MAX_PARALLEL = 5               # label reader + up to 4 photos at the same time
 BLUR_BLOCKS_PER_LONG_SIDE = 60  # pixelation block = long side / 60 (95 px on a 5712 px photo). CONFIRM
 
 
@@ -233,7 +234,7 @@ def main(argv=None) -> int:
     p.add_argument("--date", type=dt.date.fromisoformat, default=None, help="inspection date YYYY-MM-DD (default today)")
     p.add_argument("--site", default="", help="location on the protocol")
     p.add_argument("--label-runs", type=int, default=3, help="independent reads of the label (default 3)")
-    p.add_argument("--visual-runs", type=int, default=None, help="independent looks per photo (default SSP_VISUAL_RUNS or 3)")
+    p.add_argument("--visual-runs", type=int, default=None, help="independent looks per photo (default SSP_VISUAL_RUNS or 2)")
     p.add_argument("--model", help="model for the label reader (default: the Java default)")
     p.add_argument("--no-detect", action="store_true", help="photos are already cropped to the ladder")
     p.add_argument("--no-blur", action="store_true", help="do not pixelate people in the photos")
@@ -267,7 +268,11 @@ def main(argv=None) -> int:
     work.mkdir(parents=True)
     today = a.date or dt.date.today()
     try:
-        label_doc = None
+        # The label reader (a Java process) and the visual model (OpenAI) run at the same time, and
+        # the photos are looked at in parallel: about half the wall time, same requests and results.
+        from concurrent.futures import ThreadPoolExecutor
+        pool = ThreadPoolExecutor(max_workers=MAX_PARALLEL)
+        label_job = None
         if a.label:
             print(f"Plakette lesen: {a.label.name} ...", flush=True)
             label_photo = a.label.resolve()
@@ -279,11 +284,7 @@ def main(argv=None) -> int:
                     print(f"  {people} Person(en) auf dem Plakettenfoto verpixelt", flush=True)
                     label_photo = work / f"{a.label.stem}_verpixelt.jpg"
                     image.save(label_photo, quality=95)
-            label_doc = read_label(label_photo, work, a.label_runs, a.model)
-            lab = label_doc.get("label", {})
-            print(f"  ID {lab.get('ladder_id_barcode') or lab.get('ladder_id')}, nächste Prüfung "
-                  f"{lab.get('next_inspection_month')}/{lab.get('next_inspection_year')}, "
-                  f"Konfidenz {lab.get('confidence')}")
+            label_job = pool.submit(read_label, label_photo, work, a.label_runs, a.model)
         from ssp import tag_detector, visual_model
         crops = []
         for photo in a.photos:
@@ -302,13 +303,25 @@ def main(argv=None) -> int:
         if tag is not None and tag_detector.tagged(tag["confidence"]):
             print("Leiter ist bereits als „Nicht benutzen“ gekennzeichnet: Schadensprüfung entfällt.", flush=True)
         else:
-            for crop, trace in crops:
-                print(f"Leiter prüfen: {Path(trace['image']).name} ...", flush=True)
-                look = analyze_crop(crop, trace, analyze=lambda c: visual_model.analyze_ladder(c, runs=a.visual_runs))
+            print(f"Leiter prüfen: {len(crops)} Fotos parallel ...", flush=True)
+            jobs = [pool.submit(analyze_crop, crop, trace,
+                                lambda c: visual_model.analyze_ladder(c, runs=a.visual_runs))
+                    for crop, trace in crops]
+            for job in jobs:                       # in photo order, whatever finished first
+                look = job.result()
                 looks.append(look)
                 findings = [i["finding"] for i in look["inspection"]["items"]]
-                print(f"  {findings.count('DEFECT')} Mängel, {findings.count('UNCLEAR')} unklar, "
-                      f"{findings.count('OK')} OK" + (f" ({look['note']})" if look["note"] else ""))
+                print(f"  {Path(look['image']).name}: {findings.count('DEFECT')} Mängel, "
+                      f"{findings.count('UNCLEAR')} unklar, {findings.count('OK')} OK"
+                      + (f" ({look['note']})" if look["note"] else ""), flush=True)
+        label_doc = None
+        if label_job is not None:
+            label_doc = label_job.result()
+            lab = label_doc.get("label", {})
+            print(f"Plakette: ID {lab.get('ladder_id_barcode') or lab.get('ladder_id')}, nächste Prüfung "
+                  f"{lab.get('next_inspection_month')}/{lab.get('next_inspection_year')}, "
+                  f"Konfidenz {lab.get('confidence')}", flush=True)
+        pool.shutdown()
         (work / "visual.json").write_text(json.dumps([t for _, t in crops], indent=2, ensure_ascii=False),
                                           encoding="utf-8")
 

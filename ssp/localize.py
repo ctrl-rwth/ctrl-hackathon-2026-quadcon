@@ -150,12 +150,22 @@ class Limits:
     max_jump_deg_without_imu: float = 12.0   # without it the guess can be a full turn step off
     search_jump_m: float = 0.50          # while searching: how wrong the given or the last pose may be
     search_jump_deg: float = 20.0
+    # The two distances above are for a fix one scan after the last believed one. When scans were missed
+    # (a computer slower than the LiDAR, a stalled player) the robot has had more time to move: for every
+    # second beyond one scan period the allowed distance grows by the fastest the robot is ever sent.
+    # Measured on a replay of tour3 into ros/localize_node.py (29 Nov): after one gap of 1.0 s the fix was
+    # 0.22 m from the guess (limit 0.20), was refused, and from then on every fix was refused although it
+    # fitted the map (inlier share 1.00, 0.03 m): the robot walked away from the last believed pose and the
+    # fixed 0.50 m of the search could not follow. 54 of 152 scans valid, the pose lost for good.
+    max_speed_m_s: float = 1.0           # the bridge's hard cap (ros/unitree_adapter.py). CONFIRM
+    scan_period_s: float = 0.1           # the LiDAR's 10 Hz
     # After thinning (one point per 0.3 m cube) a robot facing a wall in a small room keeps few
     # points: 115 to 2000 in simulation, and the fixes with 115 were as good as the others.
     min_points: int = 50
 
     def why_bad(self, match: Match, jump_m: float, jump_deg: float, searching: bool, with_imu: bool,
-                usual_inlier_share: float | None = None) -> str:
+                usual_inlier_share: float | None = None, gap_s: float | None = None) -> str:
+        """gap_s: time since the last believed fix (None: there is none yet, or it is not known)."""
         if match.n_points < self.min_points:
             return f"only {match.n_points} scan points"
         need = self.min_inlier_share if usual_inlier_share is None else max(self.min_inlier_share, usual_inlier_share - self.max_inlier_drop)
@@ -167,6 +177,8 @@ class Limits:
             far_m, far_deg = self.search_jump_m, self.search_jump_deg
         else:
             far_m, far_deg = self.max_jump_m, self.max_jump_deg if with_imu else self.max_jump_deg_without_imu
+        if gap_s is not None and math.isfinite(gap_s):
+            far_m += self.max_speed_m_s * max(0.0, gap_s - self.scan_period_s)
         if jump_m > far_m or jump_deg > far_deg:
             return f"result is {jump_m:.2f} m and {jump_deg:.0f} deg from the guess: more than the robot can have moved"
         return ""
@@ -296,7 +308,8 @@ class Localizer:
         else:
             match = self.matcher.locate(frame, guess, PAIRING_M if with_imu else PAIRING_WITHOUT_IMU_M)
         jump_m, jump_deg = pose_difference(guess, match.pose)
-        why = self.limits.why_bad(match, jump_m, jump_deg, searching, with_imu, self.usual_inlier_share)
+        why = self.limits.why_bad(match, jump_m, jump_deg, searching, with_imu, self.usual_inlier_share,
+                                  None if self.stamp is None else t_end - self.stamp)
         if why:
             return self._invalid(t_end, match, jump_m, jump_deg, why, prior.rotation_from, searching, t0)
         if searching or self.stamp is None or t_end <= self.stamp:

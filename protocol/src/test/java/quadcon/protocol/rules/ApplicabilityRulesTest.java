@@ -20,6 +20,9 @@ class ApplicabilityRulesTest {
     @Test
     void unknownProfileNeverMakesAnItemNotApplicable() {
         for (CheckItem item : CheckItem.values()) {
+            if (item.applies() == quadcon.protocol.model.Applies.REPORTED_ONLY) {
+                continue;   // e.g. OUT_OF_USE_TAG: only exists when a detector reports it, not a profile question
+            }
             var a = ApplicabilityRules.of(item, LadderProfile.unknown());
             assertEquals(true, a == APPLICABLE || a == UNKNOWN, item.name() + " -> " + a);
         }

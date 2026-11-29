@@ -63,7 +63,23 @@ DINO_OTHER_FLOOR = 0.25
 DINO_VETO_MARGIN = 0.1
 
 
-def is_staircase(ladder: float, staircase: float, margin: float = DINO_VETO_MARGIN) -> bool:
+# A candidate nearer than this to the image border is a partial view and is never vetoed: seen
+# from close, the steps of a step stool score as "staircase" (0.68 to 0.83 against 0.53 to 0.70
+# on six close-ups of one stool). The price: a staircase that is cut off by the picture and
+# that "ladder ." boxes stays a candidate. Not met in our frames (the one staircase candidate
+# lies inside the picture); a track needs several sightings, the far ones are whole. CONFIRM
+DINO_BORDER_PX = 5
+
+
+def touches_border(box, size, margin: float = DINO_BORDER_PX) -> bool:
+    """size = (height, width) of the image; None = not known, nothing touches."""
+    return size is not None and (box[0] < margin or box[1] < margin or box[2] > size[1] - margin or box[3] > size[0] - margin)
+
+
+def is_staircase(ladder: float, staircase: float, margin: float = DINO_VETO_MARGIN, box=None, size=None) -> bool:
+    """With box and size: a box at the image border is never a staircase (see DINO_BORDER_PX)."""
+    if box is not None and touches_border(box, size):
+        return False
     return float(staircase) - float(ladder) > margin
 
 
@@ -88,7 +104,7 @@ def merge_boxes(boxes, scores, nms_iou: float = DINO_NMS_IOU) -> list[int]:
 
 
 def keep_ladders(boxes, scores, other_boxes=(), other_scores=(), nms_iou: float = DINO_NMS_IOU,
-                 match_iou: float = DINO_MATCH_IOU, veto_margin: float = DINO_VETO_MARGIN) -> tuple[list[Detection], list[dict]]:
+                 match_iou: float = DINO_MATCH_IOU, veto_margin: float = DINO_VETO_MARGIN, size=None) -> tuple[list[Detection], list[dict]]:
     """Candidate boxes of the "ladder" pass and the boxes of the "staircase" pass -> the
     ladders, and what became of every candidate.
 
@@ -96,6 +112,8 @@ def keep_ladders(boxes, scores, other_boxes=(), other_scores=(), nms_iou: float 
     2. For each one left, its staircase score is the best score of the staircase boxes that
        overlap it by at least match_iou (0 if there is none). It is dropped if that score is
        more than veto_margin above its ladder score: the model is clearly surer of "staircase".
+       Not if it touches the image border (size = (height, width) given): a partial view keeps
+       its ladder label, see DINO_BORDER_PX.
     Fails when: a staircase is boxed differently in the two passes (the whole flight once, a few
     steps the other time), so that the overlap stays below match_iou and nothing vetoes; when a
     ladder stands right in front of a staircase and their boxes overlap that much (the ladder
@@ -105,9 +123,9 @@ def keep_ladders(boxes, scores, other_boxes=(), other_scores=(), nms_iou: float 
     found, rows = [], []
     for i in range(len(boxes)):
         other = max((float(s) for b, s in zip(other_boxes, other_scores) if iou(boxes[i], b) >= match_iou), default=0.0)
-        fate = "merged into a better box" if i not in kept else ("staircase" if is_staircase(scores[i], other, veto_margin) else "ladder")
+        fate = "merged into a better box" if i not in kept else ("staircase" if is_staircase(scores[i], other, veto_margin, boxes[i], size) else "ladder")
         rows.append({"box": tuple(round(float(v), 1) for v in boxes[i]), "ladder": round(float(scores[i]), 3),
-                     "staircase": round(other, 3), "fate": fate})
+                     "staircase": round(other, 3), "fate": fate, "at_border": bool(touches_border(boxes[i], size))})
         if fate == "ladder":
             found.append(Detection(tuple(float(v) for v in boxes[i]), float(scores[i])))
     return sorted(found, key=lambda d: -d.conf), rows
@@ -125,7 +143,8 @@ class DinoLadderDetector:
     Needs torch and transformers (requirements-vision.txt); weights come from the Hugging Face
     cache or are downloaded on first use."""
 
-    def __init__(self, threshold: float = DINO_THRESHOLD, nms_iou: float = DINO_NMS_IOU, match_iou: float = DINO_MATCH_IOU, log=None):
+    def __init__(self, threshold: float = DINO_THRESHOLD, nms_iou: float = DINO_NMS_IOU, match_iou: float = DINO_MATCH_IOU, log=None,
+                 veto_dir=None):
         import torch
         from transformers import AutoModelForZeroShotObjectDetection, AutoProcessor
 
@@ -138,11 +157,14 @@ class DinoLadderDetector:
         self.calls = self.passes = 0
         self.last: list[dict] = []                        # the candidates of the last frame, as logged
         self.log = log
+        self.frame = ""                                   # name of the frame being looked at, if the caller says
+        self.veto_dir = veto_dir                          # crops of the candidates dropped as staircase go here
+        self.vetoed: list[dict] = []
         if log is not None:
             with open(log, "w", encoding="utf-8") as f:
-                f.write("call,x0,y0,x1,y1,ladder,staircase,fate\n")
-        self.name = (f"{MODEL_ID} \"{DINO_PROMPT}\" threshold {threshold} NMS {nms_iou}, dropped if "
-                     f"\"{DINO_OTHER_PROMPT}\" scores more than {DINO_VETO_MARGIN} higher on the same box ({self.device})")
+                f.write("call,frame,x0,y0,x1,y1,ladder,staircase,fate\n")
+        self.name = (f"{MODEL_ID} \"{DINO_PROMPT}\" threshold {threshold} NMS {nms_iou}, dropped if \"{DINO_OTHER_PROMPT}\" scores "
+                     f"more than {DINO_VETO_MARGIN} higher on the same box and the box is not at the image border ({self.device})")
 
     def boxes(self, rgb: np.ndarray, prompt: str, threshold: float) -> tuple[list, list[float]]:
         """One pass: the boxes (pixels) whose score for the prompt reaches the threshold, and the scores."""
@@ -164,9 +186,44 @@ class DinoLadderDetector:
         self.calls += 1
         boxes, scores = self.boxes(rgb, DINO_PROMPT, self.threshold)
         other_boxes, other_scores = self.boxes(rgb, DINO_OTHER_PROMPT, DINO_OTHER_FLOOR) if boxes else ([], [])
-        found, self.last = keep_ladders(boxes, scores, other_boxes, other_scores, self.nms_iou, self.match_iou)
+        found, self.last = keep_ladders(boxes, scores, other_boxes, other_scores, self.nms_iou, self.match_iou, size=rgb.shape[:2])
         if self.log is not None and self.last:
             with open(self.log, "a", encoding="utf-8") as f:
                 for r in self.last:
-                    f.write(f"{self.calls},{','.join(str(v) for v in r['box'])},{r['ladder']},{r['staircase']},{r['fate']}\n")
+                    f.write(f"{self.calls},{self.frame},{','.join(str(v) for v in r['box'])},{r['ladder']},{r['staircase']},{r['fate']}\n")
+        for k, r in enumerate(r for r in self.last if r["fate"] == "staircase"):
+            row = {"frame": self.frame or str(self.calls), **r}
+            if self.veto_dir is not None:
+                from pathlib import Path
+
+                from PIL import Image
+                Path(self.veto_dir).mkdir(parents=True, exist_ok=True)
+                x0, y0, x1, y1 = (int(round(v)) for v in r["box"])
+                row["crop"] = f"{row['frame']}_{k}_ladder{r['ladder']:.2f}_staircase{r['staircase']:.2f}.jpg"
+                Image.fromarray(rgb[max(0, y0):y1, max(0, x0):x1]).save(Path(self.veto_dir) / row["crop"], quality=90)
+            self.vetoed.append(row)
         return found
+
+
+class ReplayDetector:
+    """The ladder boxes of an earlier run on the same frames, read from its dino_boxes.csv.
+
+    For trying a change of the tracker or of the walk-by on a recorded bag without the GPU: the
+    detector is the slow part and its answer does not change. The caller sets `frame` to the
+    frame's name before every `detect`, as it does for DinoLadderDetector. Only the boxes that
+    the earlier run kept (fate "ladder") come back. Fails when: the frames are not the ones of
+    that run (other folder, other --every): frames without a row simply have no box."""
+
+    def __init__(self, csv_path):
+        import csv
+        self.name = f"replay of {csv_path}"
+        self.frame = None
+        self.boxes: dict[str, list[Detection]] = {}
+        with open(csv_path, newline="") as f:
+            for row in csv.DictReader(f):
+                if row["fate"] == "ladder":
+                    self.boxes.setdefault(row["frame"], []).append(
+                        Detection((float(row["x0"]), float(row["y0"]), float(row["x1"]), float(row["y1"])), float(row["ladder"])))
+
+    def detect(self, rgb):
+        return list(self.boxes.get(self.frame, []))

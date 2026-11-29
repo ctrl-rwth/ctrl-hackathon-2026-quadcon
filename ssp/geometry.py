@@ -272,6 +272,92 @@ class SceneMeasurement:
     notes: tuple[str, ...] = ()
     fill: float | None = None                # share of the kept points' outline in the image that they cover (None: not known)
     base_doubt: bool = False                 # something wide or level at the base: this view speaks against "stands on the floor"
+    shape: "Shape | None" = None             # what this view says about the kind of ladder (see ladder_shape)
+
+
+@dataclass
+class Shape:
+    """What one view says about the kind of ladder. None = this view cannot tell."""
+    a_frame: bool | None = None              # two halves that meet at the top, feet on both sides
+    why: str = ""
+    back_points: int = 0                     # points behind the near half that could be the far half
+    back_slope: float | None = None          # how the far half's distance changes with height (m per m; < 0 = leans towards the camera)
+    back_gap_m: float | None = None          # distance between the two halves at the floor
+    back_meet_m: float | None = None         # height at which the two halves meet
+    width_low_m: float | None = None         # sideways extent of the near half in its lowest third
+    width_top_m: float | None = None         # and in its highest third
+    wall_gap_m: float | None = None          # from the ladder's top to the wall behind it; None = no wall seen
+
+
+A_BACK_MIN_POINTS = 60           # CONFIRM, all of these: set before any two-sided ladder was measured with them
+A_BACK_SLOPE = -0.10             # the far half comes at least this much nearer per metre of height
+A_BACK_GAP_M = (0.30, 1.80)      # feet of the two halves this far apart
+A_SIDE_WIDTH_M = 0.60            # seen from the side: at least this wide at the bottom ...
+A_SIDE_TAPER = 0.60              # ... and at most this share of it at the top
+A_MEET_ABOVE_CUT_M = 1.0         # the top is outside the picture: the halves may meet this far above what is seen
+LEAN_WALL_GAP_M = 0.35           # a leaning ladder's top is this near the wall it leans on
+
+
+def ladder_shape(points: np.ndarray, heights: np.ndarray, up: np.ndarray, mask: np.ndarray, wall: np.ndarray,
+                 top_cut: bool = False) -> Shape:
+    """Two-sided (A-frame) or not, from one view.
+
+    points, heights  everything in the box and its height above the floor
+    mask             the points kept as the ladder: of a two-sided ladder the half facing the camera
+    wall             the points removed as the wall behind it
+    top_cut          the ladder's top is outside the picture: the halves then meet above the
+                     highest point seen, by an unknown amount (up to A_MEET_ABOVE_CUT_M is accepted)
+
+    Seen from the front or at an angle, the far half of a two-sided ladder shows through the
+    gaps of the near one. Both halves are lines in the vertical plane along the viewing
+    direction (distance from the camera against height): the near half goes away with height,
+    the far half comes nearer, and they meet at the top. A wall behind a leaning ladder also
+    meets it at the top, but it keeps its distance at every height (slope 0), and most of it is
+    removed as wall before this is called.
+    Seen from the side, the two halves are edge-on: the kept points form a triangle, wide at
+    the feet and narrow at the top; a leaning ladder seen from the side is a thin slanted line.
+    Fails when: the far half is hidden (a solid thing between the halves, or a view from too
+    low), so that a two-sided ladder seen only from the front gives None, never "not two-sided";
+    when clutter behind a leaning ladder happens to slope towards the top; and for a
+    two-sided ladder that is folded."""
+    L, hL = points[mask], heights[mask]
+    c = L.mean(axis=0)
+    g = c - (c @ up) * up
+    g = g / max(np.linalg.norm(g), 1e-9)                   # horizontal, away from the camera
+    s = np.cross(up, g)                                    # horizontal, sideways
+    top = float(np.percentile(hL, 99.0))
+    out = Shape()
+    xL, yL = L @ g, L @ s
+    low, high = hL < hL.min() + (top - hL.min()) / 3.0, hL > top - (top - hL.min()) / 3.0
+    if low.sum() >= 20 and high.sum() >= 20:
+        out.width_low_m = float(np.percentile(yL[low], 97.5) - np.percentile(yL[low], 2.5))
+        out.width_top_m = float(np.percentile(yL[high], 97.5) - np.percentile(yL[high], 2.5))
+    if wall.sum() >= 50:
+        out.wall_gap_m = float(np.median(points[wall] @ g) - np.median(xL[hL >= np.percentile(hL, 95.0)]))
+    b_f, a_f = np.polyfit(hL, xL, 1)                       # the near half: distance = a_f + b_f * height
+    rest = ~mask & ~wall & (heights > 0.10) & (heights < top + 0.05)
+    P, hP = points[rest], heights[rest]
+    behind = (P @ g) - (a_f + b_f * hP)
+    inside = (P @ s > yL.min() - 0.10) & (P @ s < yL.max() + 0.10) & (behind > 0.12) & (behind < A_BACK_GAP_M[1])
+    out.back_points = int(inside.sum())
+    side = (out.width_low_m is not None and out.width_low_m >= A_SIDE_WIDTH_M
+            and out.width_top_m <= A_SIDE_TAPER * out.width_low_m)
+    if out.back_points >= A_BACK_MIN_POINTS and np.ptp(hP[inside]) > 0.3 * top:
+        b_b, a_b = np.polyfit(hP[inside], (P @ g)[inside], 1)
+        out.back_slope, out.back_gap_m = float(b_b), float(a_b - a_f)
+        if abs(b_f - b_b) > 1e-6:
+            out.back_meet_m = float((a_b - a_f) / (b_f - b_b))
+        if (b_b <= A_BACK_SLOPE and A_BACK_GAP_M[0] <= out.back_gap_m <= A_BACK_GAP_M[1]
+                and out.back_meet_m is not None
+                and 0.7 * top <= out.back_meet_m <= (top + A_MEET_ABOVE_CUT_M if top_cut else 1.3 * top + 0.2)):
+            out.a_frame, out.why = True, (f"a second half behind the near one: {out.back_gap_m:.2f} m apart at the floor, "
+                                          f"meeting at {out.back_meet_m:.2f} m (top {top:.2f} m)")
+            return out
+    if side:
+        out.a_frame, out.why = True, f"a triangle seen from the side: {out.width_low_m:.2f} m wide at the feet, {out.width_top_m:.2f} m at the top"
+    elif out.wall_gap_m is not None and abs(out.wall_gap_m) <= LEAN_WALL_GAP_M and out.back_points < A_BACK_MIN_POINTS:
+        out.a_frame, out.why = False, f"one half, its top {out.wall_gap_m:.2f} m from the wall behind it"
+    return out
 
 
 def outline_fill(points: np.ndarray, sample_area: float) -> float:
@@ -496,7 +582,7 @@ def _what_it_stands_on(points: np.ndarray, heights: np.ndarray, up: np.ndarray, 
 def measure_scene(points: np.ndarray, floor, min_points: int = 150, min_length_m: float = 0.6,
                   systematic_deg: float = SYSTEMATIC_DEG, rng: np.random.Generator | None = None,
                   max_range_m: float = MAX_MEASURE_RANGE_M, sample_area: float | None = None,
-                  core: np.ndarray | None = None) -> SceneMeasurement:
+                  core: np.ndarray | None = None, top_cut: bool = False) -> SceneMeasurement:
     """Everything seen in a detector's box -> the ladder's angle, base height and extent.
 
     points  (N, 3) in the camera's optical frame (floor included: it is needed for the base height)
@@ -573,7 +659,11 @@ def measure_scene(points: np.ndarray, floor, min_points: int = 150, min_length_m
     foot = L[hL < np.percentile(hL, 3.0) + 0.10].mean(axis=0)
     facing = normal if normal @ c < 0 else -normal       # the camera is at the origin: point the normal at it
     fill = outline_fill(L, sample_area) if sample_area else None
-    common = dict(base_height_m=base_height, stands_on_slab=on_slab, planar=bool(planar), thickness_m=thickness,
+    try:
+        shape = ladder_shape(points, heights, up, mask, info["wall"], top_cut=top_cut)
+    except (np.linalg.LinAlgError, ValueError):
+        shape = None
+    common = dict(shape=shape, base_height_m=base_height, stands_on_slab=on_slab, planar=bool(planar), thickness_m=thickness,
                   length_m=length, width_m=width, top_height_m=float(hL.max()), range_m=range_m, foot_xyz=foot, n_points=len(L),
                   normal_xyz=facing if planar else None, fill=fill, base_doubt=base_doubt)
     if length < min_length_m:

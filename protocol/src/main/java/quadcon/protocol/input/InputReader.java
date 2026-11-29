@@ -146,7 +146,9 @@ public final class InputReader {
                 f.integer(o, "next_inspection_month", "label.next_inspection_month"),
                 f.integerList(o, "next_inspection_month_candidates", "label.next_inspection_month_candidates"),
                 f.confidence(o, "ladder_id_confidence", "label.ladder_id_confidence"),
-                f.confidence(o, "master_data_confidence", "label.master_data_confidence"));
+                f.confidence(o, "master_data_confidence", "label.master_data_confidence"),
+                f.text(o, "master_data_source", "label.master_data_source"),
+                f.text(o, "purchase_date", "label.purchase_date"));
     }
 
     private static DetectionData readDetection(Fields f, JsonObject o) {

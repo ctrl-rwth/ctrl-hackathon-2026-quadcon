@@ -47,3 +47,6 @@ rosbag2_*/
 
 # Finder/iCloud sync copies ("file 2.py")
 * 2.*
+
+# logs the ROS nodes write where they are started (ros/*_node.py, ros/unitree_bridge.py)
+/ssp_*_2*.jsonl

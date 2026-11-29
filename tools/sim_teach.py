@@ -40,21 +40,23 @@ def record(out: Path, site_name: str = "default", seed: int = 0, turns: bool = T
     robot = SimRobot(site=site, seed=seed, build_dir=out / "sim_build")
     rec = Recorder(robot, out, labels=False)
     base = SimBase(robot)
-    grid = nav.Grid(site, cfg.plan_inflate_m)
-    navi = mission.Navigator(robot, base, grid, cfg, on_tick=lambda: rec.tick(camera=False, lidar=True))
+    tick = lambda: rec.tick(camera=False, lidar=True)
+    grid = nav.Grid(site, cfg.teach_inflate_m)                          # wide berth: the nose stays off the walls
+    navi = mission.Navigator(robot, base, grid, cfg, on_tick=tick)
+    tight = mission.Navigator(robot, base, nav.Grid(site, cfg.plan_inflate_m), cfg, on_tick=tick)   # through narrow doors
     start = (robot.pose.x, robot.pose.y, robot.pose.yaw)
     navi.settle(5)                                         # stand for a moment: the map's frame is fixed by the first scan
     points = mission.survey_points(grid, start[:2], cfg.survey_spacing_m)
     reached = 0
     for x, y in points:
-        if not navi.go_to(x, y):
+        if not (navi.go_to(x, y) or tight.go_to(x, y)):
             continue
         reached += 1
         if turns:
             yaw0 = robot.pose.yaw
             for k in range(1, TURN_STEPS + 1):
                 navi.turn_to(yaw0 + k * 2 * math.pi / TURN_STEPS)
-    navi.go_to(*start[:2], yaw=start[2])
+    navi.go_to(*start[:2], yaw=start[2]) or tight.go_to(*start[:2], yaw=start[2])
     navi.settle(5)
     rec.close()
     info = {"site": site_name, "seed": seed, "points": len(points), "points_reached": reached, "seconds": robot.time,

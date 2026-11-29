@@ -80,6 +80,11 @@ public enum CheckItem {
             "Keine Flickung oder Bandage am Holm"),
     NO_CONTAMINATION("Z2", Section.EXTRA, SOFT, Applies.ALWAYS, Origin.DETECTION,
             "Keine Verschmutzung (Öl, Farbe, Schmutz)"),
+    // Lock tag on the ladder ("DO NOT USE"). Not from DGUV 208-016 and not on nesseler's form: a person
+    // has taken the ladder out of use. Added on branch oguz/nav, 29 Nov; before that the tag was reported
+    // on Z1. Hard: a reported tag is NOT_OK. CONFIRM with Paul and Mara (number, wording, hard or soft).
+    OUT_OF_USE_TAG("Z4", Section.EXTRA, HARD, Applies.REPORTED_ONLY, Origin.DETECTION,
+            "Keine Sperrkennzeichnung an der Leiter (z.B. DO NOT USE)"),
 
     // Z3 Prüfplakette, split into "readable" (soft) and "valid" (hard, agreed with the team)
     LABEL_PRESENT("Z3.1", Section.LABEL, SOFT, Applies.ALWAYS, Origin.LABEL,
@@ -142,6 +147,16 @@ public enum CheckItem {
     /** All items of one section, in form order. */
     public static List<CheckItem> of(Section section) {
         return Arrays.stream(values()).filter(i -> i.section == section).toList();
+    }
+
+    /**
+     * Function and lubrication: they need hands, not a camera (ssp/checklist.py ROBOT_CANNOT).
+     * Without a finding they are left to a competent person and do not stop an OK
+     * (team decision 29 Nov 2026). A defect reported for them still counts.
+     */
+    public boolean personOnly() {
+        return this == SPREADER_FUNCTION || this == FITTINGS_FUNCTION || this == FITTINGS_LUBRICATION
+                || this == FEET_FUNCTION;
     }
 
     /**

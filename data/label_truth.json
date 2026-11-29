@@ -1,0 +1,485 @@
+{
+ "_about": "Ground truth for the label reader, built 29 Nov 2026 from data/label_photos (20 phone photos, 28 Nov). Each field has a value and a source. source 'user': read by Oguz. 'read by Claude ...': legible in the named crop, but no person has confirmed it; the accuracy tables list these fields separately. value null with absent_on_label: the label shows that the field is empty (a dash, a blank line, 'keine Pruefplakette'). value null without it: the field cannot be read in any photo; it is not scored.",
+ "_today": "2026-11-29",
+ "_scored_fields": [
+  "ladder_id",
+  "type",
+  "manufacturer",
+  "article_number",
+  "length_m",
+  "steps",
+  "sticker_year",
+  "next_inspection_year",
+  "next_inspection_month",
+  "grid_empty"
+ ],
+ "ladders": {
+  "L3": {
+   "ladder_id": {
+    "value": "L3",
+    "source": "user"
+   },
+   "type": {
+    "value": "Stufen Treppenstehleiter",
+    "source": "user"
+   },
+   "manufacturer": {
+    "value": "Layher",
+    "source": "user"
+   },
+   "article_number": {
+    "value": "1062.008",
+    "source": "user"
+   },
+   "parts": {
+    "value": "1-teilig",
+    "source": "user"
+   },
+   "length_m": {
+    "value": 2.0,
+    "source": "user"
+   },
+   "steps": {
+    "value": 8,
+    "source": "user"
+   },
+   "weight_kg": {
+    "value": 19.3,
+    "source": "user"
+   },
+   "max_standing_height_m": {
+    "value": 1.4,
+    "source": "user"
+   },
+   "sticker_year": {
+    "value": 2023,
+    "source": "user"
+   },
+   "sticker_text": {
+    "value": "Endkontrolle",
+    "source": "user"
+   },
+   "sticker_number": {
+    "value": "LE534306",
+    "source": "user"
+   },
+   "internal_id": {
+    "value": null,
+    "source": "read by Claude from p17; not confirmed by a person",
+    "absent_on_label": true,
+    "note": "line 'Interne Leiter-Kennzeichnung' is blank"
+   },
+   "next_inspection_year": {
+    "value": null,
+    "source": "user",
+    "absent_on_label": true,
+    "note": "no year written"
+   },
+   "next_inspection_month": {
+    "value": null,
+    "source": "user",
+    "absent_on_label": true,
+    "note": "no month marked"
+   },
+   "grid_empty": {
+    "value": true,
+    "source": "user"
+   },
+   "expected": "next-inspection grid empty: by the team's rules not an OK"
+  },
+  "L4": {
+   "ladder_id": {
+    "value": "L4",
+    "source": "user"
+   },
+   "type": {
+    "value": "Plattformtritt",
+    "source": "user"
+   },
+   "type_line_2": {
+    "value": "Alu-Tritt mit Plattform",
+    "source": "user"
+   },
+   "manufacturer": {
+    "value": null,
+    "source": "user",
+    "absent_on_label": true,
+    "note": "manufacturer plate missing; the label prints 'Hersteller nicht gefunden'"
+   },
+   "article_number": {
+    "value": null,
+    "source": "read by Claude from p04 and p07; not confirmed by a person",
+    "absent_on_label": true,
+    "note": "the black article bar shows a dash"
+   },
+   "material": {
+    "value": "Alu",
+    "source": "user"
+   },
+   "length_m": {
+    "value": null,
+    "source": "read by Claude from p04 and p07; not confirmed by a person",
+    "absent_on_label": true,
+    "note": "table cell shows a dash"
+   },
+   "steps": {
+    "value": null,
+    "source": "read by Claude from p04 and p07; not confirmed by a person",
+    "absent_on_label": true,
+    "note": "table cell shows a dash"
+   },
+   "sticker_year": {
+    "value": 2024,
+    "source": "user"
+   },
+   "sticker_text": {
+    "value": "Prüfung",
+    "source": "user"
+   },
+   "sticker_number": {
+    "value": "123",
+    "source": "user"
+   },
+   "internal_id": {
+    "value": "123",
+    "source": "user"
+   },
+   "next_inspection_year": {
+    "value": 2024,
+    "source": "user"
+   },
+   "next_inspection_month": {
+    "value": 8,
+    "source": "user"
+   },
+   "grid_empty": {
+    "value": false,
+    "source": "user"
+   },
+   "expected": "inspection was due 08/2024; on 29 Nov 2026 it is overdue"
+  },
+  "L2": {
+   "ladder_id": {
+    "value": "L2",
+    "source": "user"
+   },
+   "article_number": {
+    "value": "1059.210",
+    "source": "user"
+   },
+   "pose": {
+    "value": "wooden ladder lying on the floor, label sideways on the rail",
+    "source": "user"
+   },
+   "_user_note": "Oguz: other fields not legible in the photos. The fields below marked 'read by Claude' are legible in the upright crop of p11 (out/label_test/crops_photos/p11_crop.jpg); check them before relying on them.",
+   "type": {
+    "value": "Holz-Stehleiter",
+    "source": "read by Claude from p11; not confirmed by a person"
+   },
+   "manufacturer": {
+    "value": "Krämer / Layher",
+    "source": "read by Claude from p11 (header 'Krämer / Layher', address block 'KRÄMER GmbH, Otto-Schott-Straße 1, 72555 Metzingen'); not confirmed by a person"
+   },
+   "parts": {
+    "value": null,
+    "source": "p11 shows '1-tei', the rest is hidden by the second rail"
+   },
+   "length_m": {
+    "value": 2.92,
+    "source": "read by Claude from p11; not confirmed by a person"
+   },
+   "steps": {
+    "value": "2 x 10",
+    "source": "read by Claude from p11; not confirmed by a person"
+   },
+   "weight_kg": {
+    "value": 18.1,
+    "source": "read by Claude from p11; not confirmed by a person"
+   },
+   "max_standing_height_m": {
+    "value": null,
+    "source": "hidden by the second rail in every photo"
+   },
+   "sticker_year": {
+    "value": null,
+    "source": "read by Claude from p11; not confirmed by a person",
+    "absent_on_label": true,
+    "note": "the sticker circle prints 'keine Prüfplakette'"
+   },
+   "internal_id": {
+    "value": null,
+    "source": "read by Claude from p11; not confirmed by a person",
+    "absent_on_label": true,
+    "note": "line is blank"
+   },
+   "next_inspection_year": {
+    "value": null,
+    "source": "read by Claude from p11; not confirmed by a person",
+    "absent_on_label": true,
+    "note": "no year written"
+   },
+   "next_inspection_month": {
+    "value": null,
+    "source": "months 06 and 12 are hidden by the second rail; the ten visible months are unmarked"
+   },
+   "grid_empty": {
+    "value": null,
+    "source": "ten of twelve months visible and unmarked, two hidden: not decided"
+   }
+  },
+  "L6": {
+   "_user_note": "Oguz: aluminium multi-purpose ladder with an orange label; fill in what is legible, the rest unknown.",
+   "ladder_id": {
+    "value": "L6",
+    "source": "read by Claude from p01, p02, p03; not confirmed by a person"
+   },
+   "type": {
+    "value": "Dreiteilige Schiebeleiter",
+    "source": "read by Claude from p03; not confirmed by a person"
+   },
+   "manufacturer": {
+    "value": "HACA",
+    "source": "read by Claude from p01, p02, p03, p09; not confirmed by a person"
+   },
+   "article_number": {
+    "value": null,
+    "source": "ten digits ending 275050006; the first digit reads 6 or 8, not decided"
+   },
+   "parts": {
+    "value": "3-teilig",
+    "source": "read by Claude from p03; not confirmed by a person"
+   },
+   "length_m": {
+    "value": null,
+    "source": "not legible in the photos"
+   },
+   "steps": {
+    "value": null,
+    "source": "read by Claude from p03; not confirmed by a person",
+    "absent_on_label": true,
+    "note": "table cell shows a dash"
+   },
+   "weight_kg": {
+    "value": null,
+    "source": "15,5 or 15,6"
+   },
+   "max_standing_height_m": {
+    "value": null,
+    "source": "not legible in the photos"
+   },
+   "sticker_year": {
+    "value": null,
+    "source": "read by Claude from p03; not confirmed by a person",
+    "absent_on_label": true,
+    "note": "the sticker circle prints 'keine Prüfplakette'"
+   },
+   "internal_id": {
+    "value": "E122/001950",
+    "source": "read by Claude from p03; not confirmed by a person"
+   },
+   "next_inspection_year": {
+    "value": null,
+    "source": "read by Claude from p03; not confirmed by a person",
+    "absent_on_label": true,
+    "note": "no year written"
+   },
+   "next_inspection_month": {
+    "value": null,
+    "source": "read by Claude from p03; not confirmed by a person",
+    "absent_on_label": true,
+    "note": "no month marked"
+   },
+   "grid_empty": {
+    "value": true,
+    "source": "read by Claude from p03; not confirmed by a person"
+   }
+  },
+  "DO_NOT_USE": {
+   "_user_note": "Oguz: a ladder with a black/red 'DO NOT USE' block and a plain red block on the rail.",
+   "_finding": "This ladder is in none of the 20 photos of data/label_photos (they show L6 four times, L4 five times, L2 four times, L3 seven times). Every field is unknown.",
+   "ladder_id": {
+    "value": null,
+    "source": "not in the photos"
+   },
+   "type": {
+    "value": null,
+    "source": "not in the photos"
+   },
+   "manufacturer": {
+    "value": null,
+    "source": "not in the photos"
+   },
+   "article_number": {
+    "value": null,
+    "source": "not in the photos"
+   },
+   "length_m": {
+    "value": null,
+    "source": "not in the photos"
+   },
+   "steps": {
+    "value": null,
+    "source": "not in the photos"
+   },
+   "sticker_year": {
+    "value": null,
+    "source": "not in the photos"
+   },
+   "next_inspection_year": {
+    "value": null,
+    "source": "not in the photos"
+   },
+   "next_inspection_month": {
+    "value": null,
+    "source": "not in the photos"
+   },
+   "grid_empty": {
+    "value": null,
+    "source": "not in the photos"
+   },
+   "expected": "taken out of use"
+  }
+ },
+ "photos": {
+  "p01": {
+   "file": "WhatsApp Image 2026-11-28 at 9.22.11 PM (1).jpeg",
+   "ladder": "L6",
+   "shows": "label visible, upright",
+   "label_visible": true,
+   "ladder_id_on_label": true
+  },
+  "p02": {
+   "file": "WhatsApp Image 2026-11-28 at 9.22.11 PM (2).jpeg",
+   "ladder": "L6",
+   "shows": "label visible, upright",
+   "label_visible": true,
+   "ladder_id_on_label": true
+  },
+  "p03": {
+   "file": "WhatsApp Image 2026-11-28 at 9.22.11 PM (3).jpeg",
+   "ladder": "L6",
+   "shows": "label visible, upright",
+   "label_visible": true,
+   "ladder_id_on_label": true
+  },
+  "p04": {
+   "file": "WhatsApp Image 2026-11-28 at 9.22.11 PM (4).jpeg",
+   "ladder": "L4",
+   "shows": "label visible, upright",
+   "label_visible": true,
+   "ladder_id_on_label": true
+  },
+  "p05": {
+   "file": "WhatsApp Image 2026-11-28 at 9.22.11 PM (5).jpeg",
+   "ladder": "L4",
+   "shows": "label visible, oblique and small",
+   "label_visible": true,
+   "ladder_id_on_label": true
+  },
+  "p06": {
+   "file": "WhatsApp Image 2026-11-28 at 9.22.11 PM (6).jpeg",
+   "ladder": "L4",
+   "shows": "label NOT visible: ladder seen from the other side; a person is in the picture",
+   "label_visible": false,
+   "ladder_id_on_label": true
+  },
+  "p07": {
+   "file": "WhatsApp Image 2026-11-28 at 9.22.11 PM (7).jpeg",
+   "ladder": "L4",
+   "shows": "label visible, upright, close",
+   "label_visible": true,
+   "ladder_id_on_label": true
+  },
+  "p08": {
+   "file": "WhatsApp Image 2026-11-28 at 9.22.11 PM (8).jpeg",
+   "ladder": "L4",
+   "shows": "label visible, upright",
+   "label_visible": true,
+   "ladder_id_on_label": true
+  },
+  "p09": {
+   "file": "WhatsApp Image 2026-11-28 at 9.22.11 PM.jpeg",
+   "ladder": "L6",
+   "shows": "label visible, upright, oblique",
+   "label_visible": true,
+   "ladder_id_on_label": true
+  },
+  "p10": {
+   "file": "WhatsApp Image 2026-11-28 at 9.22.12 PM (1).jpeg",
+   "ladder": "L2",
+   "shows": "label visible, rotated 90 degrees, right edge hidden by the second rail",
+   "label_visible": true,
+   "ladder_id_on_label": true
+  },
+  "p11": {
+   "file": "WhatsApp Image 2026-11-28 at 9.22.12 PM (2).jpeg",
+   "ladder": "L2",
+   "shows": "label visible, rotated 90 degrees, close, right edge hidden by the second rail",
+   "label_visible": true,
+   "ladder_id_on_label": true
+  },
+  "p12": {
+   "file": "WhatsApp Image 2026-11-28 at 9.22.12 PM (3).jpeg",
+   "ladder": "L2",
+   "shows": "label visible, rotated 90 degrees, right edge hidden by the second rail",
+   "label_visible": true,
+   "ladder_id_on_label": true
+  },
+  "p13": {
+   "file": "WhatsApp Image 2026-11-28 at 9.22.12 PM (4).jpeg",
+   "ladder": "L3",
+   "shows": "manufacturer's own sticker (Layher logo, three year grids, barcode); it has NO ladder-id box; round sticker upside down",
+   "label_visible": true,
+   "ladder_id_on_label": false
+  },
+  "p14": {
+   "file": "WhatsApp Image 2026-11-28 at 9.22.12 PM.jpeg",
+   "ladder": "L2",
+   "shows": "label NOT visible: whole ladder from above",
+   "label_visible": false,
+   "ladder_id_on_label": true
+  },
+  "p15": {
+   "file": "WhatsApp Image 2026-11-28 at 9.24.08 PM (1).jpeg",
+   "ladder": "L3",
+   "shows": "label visible, oblique close-up, people in the background",
+   "label_visible": true,
+   "ladder_id_on_label": true
+  },
+  "p16": {
+   "file": "WhatsApp Image 2026-11-28 at 9.24.08 PM (2).jpeg",
+   "ladder": "L3",
+   "shows": "label visible, upright, people in the background",
+   "label_visible": true,
+   "ladder_id_on_label": true
+  },
+  "p17": {
+   "file": "WhatsApp Image 2026-11-28 at 9.24.08 PM.jpeg",
+   "ladder": "L3",
+   "shows": "label visible, upright, close, people in the background",
+   "label_visible": true,
+   "ladder_id_on_label": true
+  },
+  "p18": {
+   "file": "WhatsApp Image 2026-11-28 at 9.24.09 PM (1).jpeg",
+   "ladder": "L3",
+   "shows": "label visible, small",
+   "label_visible": true,
+   "ladder_id_on_label": true
+  },
+  "p19": {
+   "file": "WhatsApp Image 2026-11-28 at 9.24.09 PM (2).jpeg",
+   "ladder": "L3",
+   "shows": "label visible, upright, people in the background",
+   "label_visible": true,
+   "ladder_id_on_label": true
+  },
+  "p20": {
+   "file": "WhatsApp Image 2026-11-28 at 9.24.09 PM.jpeg",
+   "ladder": "L3",
+   "shows": "label visible, small, people in the background",
+   "label_visible": true,
+   "ladder_id_on_label": true
+  }
+ }
+}

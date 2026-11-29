@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "Ground truth for the label reader, read by hand from context/nesseler-data/photos (zoomed crops).",
+    "Ground truth for the label reader, read by hand from context/01-official/organisers-repo/site-safety-patrol/nesseler-data/photos (zoomed crops).",
     "Please double-check. Rules: a field that is missing here is not evaluated.",
     "A list means: any of these values is correct. null means: not legible, the reader must return null.",
     "inspection: acceptable outcomes relative to reference_date: VALID, OVERDUE, EMPTY, UNKNOWN.",

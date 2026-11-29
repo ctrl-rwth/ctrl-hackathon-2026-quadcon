@@ -123,6 +123,20 @@ def test_turning_blocked_when_something_touches_the_body():
     assert decision.cmd.wz == 0.0
 
 
+def test_turning_blocked_with_a_wall_close_beside_the_body():
+    # Wall 0.25 m beside the flank: turning on the spot, the corners (sweeping ~0.40 m beyond the
+    # sides) would hit it. Seen in Oguz's simulator next to columns.
+    decision = run(healthy(cmd=Velocity(0.0, 0.0, 0.5), distances=Distances(left=0.25)))
+    assert decision.cmd.wz == 0.0
+
+
+def test_wall_ahead_at_the_stop_line_does_not_block_turning():
+    # Stopped 0.44 m before a wall: the corners pass only 5 cm beyond the front edge, so the robot
+    # must be able to turn away. Blocking this left the robot stuck for good (seen in simulation).
+    decision = run(healthy(cmd=Velocity(0.0, 0.0, 0.5), distances=Distances(front=0.44)))
+    assert decision.cmd.wz == pytest.approx(0.5)
+
+
 def test_turning_allowed_in_front_of_a_ladder():
     # Robot stopped 0.45 m in front of a ladder to take photos: it must be able to turn away.
     decision = run(healthy(cmd=Velocity(0.0, 0.0, 0.5), distances=Distances(front=0.45)))

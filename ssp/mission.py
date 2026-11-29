@@ -94,6 +94,16 @@ class Geometry:
 class MissionConfig:
     waypoint_every_m: float = 0.5            # (the owner's number)
     waypoint_every_deg: float = 20.0         # (the owner's number)
+    # Turning on the spot: one waypoint per this much turn. The camera (90 deg wide) still takes a
+    # frame every look_after_deg while turning; the waypoints only make the robot turn the whole way.
+    waypoint_spot_deg: float = 90.0          # CONFIRM
+    # After a waypoint was given up, the next ones this near to it are not walked to, only their heading
+    # is taken: they are the rest of the same blocked spot (typically a turn taught with the nose at a wall). CONFIRM
+    skip_after_blocked_m: float = 0.5
+    # Reading a label: the B2's nose (half its length, 1.098 m on Unitree's data sheet) stays this far
+    # off the ladder's feet (the track's position). CONFIRM
+    body_length_m: float = 1.098
+    feet_clearance_m: float = 0.10
     stand_still_s: float = 1.0               # before every deliberate picture (the owner's number)
     look_every_s: float = 1.0                # on the route: at most one frame per second (as before) ...
     look_after_m: float = 0.3                # ... and only when the robot has moved this far or turned this much since
@@ -124,19 +134,25 @@ def centre_path(lidar_path: np.ndarray, geometry: Geometry) -> np.ndarray:
     return p
 
 
-def teach_waypoints(path: np.ndarray, every_m: float = 0.5, every_deg: float = 20.0) -> list[tuple[float, float, float]]:
+def teach_waypoints(path: np.ndarray, every_m: float = 0.5, every_deg: float = 20.0,
+                    spot_deg: float | None = None, spot_m: float = 0.15) -> list[tuple[float, float, float]]:
     """Waypoints (x, y, yaw) from a driven trajectory: the first pose, then every pose that is
     `every_m` away from the last waypoint or turned by `every_deg` against it, and the last pose.
     Distance and turn are measured against the last waypoint, not summed along the path: the
-    jitter of a robot that stands still would otherwise add up to waypoints."""
+    jitter of a robot that stands still would otherwise add up to waypoints.
+    spot_deg: while the robot turns within `spot_m` of the last waypoint (on the spot), a new one
+    only every `spot_deg` instead (None: every_deg). A full turn taught on the spot is then 4
+    waypoints, not 18, and still a full turn."""
     path = np.asarray(path, float).reshape(-1, 3)
     if not len(path):
         return []
     out = [tuple(float(v) for v in path[0])]
     turn = math.radians(every_deg)
+    spot_turn = math.radians(spot_deg if spot_deg is not None else every_deg)
     for x, y, yaw in path[1:]:
         lx, ly, lyaw = out[-1]
-        if math.hypot(x - lx, y - ly) >= every_m or abs(wrap(yaw - lyaw)) >= turn:
+        moved = math.hypot(x - lx, y - ly)
+        if moved >= every_m or abs(wrap(yaw - lyaw)) >= (spot_turn if moved < spot_m else turn):
             out.append((float(x), float(y), float(yaw)))
     last = tuple(float(v) for v in path[-1])
     if out[-1] != last:
@@ -213,6 +229,8 @@ class Mission:
         self._last_look: tuple[float, float, float, float] | None = None
         self._batch: list = []
         self.site_batches: list = []
+        self._last_pose: tuple[float, float, float] | None = None
+        self._forward_credit = 0.0                       # metres walked forward that a back-off may retrace
 
     # ------------------------------------------------------------------ one tick
     def tick(self, goal: Goal | None) -> Command:
@@ -237,6 +255,11 @@ class Mission:
         self.goal = goal
         cmd = self.follower.step(self.now, self.pose if fix is not None else None, fix.stamp if fix is not None else None,
                                  bool(fix is not None and fix.valid), goal, self.scan, self.scan_stamp, fix.why if fix is not None else "")
+        if self.pose is not None and self._last_pose is not None and goal is not None and not goal.backing:
+            px, py, pyaw = self._last_pose                 # forward travel credit for backing off (see back_off)
+            step = (self.pose[0] - px) * math.cos(pyaw) + (self.pose[1] - py) * math.sin(pyaw)
+            self._forward_credit = min(self._forward_credit + max(step, 0.0), self.follower.config.back_max_m * 2)
+        self._last_pose = self.pose
         io.move(cmd.vx, cmd.vy, cmd.wz)
         self.command = cmd
         self._account(cmd)
@@ -280,6 +303,7 @@ class Mission:
         far = math.hypot(goal.x - self.pose[0], goal.y - self.pose[1]) if self.pose is not None else 0.0
         t_end = self.now + c.leg_time_s + 4.0 * (far / self.follower.max_vx + math.pi / self.follower.max_wz)
         blocked = unsure = 0.0
+        backs = 0
         mark = (self.now, self.pose)                       # when and where progress was last seen
         while True:
             cmd = self.tick(goal)
@@ -307,6 +331,13 @@ class Mission:
                     self.log(f"t={self.now:7.1f} s  PATROL ENDS: {self.lost}")
                     return self.lost
             elif cmd.stop == follow.HELD:
+                if cmd.detail.startswith("turning would sweep") and backs < 2 and not goal.backing:
+                    backs += 1                             # no room to turn: back off over the ground just walked, then again
+                    why = self.back_off(what, cmd.detail)
+                    if why:
+                        return f"cannot turn here ({cmd.detail}) and cannot back off: {why}"
+                    mark = (self.now, self.pose)
+                    continue
                 return f"cannot get there from here: {cmd.detail}"
             else:
                 blocked = unsure = 0.0
@@ -314,6 +345,19 @@ class Mission:
                 self._look_if_new()
             if self.now > t_end:
                 return f"not reached in time ({cmd.distance_m:.2f} m and {cmd.yaw_error_deg:+.0f} deg left)"
+
+    def back_off(self, what: str, why: str) -> str:
+        """Straight back, keeping the heading, but only as far as the robot has just walked forward
+        (at most the follower's back_max_m): over ground it has been on. Returns "" when done, otherwise why not."""
+        if self.pose is None:
+            return "no pose"
+        x, y, yaw = self.pose
+        d = min(self.follower.config.back_max_m, self._forward_credit)
+        if d < 0.05:
+            return "it has not walked forward since the last back-off: behind it is ground it has not just been on"
+        self._forward_credit -= d
+        self._event("back off", f"{what}: {why}; {d:.2f} m straight back")
+        return self.drive(Goal(x - d * math.cos(yaw), y - d * math.sin(yaw), None, 0.05, backing=True), f"{what}: backing off")
 
     def go_to(self, x: float, y: float, yaw: float | None = None, what: str = "", tolerance_m: float | None = None) -> bool:
         """Plan on the map, walk the legs nose first, turn to `yaw` at the end."""
@@ -419,11 +463,21 @@ class Mission:
         robot has walked before, so no plan is needed, except after a waypoint that could not
         be reached. Returns how many were reached."""
         reached, replan = 0, False
+        given_up: tuple[float, float] | None = None
         self.observing = True
         for k, (x, y, yaw) in enumerate(waypoints):
             if self.lost:
                 break
             what = f"waypoint {k + 1} of {len(waypoints)}"
+            if given_up is not None and math.dist((x, y), given_up) < self.config.skip_after_blocked_m:
+                # The same blocked spot: not walked to again (5 s each), but its heading is taken where the
+                # robot stands. Turning on the spot keeps the views, and it is often what frees the way on.
+                self._event("skipped", f"{what}: within {self.config.skip_after_blocked_m:.1f} m of a waypoint that was given up; "
+                                       "only its heading is taken")
+                if self.pose is not None:
+                    self.drive(Goal(self.pose[0], self.pose[1], yaw), what)
+                continue
+            given_up = None
             if replan or self.pose is None:
                 ok = self.go_to(x, y, yaw, what)
             else:
@@ -435,6 +489,8 @@ class Mission:
                     self._event("leg given up", f"{what}: {why}")
             reached += int(ok)
             replan = not ok
+            if not ok:
+                given_up = (x, y)
         self.observing = False
         return reached
 
@@ -471,7 +527,7 @@ class Mission:
         centre = centre_path(np.array([r[1:4] for r in self.track_log]).reshape(-1, 3), self.geometry)
         length = float(np.linalg.norm(np.diff(centre[:, :2], axis=0), axis=1).sum()) if len(centre) > 1 else 0.0
         stops = {k: self.counts.get(k, 0) for k in (follow.INVALID, follow.STALE, follow.WATCHDOG, follow.OBSTACLE, follow.HELD,
-                                                     "no progress", "leg given up", "no plan", "goal moved", "lost")}
+                                                     "no progress", "leg given up", "skipped", "back off", "no plan", "goal moved", "lost")}
         return {"waypoints": len(route), "waypoints_reached": reached, "frames": self.frames, "seconds": self.now,
                 "route_seconds": route_seconds, "metres_driven": length, "lost": self.lost, "stops": stops,
                 "fixes": len(self.track_log), "fixes_invalid": int(sum(1 for r in self.track_log if not r[4])),
@@ -542,6 +598,15 @@ class Mission:
             d_read = max(c.read_distance_m, need)
             if need > c.read_distance_m:
                 patrol.note(track, f"label at {height:.2f} m: the level camera only sees it from {need:.2f} m or further")
+            # The feet stand in front of a label that is high on a sloping rail (0.29 m for a label at
+            # 0.8 m on a stepladder at 70 deg), where the LiDAR does not look any more. The nose must
+            # stay feet_clearance_m off them: the camera that much plus the nose's lead further back.
+            fx, fy = track.position
+            feet_ahead = (fx - label_xy[0]) * math.cos(away) + (fy - label_xy[1]) * math.sin(away)
+            safe = feet_ahead + (c.body_length_m / 2 - self.geometry.camera_forward_m) + c.feet_clearance_m
+            if safe > d_read:
+                patrol.note(track, f"label read from {safe:.2f} m, not {d_read:.2f} m: the feet stand {feet_ahead:.2f} m in front of it")
+                d_read = safe
             back = self.pose[:2]
             gx = label_xy[0] + (d_read + off) * math.cos(away)
             gy = label_xy[1] + (d_read + off) * math.sin(away)

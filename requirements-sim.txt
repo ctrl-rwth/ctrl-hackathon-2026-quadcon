@@ -2,3 +2,5 @@
 -r requirements.txt
 mujoco>=3.2            # MjSpec.attach; developed with 4.0.1
 opencv-python-headless>=4.7   # image effects, ArUco generation and detection
+kiss-icp==1.3.0          # mapping and localisation (ssp/mapping.py, ssp/localize.py); was missing
+rerun-sdk>=0.44          # live view (--view, tools/view.py)

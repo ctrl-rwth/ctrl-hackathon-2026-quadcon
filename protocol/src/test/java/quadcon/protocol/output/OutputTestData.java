@@ -28,7 +28,7 @@ import quadcon.protocol.rules.LadderResult;
 /** Real LadderResults (built through the Inspector) for output tests. */
 final class OutputTestData {
 
-    static final Config CONFIG = Config.defaults(LocalDate.of(2026, 11, 28));
+    static final Config CONFIG = Config.defaults(LocalDate.of(2026, 11, 28)).withStufe(Config.Stufe.STRENG);
 
     private OutputTestData() {
     }

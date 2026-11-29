@@ -27,9 +27,11 @@ follower:
   # it. With the B2's number the strip was 0.13 m longer than this robot, and a taught waypoint
   # that brings the disc to 0.50 m from a wall (the LiDAR to 0.16 m) could never be reached: in
   # the first complete run of site default 84 of 661 waypoints were given up that way.
-  nose_m: 0.08
-  # The shortest strip. Not nose_m + 0.05 as on the B2: the simulator counts a contact 0.10 m
-  # before a ladder's feet (sim/generate.py, Ladder.footprint), and the lowest point of a leaning
-  # ladder that the strip counts (0.12 m above the floor) is another 0.08 m behind the feet at
-  # 56 deg. 0.08 + 0.10 + 0.08 = 0.26.
-  stop_min_m: 0.26
+  # Now the B2's nose (0.21 m) plus the 0.10 m that nothing may come nearer (CONFIRM): with 0.08 the
+  # B2's outline touched a ladder 19 times on site default, all during inspections. The reason for
+  # 0.08 above is gone: the mapping drive keeps 0.75 m off walls (sim/mission.py, teach_inflate_m)
+  # and the patrol walks the scan route (ssp/coverage.py), not the taught waypoints.
+  nose_m: 0.31
+  # The shortest strip: nose_m + the 0.10 m before a ladder's feet the simulator counts + 0.08 m of a
+  # leaning ladder's lowest counted point behind its feet (reasoning above, unchanged): 0.49.
+  stop_min_m: 0.49

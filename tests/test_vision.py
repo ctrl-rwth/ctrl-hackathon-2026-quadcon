@@ -73,13 +73,11 @@ def test_the_photo_chosen_is_the_sharpest_of_the_close_ups(tmp_path):
                       _sighting("cut_sharp", (0, 0, 400, 480), 1.0),
                       _sighting("not_saved", (200, 60, 400, 440), 1.5)])
     c = patrol_vision.best_photo(track, tmp_path, "L")
+    # near_blurred has the largest whole box, near_sharp is within a tenth of its area and sharper;
+    # cut_sharp is larger than both but touches the border.
     assert c.photo == "near_sharp.jpg" and c.candidates == 4 and c.range_m == 1.7
-    # With room for two close-ups only, the far one is not looked at; the cut-off box comes last.
-    old, patrol_vision.CLOSE_UPS = patrol_vision.CLOSE_UPS, 1
-    try:
-        assert patrol_vision.best_photo(track, tmp_path).photo == "near_blurred.jpg"       # the largest uncut box
-    finally:
-        patrol_vision.CLOSE_UPS = old
+    only_cut = Track(3, [_sighting("cut_sharp", (0, 0, 400, 480), 1.0)])
+    assert patrol_vision.best_photo(only_cut, tmp_path).photo == "cut_sharp.jpg"          # nothing whole: better than no photo
     assert patrol_vision.best_photo(Track(2, [_sighting("not_saved", (1, 1, 5, 5))]), tmp_path).photo is None
 
 

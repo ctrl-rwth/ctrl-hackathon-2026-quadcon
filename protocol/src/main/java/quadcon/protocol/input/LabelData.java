@@ -22,6 +22,9 @@ import quadcon.protocol.model.TreadType;
  * @param ladderIdConfidence confidence of the ID text alone, 0..1; null = use {@code confidence}
  * @param masterDataConfidence confidence of type, material, steps, length, manufacturer and article
  *                         number (e.g. confirmed by the manufacturer catalog); null = use {@code confidence}
+ * @param masterDataSource "catalog" (confirmed by the manufacturer catalog) or "label" (every reading
+ *                         agreed, no catalog entry); null if not trusted
+ * @param purchaseDate     "Kaufdatum" as written on the label, YYYY-MM-DD; null if not read
  */
 public record LabelData(
         Boolean present,
@@ -42,10 +45,23 @@ public record LabelData(
         Integer nextMonth,
         java.util.List<Integer> nextMonthCandidates,
         Double ladderIdConfidence,
-        Double masterDataConfidence) {
+        Double masterDataConfidence,
+        String masterDataSource,
+        String purchaseDate) {
 
     public LabelData {
         nextMonthCandidates = nextMonthCandidates == null ? java.util.List.of() : java.util.List.copyOf(nextMonthCandidates);
+    }
+
+    /** Without source of the master data and purchase date. */
+    public LabelData(Boolean present, Boolean readable, Double confidence, Path photo, String ladderIdText,
+                     String ladderIdBarcode, String manufacturer, LadderType type, Material material,
+                     TreadType tread, Integer rungs, Double lengthM, String articleNumber, Boolean gridEmpty,
+                     Integer nextYear, Integer nextMonth, java.util.List<Integer> nextMonthCandidates,
+                     Double ladderIdConfidence, Double masterDataConfidence) {
+        this(present, readable, confidence, photo, ladderIdText, ladderIdBarcode, manufacturer, type, material,
+                tread, rungs, lengthM, articleNumber, gridEmpty, nextYear, nextMonth, nextMonthCandidates,
+                ladderIdConfidence, masterDataConfidence, null, null);
     }
 
     /** Without separate master data confidence. */
@@ -56,7 +72,7 @@ public record LabelData(
                      Double ladderIdConfidence) {
         this(present, readable, confidence, photo, ladderIdText, ladderIdBarcode, manufacturer, type, material,
                 tread, rungs, lengthM, articleNumber, gridEmpty, nextYear, nextMonth, nextMonthCandidates,
-                ladderIdConfidence, null);
+                ladderIdConfidence, null, null, null);
     }
 
     /** Without separate ID confidence. */

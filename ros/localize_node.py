@@ -11,7 +11,7 @@ Publishes
     /ssp/pose           geometry_msgs/PoseStamped in frame `map`: the LiDAR, ONLY for fixes the localiser believes
     /ssp/localisation   std_msgs/String, one JSON line per scan: valid or INVALID and why, inlier
                         share, mean residual, runtime, where the guessed turn came from
-    TF                  map -> lidar_link, only for fixes it believes
+    TF                  map -> base_link, only for fixes it believes (the rest of the tree: ros/frames_node.py)
 and writes every line of /ssp/localisation to --log (default: ssp_localize_<time>.jsonl here).
 
 A consumer that reads only /ssp/pose can never get a pose that was not believed: while the
@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import time
 from pathlib import Path
@@ -37,11 +38,12 @@ sys.path.insert(0, str(ROOT))
 
 import numpy as np  # noqa: E402
 import rclpy  # noqa: E402
-from geometry_msgs.msg import PoseStamped, TransformStamped  # noqa: E402
+from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, TransformStamped  # noqa: E402
+from nav_msgs.msg import OccupancyGrid  # noqa: E402
 from rclpy.executors import ExternalShutdownException  # noqa: E402
 from rclpy.node import Node  # noqa: E402
-from rclpy.qos import QoSProfile, qos_profile_sensor_data  # noqa: E402
-from sensor_msgs.msg import Imu, PointCloud2  # noqa: E402
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data  # noqa: E402
+from sensor_msgs.msg import Imu, PointCloud2, PointField  # noqa: E402
 from std_msgs.msg import String  # noqa: E402
 from tf2_ros import TransformBroadcaster  # noqa: E402
 
@@ -83,12 +85,49 @@ class LocalizeNode(Node):
         self.pose_pub = self.create_publisher(PoseStamped, self.cfg.pose_topic, 10)
         self.state_pub = self.create_publisher(String, self.cfg.state_topic, 10)
         self.tf = TransformBroadcaster(self)
+        # For RViz: the map once (transient local: whoever comes later still gets it), the scan in
+        # the map frame at 2 Hz at most, and "2D Pose Estimate" as a new start guess.
+        latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE)
+        self.map_pub = self.create_publisher(OccupancyGrid, self.cfg.map_topic, latched)
+        self.scan_map_pub = self.create_publisher(PointCloud2, self.cfg.scan_map_topic, 2)
+        self.scan_map_at = -1.0
+        self.create_subscription(PoseWithCovarianceStamped, self.cfg.initialpose_topic, self.on_initial_pose, 10)
+        self.publish_map()
         self.create_subscription(Imu, self.cfg.imu_topic, self.on_imu, qos_profile_sensor_data)
         newest_only = QoSProfile(depth=1, reliability=qos_profile_sensor_data.reliability)
         self.create_subscription(PointCloud2, self.cfg.scan_topic, self.on_scan, newest_only)
         self.scans = self.valid = 0
         self.get_logger().info(f"map {map_dir}: {len(self.core.built.points)} points; start pose {self.core.start}; "
                                f"listening on {self.cfg.scan_topic} and {self.cfg.imu_topic}; log {log_path}")
+
+    def publish_map(self) -> None:
+        width, height, cell, origin, data = core.occupancy(self.core.built.grid)
+        msg = OccupancyGrid()
+        msg.header.stamp, msg.header.frame_id = self.get_clock().now().to_msg(), self.cfg.map_frame
+        msg.info.resolution, msg.info.width, msg.info.height = cell, width, height
+        msg.info.origin.position.x, msg.info.origin.position.y, msg.info.origin.orientation.w = origin[0], origin[1], 1.0
+        msg.data = data
+        self.map_pub.publish(msg)
+
+    def on_initial_pose(self, msg) -> None:
+        if msg.header.frame_id not in ("", self.cfg.map_frame):
+            self.get_logger().warning(f"initial pose in frame '{msg.header.frame_id}' ignored: it must be given in '{self.cfg.map_frame}'")
+            return
+        p, q = msg.pose.pose.position, msg.pose.pose.orientation
+        yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+        start = self.core.set_initial_pose(p.x, p.y, yaw)
+        self.get_logger().warning(f"start guess set by hand: body centre ({p.x:.2f}, {p.y:.2f}), {math.degrees(yaw):.0f} deg "
+                                  f"-> LiDAR {start}. The next fix says whether it fits.")
+
+    def publish_scan_in_map(self, xyz: np.ndarray, fix) -> None:
+        points = core.scan_in_map(xyz, fix.pose)
+        msg = PointCloud2()
+        msg.header.stamp, msg.header.frame_id = to_stamp(fix.stamp), self.cfg.map_frame
+        msg.height, msg.width = 1, len(points)
+        msg.fields = [PointField(name=n, offset=4 * k, datatype=PointField.FLOAT32, count=1) for k, n in enumerate("xyz")]
+        msg.is_bigendian, msg.point_step, msg.row_step, msg.is_dense = False, 12, 12 * len(points), True
+        msg.data = points.tobytes()
+        self.scan_map_pub.publish(msg)
 
     def on_imu(self, msg: Imu) -> None:
         q, w, a = msg.orientation, msg.angular_velocity, msg.linear_acceleration
@@ -110,11 +149,19 @@ class LocalizeNode(Node):
             pose.pose.position.x, pose.pose.position.y, pose.pose.position.z = (float(v) for v in fix.pose[:3, 3])
             pose.pose.orientation.x, pose.pose.orientation.y, pose.pose.orientation.z, pose.pose.orientation.w = (float(v) for v in (x, y, z, w))
             self.pose_pub.publish(pose)
-            tf = TransformStamped()
-            tf.header.stamp, tf.header.frame_id, tf.child_frame_id = stamp, self.cfg.map_frame, self.cfg.lidar_frame
-            tf.transform.translation.x, tf.transform.translation.y, tf.transform.translation.z = (float(v) for v in fix.pose[:3, 3])
-            tf.transform.rotation = pose.pose.orientation
-            self.tf.sendTransform(tf)
+            # One transform only: map -> base_link (the body centre on the floor). The LiDAR, the camera and the
+            # IMU hang under base_link with fixed offsets (ros/frames_node.py). Until 29 Nov map -> lidar_link was
+            # sent here as well, which made lidar_link a second child of map beside base_link and left the camera
+            # and the IMU in trees of their own.
+            bx, by, byaw = self.core.base_pose(fix)
+            base = TransformStamped()
+            base.header.stamp, base.header.frame_id, base.child_frame_id = stamp, self.cfg.map_frame, self.cfg.base_frame
+            base.transform.translation.x, base.transform.translation.y = float(bx), float(by)
+            base.transform.rotation.z, base.transform.rotation.w = math.sin(byaw / 2.0), math.cos(byaw / 2.0)
+            self.tf.sendTransform([base])
+            if fix.stamp - self.scan_map_at >= 0.5:                      # 2 Hz at most
+                self.scan_map_at = fix.stamp
+                self.publish_scan_in_map(xyz, fix)
         if self.scans % 50 == 0 or not fix.valid:
             self.log_file.flush()
             text = (f"scan {self.scans}: {'valid' if fix.valid else 'INVALID: ' + fix.why}; inliers {fix.inlier_share:.2f}, "
@@ -143,9 +190,7 @@ def main() -> int:
     finally:
         print(f"ssp_localize: {node.valid} of {node.scans} scans gave a valid pose", flush=True)     # the logger may be gone by now
         node.log_file.close()
-        node.destroy_node()
-        if rclpy.ok():
-            rclpy.shutdown()
+        core.shutdown(rclpy, node)
     return 0
 
 

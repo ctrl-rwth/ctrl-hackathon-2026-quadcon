@@ -23,7 +23,7 @@ public final class LabelVlm {
     public static final List<String> KEYS = List.of(
             "label_text", "inspection_marking",
             "label_found", "readable", "manufacturer", "ladder_type", "material", "tread_type",
-            "rungs", "length_m", "article_number", "ladder_id",
+            "rungs", "length_m", "article_number", "ladder_id", "purchase_date",
             "inspection_grid_empty", "marked_months", "next_inspection_year", "next_inspection_month",
             "inspection_confidence", "id_confidence", "notes");
 
@@ -74,9 +74,13 @@ public final class LabelVlm {
               Mehrzweckleiter -> MULTIPURPOSE_LADDER, Schiebeleiter -> EXTENSION_LADDER,
               Podestleiter/Plattformleiter -> PLATFORM_LADDER, Seilzugleiter -> ROPE_LADDER,
               Steckleiter -> SECTION_LADDER, Tritt -> STEP_STOOL. Only from label text.
+              A Tritt with a platform ("Plattformtritt", "Tritt mit Plattform", "Podesttritt",
+              "Alu-Tritt") is STEP_STOOL, not PLATFORM_LADDER.
             - tread_type: "Stufen" -> STEPS, "Sprossen" -> RUNGS. Only from label text.
             - material: "Alu" -> ALUMINIUM, "Holz" -> WOOD, "Stahl" -> STEEL, "Kunststoff" -> PLASTIC,
               "Edelstahl" -> STAINLESS_STEEL. Only if written on the label.
+            - purchase_date: the purchase date ("Kaufdatum") as YYYY-MM-DD, only if a full date is
+              written; null if the field is empty, dotted or unreadable.
             - rungs: number of steps/rungs printed on the label ("Stufen Anzahl", "Stufen 8").
             - length_m: ladder length in metres ("Leiternlänge", "Leitern Länge [m]").
             - article_number: article/type number (Layher: four digits, dot, three digits; euroline: the
@@ -287,6 +291,7 @@ public final class LabelVlm {
         props.add("length_m", nullable("number"));
         props.add("article_number", nullable("string"));
         props.add("ladder_id", nullable("string"));
+        props.add("purchase_date", nullable("string"));
         props.add("inspection_grid_empty", nullable("boolean"));
         JsonObject months = nullable("array");
         months.add("items", type("integer"));

@@ -123,6 +123,28 @@ class FollowerConfig:
     self_rear_m: float = 0.25        # ... to this far behind the LiDAR ...
     self_half_width_m: float = 0.33  # ... and this far to either side. Measured on the organisers' bag plus 0.05 m, see above. CONFIRM on a second recording
     stop_min_points: int = 3         # one stray return is not an obstacle; a shin at 0.7 m gives ten or more. CONFIRM
+    # Turning on the spot: the body's corners sweep round its centre. A turn is withheld if the
+    # B2's outline, grown by turn_margin_m, would pass over an obstacle point on the way to the
+    # heading asked for (checked every 3 deg). Unitree's data sheet: 1098 x 450 mm. CONFIRM
+    body_length_m: float = 1.098
+    body_width_m: float = 0.450
+    centre_behind_lidar_m: float = 0.34   # the body centre is this far behind the LiDAR (mission.Geometry.lidar_forward_m). CONFIRM
+    turn_margin_m: float = 0.05           # CONFIRM
+    # Backing off (Goal.backing): straight back over the ground just walked, which the LiDAR does not
+    # see any more; so slowly and only this far. CONFIRM with the supervisor before it runs on the robot
+    back_speed_mps: float = 0.10
+    back_max_m: float = 0.35
+
+    # The stop zone grows with the commanded speed (since 29 Nov, when the caps on the B2 went from 0.2 to 1.0 m/s).
+    # stop_distance_m is right for stop_reference_m_s; a faster robot travels further before it reacts and while
+    # it brakes, and the zone is longer by exactly that:
+    #     needed(v) = stop_distance_m + travel(v) - travel(stop_reference_m_s),   travel(v) = v * react_s + v^2 / (2 * brake_m_s2)
+    # At 0.3 m/s and below nothing changes. Above it, an obstacle in the longer part of the zone slows the robot
+    # down to the speed it can still stop from, instead of stopping it.
+    stop_reference_m_s: float = 0.3  # the speed stop_distance_m was made for (its comment above)
+    react_s: float = 0.37            # from a scan to the robot acting on it: the tau of the module docstring. CONFIRM
+    brake_m_s2: float = 0.9          # braking: 0.05 m from 0.3 m/s, the old assumption. The B2's own number: config/nav.b2.yaml. CONFIRM
+    creep_m_s: float = 0.05          # slower than this the robot is stopped instead of slowed. CONFIRM (dead band of the base)
 
 
 @dataclass
@@ -131,6 +153,7 @@ class Goal:
     y: float
     yaw: float | None = None         # None: any heading will do
     tolerance_m: float | None = None # None: the config's arrive_m. Smaller only where the task needs it (reading a label)
+    backing: bool = False            # straight back, blind, slowly, at most back_max_m (Mission.back_off): no turn, no stop strip
 
 
 @dataclass
@@ -141,6 +164,7 @@ class Command:
     stop: str = ""                   # "" while moving, otherwise one of the reasons in the module docstring
     detail: str = ""                 # the reason in words, for the log
     held: str = ""                   # translation withheld although the robot may still turn: why
+    slowed: str = ""                 # translation reduced because something is ahead beyond the stop zone: why
     distance_m: float = float("nan")
     yaw_error_deg: float = float("nan")
     zone_points: int = 0             # LiDAR points found in the stop zone
@@ -158,6 +182,26 @@ def saturate(vx: float, vy: float, max_vx: float, max_vy: float) -> tuple[float,
     """The vector shortened until both components are within their limits; its direction is kept."""
     scale = min(1.0, max_vx / abs(vx) if abs(vx) > 1e-12 else 1.0, max_vy / abs(vy) if abs(vy) > 1e-12 else 1.0)
     return vx * scale, vy * scale
+
+
+def _travel(speed: float, c: FollowerConfig) -> float:
+    """Way travelled from a scan to standstill: before the robot reacts, plus braking at a constant deceleration."""
+    return speed * c.react_s + speed * speed / (2.0 * c.brake_m_s2)
+
+
+def stopping_distance(speed: float, c: FollowerConfig) -> float:
+    """How far ahead of the LiDAR the way must be free at this speed: stop_distance_m at the
+    reference speed, longer by the extra way a faster robot travels until it stands."""
+    return c.stop_distance_m + _travel(speed, c) - _travel(c.stop_reference_m_s, c)
+
+
+def speed_for_distance(free_m: float, c: FollowerConfig) -> float:
+    """The largest speed whose stopping_distance is `free_m` (the inverse of the above); 0 if none."""
+    room = free_m - c.stop_distance_m + _travel(c.stop_reference_m_s, c)
+    if room <= 0.0:
+        return 0.0
+    a, t = c.brake_m_s2, c.react_s
+    return -a * t + math.sqrt(a * a * t * t + 2.0 * a * room)
 
 
 def stop_zone(direction: tuple[float, float], length_m: float, half_width_m: float) -> np.ndarray:
@@ -190,6 +234,43 @@ def points_in_stop_zone(points: np.ndarray, direction: tuple[float, float], leng
     across = np.abs(-points[:, 0] * uy + points[:, 1] * ux)
     inside = keep & (along > 0.0) & (along <= length_m) & (across <= config.stop_half_width_m)
     return int(inside.sum()), float(along[inside].min()) if inside.any() else float("inf")
+
+
+def obstacle_mask(points: np.ndarray, config: FollowerConfig, lidar_height_m: float) -> np.ndarray:
+    """The points of a scan (LiDAR frame) that are obstacles and not the robot itself (as for the stop zone)."""
+    floor = floor_plane(points)
+    if floor is not None and abs(floor[1] - lidar_height_m) <= FLOOR_TOLERANCE_M:
+        keep = gridmap.obstacle_points(points, points @ floor[0] + floor[1])
+    else:
+        keep = gridmap.obstacle_points(points, points[:, 2] + lidar_height_m, gridmap.TILT_ALLOWANCE)
+    return keep & ~((points[:, 0] >= -config.self_rear_m) & (points[:, 0] <= config.self_front_m)
+                    & (np.abs(points[:, 1]) <= config.self_half_width_m))
+
+
+def turn_sweep_hits(points: np.ndarray, turn_rad: float, config: FollowerConfig, lidar_height_m: float) -> tuple[int, float]:
+    """(obstacle points the turning body would pass over, the first angle in degrees at which one is hit).
+    turn_rad: the signed turn still to make. The outline is the body's rectangle grown by turn_margin_m,
+    centred on the body centre; it is checked at every 3 deg of the turn."""
+    points = np.asarray(points, float).reshape(-1, 3)
+    points = points[np.isfinite(points).all(axis=1)]
+    if not len(points) or abs(turn_rad) < 1e-6:
+        return 0, float("nan")
+    keep = obstacle_mask(points, config, lidar_height_m)
+    hl, hw = config.body_length_m / 2 + config.turn_margin_m, config.body_width_m / 2 + config.turn_margin_m
+    px, py = points[keep, 0] + config.centre_behind_lidar_m, points[keep, 1]   # body-centre frame
+    near = np.hypot(px, py) <= math.hypot(hl, hw)
+    px, py = px[near], py[near]
+    if not len(px):
+        return 0, float("nan")
+    steps = max(1, int(math.ceil(abs(math.degrees(turn_rad)) / 3.0)))
+    for k in range(1, steps + 1):
+        a = turn_rad * k / steps                       # the body turned by a: a point is inside if, turned back by a, it is in the rectangle
+        c, s = math.cos(a), math.sin(a)
+        lx, ly = c * px + s * py, -s * px + c * py
+        inside = (np.abs(lx) <= hl) & (np.abs(ly) <= hw)
+        if inside.any():
+            return int(inside.sum()), math.degrees(a)
+    return 0, float("nan")
 
 
 class Follower:
@@ -235,8 +316,22 @@ class Follower:
         scan_age = now - scan_stamp if scan is not None and scan_stamp is not None else float("inf")
         if not scan_age <= c.max_scan_age_s:
             return Command(stop=WATCHDOG, detail="watchdog: no LiDAR scan" + (f" for {scan_age:.2f} s" if math.isfinite(scan_age) else " yet"))
+        if goal.backing:                     # straight back, blind: slowly, no turn (Mission.back_off limits how far)
+            vx, vy, _, distance, _ = self.law(pose, Goal(goal.x, goal.y, None, goal.tolerance_m))
+            out = Command(distance_m=distance, yaw_error_deg=0.0)
+            if vx == 0.0 and vy == 0.0:
+                out.stop, out.detail = ARRIVED, f"backed off: {distance:.2f} m from the point"
+                return out
+            out.vx, out.vy = saturate(vx, vy, c.back_speed_mps, c.back_speed_mps)
+            return out
         vx, vy, wz, distance, e_yaw = self.law(pose, goal)
         out = Command(distance_m=distance, yaw_error_deg=math.degrees(e_yaw))
+        if wz != 0.0:                        # turning: would the body's corners pass over something?
+            n, at = turn_sweep_hits(scan, e_yaw, c, self.lidar_height_m)
+            if n >= c.stop_min_points:
+                out.stop = HELD
+                out.detail = out.held = f"turning would sweep the body over {n} LiDAR points, {at:+.0f} deg into the turn"
+                return out
         if vx == 0.0 and vy == 0.0 and wz == 0.0:
             out.stop, out.detail = ARRIVED, f"goal reached: {distance:.2f} m and {math.degrees(e_yaw):+.1f} deg off"
             return out
@@ -251,14 +346,21 @@ class Follower:
                 vx = vy = 0.0
                 out.held = f"turning first: the goal is {bearing:+.0f} deg off straight ahead"
             else:
-                length = max(c.stop_min_m, min(c.stop_distance_m, distance + c.nose_m))
+                base = max(c.stop_min_m, min(c.stop_distance_m, distance + c.nose_m))        # the zone as it always was
+                length = max(base, min(stopping_distance(speed, c), distance + c.nose_m))    # longer when the speed needs it
                 self.zone = stop_zone(direction, length, c.stop_half_width_m)
                 n, nearest = points_in_stop_zone(scan, direction, length, c, self.lidar_height_m)
                 out.zone_points = n
                 if n >= c.stop_min_points:
-                    out.stop = OBSTACLE
-                    out.detail = f"obstacle: {n} LiDAR points in the stop zone, the nearest {nearest:.2f} m away in the direction of travel"
-                    return out
+                    in_base = n if length <= base else points_in_stop_zone(scan, direction, base, c, self.lidar_height_m)[0]
+                    allowed = speed_for_distance(nearest, c)
+                    if in_base >= c.stop_min_points or allowed < c.creep_m_s:
+                        out.stop = OBSTACLE
+                        out.detail = f"obstacle: {n} LiDAR points in the stop zone, the nearest {nearest:.2f} m away in the direction of travel"
+                        return out
+                    if allowed < speed:                  # something ahead, beyond the old zone: only as fast as it can stop from
+                        vx, vy = vx * allowed / speed, vy * allowed / speed
+                        out.slowed = f"slowed from {speed:.2f} to {allowed:.2f} m/s: {n} LiDAR points {nearest:.2f} m ahead"
         out.vx, out.vy, out.wz = vx, vy, wz
         if out.zero:                         # translation withheld and no turn left to do: it would stand for ever
             out.stop, out.detail = HELD, out.held

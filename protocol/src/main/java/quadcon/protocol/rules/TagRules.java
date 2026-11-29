@@ -50,7 +50,7 @@ public final class TagRules {
             return new ItemResult(item, Status.DEFECT, c, TAG_FOUND, tag.photo());
         }
         if (c >= TAG_HINT_CONFIDENCE) {
-            return new ItemResult(item, Status.NOT_CHECKED, c,
+            return ItemResult.suspect(item, c,
                     "mögliches „Nicht benutzen“-Schild (" + Fmt.conf(c) + " < " + Fmt.conf(TAG_MIN_CONFIDENCE)
                             + "), bitte ansehen", tag.photo());
         }
