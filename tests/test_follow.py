@@ -233,3 +233,21 @@ def test_a_pallet_ahead_stops_the_robot_and_the_floor_does_not():
     assert F.points_in_stop_zone(np.vstack([floor, pallet]) @ tilt.T, ahead, 0.70, cfg, 0.72)[0] >= 50
     # No floor in the scan (only the pallet's points): heights from the LiDAR's own height, as before.
     assert F.points_in_stop_zone(pallet, ahead, 0.70, cfg, 0.72)[0] >= 50
+
+
+def test_the_stop_zone_grows_with_speed_and_an_obstacle_beyond_the_old_zone_slows_the_robot():
+    """Caps of 1.0 m/s (the B2 since 29 Nov) with the B2's measured braking of 0.4 m/s^2."""
+    c = F.FollowerConfig(speed_fraction=1.0, brake_m_s2=0.4)
+    assert abs(F.stopping_distance(0.3, c) - c.stop_distance_m) < 1e-9                    # unchanged at the old top speed
+    assert abs(F.stopping_distance(1.0, c) - 2.10) < 0.01 and abs(F.stopping_distance(0.5, c) - 0.97) < 0.01
+    assert abs(F.speed_for_distance(F.stopping_distance(0.8, c), c) - 0.8) < 1e-9         # the inverse
+    follower = F.Follower(c, F.SpeedLimits(1.0, 1.0, 1.0), lidar_height_m=LIDAR_Z)
+    pose, goal = (0.0, 0.0, 0.0), F.Goal(6.0, 0.0, 0.0)
+    step = lambda scan: follower.step(1.0, pose, 1.0, True, goal, scan, 1.0)
+    free = step(cloud(4.0, 0.0))                                   # nothing within 2.1 m: full speed
+    assert free.stop == "" and abs(free.vx - 1.0) < 1e-9 and free.slowed == ""
+    assert abs(follower.zone[1][0] - 2.10) < 0.01                  # the zone is as long as 1.0 m/s needs
+    slow = step(cloud(1.5, 0.0))                                   # something 1.5 m ahead: beyond the old 0.70 m, inside the new zone
+    assert slow.stop == "" and 0.3 < slow.vx < 1.0 and "slowed" in slow.slowed
+    assert F.stopping_distance(slow.vx, c) <= 1.5 + 1e-6           # ... only as fast as it can stop from
+    assert step(cloud(0.55, 0.0)).stop == F.OBSTACLE               # inside the old zone: stop, as before

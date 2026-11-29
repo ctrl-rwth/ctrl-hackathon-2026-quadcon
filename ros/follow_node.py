@@ -195,7 +195,8 @@ def main() -> int:
                 self.get_logger().info(f"waypoint {min(self.core.index + 1, len(self.core.route))}/{len(self.core.route)}: "
                                        f"v = ({sent[0]:+.2f}, {sent[1]:+.2f}) m/s, w = {sent[2]:+.2f} rad/s"
                                        + (f"; ZERO because: {cmd.detail or cmd.stop}" if cmd.stop else "")
-                                       + (f"; holding translation: {cmd.held}" if cmd.held and not cmd.stop else ""))
+                                       + (f"; holding translation: {cmd.held}" if cmd.held and not cmd.stop else "")
+                                       + (f"; {cmd.slowed}" if getattr(cmd, "slowed", "") and not cmd.stop else ""))
 
     core.init_ros(rclpy, ros_args)
     node = FollowNode()

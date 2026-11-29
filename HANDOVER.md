@@ -197,15 +197,32 @@ So if kiss-icp or OpenCV cannot be installed in time, A to D still run; only E a
 
 `/cmd_vel` (Twist) -> `ros/unitree_bridge.py` -> `/api/sport/request`: Move (api_id 1008, JSON
 `{"x": vx, "y": vy, "z": vyaw}`) and StopMove (api_id 1003), nothing else, never `/lowcmd`.
-Caps 0.2 m/s and 0.3 rad/s (`config/nav.b2.yaml`, section `unitree:`). The robot stands and is
+Caps **1.0 m/s and 1.0 rad/s** since 29 Nov (`config/nav.b2.yaml`, sections `ros:` and `unitree:`; they were
+0.2 m/s and 0.3 rad/s; the bridge refuses anything above 1.0). The robot stands and is
 in the mode the supervisor chose before any of this; nothing here stands it up or changes its mode.
+
+**Measured on the robot on 28 Nov** (step C, `python3 ros/nudge.py --vx 0.2 --duration 1.0`): the robot
+started 0.098 s after the first command, walked at 0.708 of the commanded speed on average, peaked at
+0.26 m/s, stood 0.62 s after the last command and moved 0.025 m after it. **It stops and stands on StopMove.**
+
+**What the higher caps mean, and what was not measured.** Only 0.2 m/s has ever been commanded on the robot.
+At 0.2 m/s it overshot to 0.26 m/s (130 %); what it does at 1.0 m/s is not known. The follower's stop zone
+ahead now grows with the commanded speed (`ssp/follow.py`, `stopping_distance`): 0.70 m up to 0.3 m/s,
+0.97 m at 0.5 m/s, 2.10 m at 1.0 m/s, with the braking taken from the one nudge above (0.40 m/s^2, the
+cautious reading of it); with less free way ahead the robot goes slower, and inside 0.70 m it stops as
+before. CONFIRM with the challenge lead before driving faster than 0.2 m/s, and go up in steps, each with
+2 m free ahead per 0.2 m/s and the remote control in hand:
+`python3 ros/nudge.py --vx 0.4 --duration 1.0`, then `0.6`, `0.8`, `1.0`. After each: read the printed
+"after the last command" distance and put `speed^2 / (2 * that distance)` into `follower: brake_m_s2` of
+`config/nav.b2.yaml` if it is smaller than 0.4. The nudge has no obstacle stop: it sends what it is told.
+To drive slowly without editing the file, give the follower its own limits: `ros: max_vx: 0.2` and so on.
 In this order, each step only if the one before looked right:
 
 | | Command | Watch |
 |---|---|---|
 | A. Preflight (sends nothing) | `python3 ros/preflight.py` | ends with `PREFLIGHT OK`; the `/sportmodestate` rate, `mode` and `error_code 0`. `FAILED` lists what is missing: stop here |
 | B. Shadow mode (sends nothing) | terminal 1: `python3 ros/unitree_bridge.py`<br>terminal 2: `ros2 topic pub -r 20 -t 40 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.1}}"` | the bridge says `SHADOW MODE`, then `would send: Move {"x": 0.1, ...}`, and `StopMove` 0.3 s after the publisher ends. `ros2 topic info /api/sport/request` shows no publisher of ours. Ctrl-C: `StopMove would have been sent 3 times`, no traceback |
-| C. Nudge forward: FIRST MOTION. 2 m free ahead, remote control in hand | terminal 1: `python3 ros/unitree_bridge.py --enable`<br>terminal 2: `python3 ros/nudge.py --vx 0.2 --duration 1.0` | the robot walks about 0.2 m and stands. The printed delay, speed ratio (near 1 if the unit is m/s) and distance after the stop. Send back `ssp_nudge_*.csv` |
+| C. Nudge forward: FIRST MOTION. 2 m free ahead, remote control in hand | terminal 1: `python3 ros/unitree_bridge.py --enable`<br>terminal 2: `python3 ros/nudge.py --vx 0.2 --duration 1.0` | the robot walks about 0.2 m and stands (done on 28 Nov: 0.708 x 0.2 m/s x 1 s = 0.14 m plus 0.025 m). The printed delay, speed ratio (near 1 if the unit is m/s) and distance after the stop. Send back `ssp_nudge_*.csv` |
 | D. Nudge turn | `python3 ros/nudge.py --wz 0.3 --duration 1.0` | it turns left (counter-clockwise from above) by about 17 degrees and stands. A turn to the right or a ratio far from 1 means sign or unit are not what we assumed: stop and tell us |
 | E. One waypoint, 2 m straight ahead | stop the bridge of step C (Ctrl-C), robot on the map's start spot, then<br>shadow first: `ros2 launch ros/first_waypoint.launch.py map:=out/bag/map_drive/map`<br>then: `ros2 launch ros/first_waypoint.launch.py map:=out/bag/map_drive/map enable:=true` | shadow: the follower logs `plan`, then commands forward; the bridge `would send: Move`. Enabled: the robot walks 2 m at 0.2 m/s at most and stands; the follower logs `ZERO because: ...` whenever it stops. Ctrl-C ends all three, the bridge prints `StopMove sent 3 times` |
 | F. Click-to-go with RViz | bridge of step C stopped, robot on a known spot of the map, then<br>shadow first: `ros2 launch ros/click_to_go.launch.py map:=out/bag/room_map/map`<br>then: `ros2 launch ros/click_to_go.launch.py map:=out/bag/room_map/map enable:=true`<br>RViz on another computer: add `rviz:=false`, and there `rviz2 -d ros/click_to_go.rviz` (same `ROS_DOMAIN_ID`) | RViz shows the map, the scan in red on the map's walls, and the frames `base_link` and `lidar_link` where the robot stands. If the scan does not lie on the walls: **2D Pose Estimate**, click where the robot stands and drag the way it faces; the localiser logs `start guess set by hand` and then `valid`. **2D Goal Pose**: a green line (the plan) appears and the robot walks it; the follower logs `goal (...) accepted`. A refused goal logs `refused:` with the reason (an obstacle, never seen while mapping, outside the map, more than 6 m away, no way there), the line disappears and the robot stands. A new click replaces the goal. Nothing clicked: nothing moves |

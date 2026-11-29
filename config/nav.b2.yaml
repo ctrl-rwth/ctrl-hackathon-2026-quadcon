@@ -14,7 +14,15 @@ planner:
   robot_half_width_m: 0.23
 
 follower:
-  speed_fraction: 1.0              # of ros.max_*, which are the bridge's caps here: the follower may use all of the little there is
+  speed_fraction: 1.0              # of ros.max_*, which are the bridge's caps here
+  # The stop zone ahead grows with the commanded speed (ssp/follow.py, stopping_distance): 0.70 m up to 0.3 m/s,
+  # then longer by the extra way until the robot stands: speed * 0.37 s + speed^2 / (2 * brake_m_s2).
+  # brake_m_s2 from the one measurement on the robot (ros/nudge.py, 28 Nov, 0.2 m/s for 1 s): 0.025 m after the
+  # last command, from a mean speed of 0.2 * 0.708 = 0.142 m/s -> 0.142^2 / (2 * 0.025) = 0.40 m/s^2. With the
+  # peak speed of that run (0.26 m/s) it would be 1.35; the smaller number is used. That makes the free way
+  # 0.70 m up to 0.3 m/s, 0.97 m at 0.5 m/s and 2.10 m at 1.0 m/s; with less free way the robot goes slower.
+  # CONFIRM: braking was never measured above 0.2 m/s. Nudge at 0.4, 0.6, 0.8, 1.0 m/s and put the result here.
+  brake_m_s2: 0.4
 
 ros:
   scan_topic: /scan_cloud
@@ -22,18 +30,18 @@ ros:
   lidar_frame: lidar_link
   command_topic: /cmd_vel          # NOT the robot: ros/unitree_bridge.py listens here and decides what goes on
   # The follower's limits. ros/follow_node.py refuses to start armed if one of them is above
-  # the bridge's cap below.
-  max_vx: 0.2
-  max_vy: 0.2
-  max_wz: 0.3
+  # the bridge's cap below. 1.0 since 29 Nov (0.2, 0.2, 0.3 before), on Oguz's instruction.
+  max_vx: 1.0
+  max_vy: 1.0
+  max_wz: 1.0
 
 unitree:
   # ros/unitree_bridge.py. Topic names and API ids are confirmed (ros/unitree_adapter.py).
   request_topic: /api/sport/request
   state_topic: /sportmodestate
   cmd_topic: /cmd_vel
-  max_vx: 0.2                      # m/s. Units CONFIRM. Above 0.5 the bridge refuses to start
-  max_vy: 0.2
-  max_wz: 0.3                      # rad/s. Above 0.8 the bridge refuses to start
+  max_vx: 1.0                      # m/s. Units CONFIRM. Above 1.0 the bridge refuses to start (0.2 until 29 Nov)
+  max_vy: 1.0
+  max_wz: 1.0                      # rad/s. Above 1.0 the bridge refuses to start (0.3 until 29 Nov)
   timeout_s: 0.3                   # a /cmd_vel older than this -> StopMove
   rate_hz: 20.0                    # CONFIRM what the robot expects
