@@ -52,6 +52,7 @@ FUSED_CONFIDENCE = 0.9
 VERDICTS = ("OK", "PLEASE_CHECK", "NOT_OK")
 # Fields of the Java reader's "label" block that LadderRecord does not carry (ssp/record.py is the
 # team contract and was not changed): handed from the reader to the protocol unchanged.
+ID_MIN_CONFIDENCE = 0.80        # the Java rules' own threshold for "safely read" (Z3.1). CONFIRM
 LABEL_PASS_THROUGH = ("ladder_type", "material", "tread_type", "ladder_id_barcode", "ladder_id_confidence",
                       "master_data_confidence")
 
@@ -148,6 +149,12 @@ def to_ladder_json(rec: LadderRecord, inspected_at: dt.datetime, photo_dir: Opti
         for key in LABEL_PASS_THROUGH:
             # Not from a label the reader called unreadable (label_json_to_reading); a barcode is still taken.
             if label_extra and label_extra.get(key) is not None and (label_extra.get("readable") is not False or key == "ladder_id_barcode"):
+                # The reader's confidence in ITS id says nothing about another id. When the record's id is the
+                # course box ("L3", java_protocol.course_id) and the reader's id was the sticker's serial number,
+                # its 0.70 for the serial made the Java rules drop "L3": the form of tour4_paul_model came out
+                # as UNIDENTIFIED-1 (29 Nov).
+                if key == "ladder_id_confidence" and label_extra.get("ladder_id") != label.get("ladder_id"):
+                    continue
                 label[key] = label_extra[key]
         doc["label"] = {k: v for k, v in label.items() if v is not None}
 
@@ -316,7 +323,12 @@ def label_json_to_reading(label: dict, photo: str):
         evidence=[photo],
         month_candidates=list(read.get("next_inspection_month_candidates") or []),
     )
-    ladder_id = read.get("ladder_id_barcode") or read.get("ladder_id")
+    # The reader gives its own confidence for the id. Under ID_MIN_CONFIDENCE the id is not written into
+    # the form: of 11 stored readings with an id (29 Nov; 10 from phone photos, 1 from a robot frame) the
+    # 10 with 0.88 or more were right and the one with 0.70 was wrong ("LE454354" for LE534306).
+    id_confidence = read.get("ladder_id_confidence")
+    read_id = read.get("ladder_id") if id_confidence is None or id_confidence >= ID_MIN_CONFIDENCE else None
+    ladder_id = read.get("ladder_id_barcode") or read_id
     return LabelReading(
         sticker=sticker,
         inventory_number=ladder_id,

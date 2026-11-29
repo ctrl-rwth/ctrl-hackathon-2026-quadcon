@@ -442,6 +442,17 @@ class WalkBy:
                                        extra_items=[extra_items or None])
             pdfs = sorted(str(p) for p in Path(result["pdf_dir"]).glob("*.pdf")) if self.pdf else []
             entry.update(verdict=record.verdict, ladder_id=record.ladder_id, pdf=pdfs[0] if pdfs else None, protocol_errors=result["errors"])
+            # The Java rules name the form themselves. An id that was read but comes from a label reading
+            # under their 0.80 is not used by them (tour4_paul_model, 29 Nov: course box "L3" read, reading
+            # confidence 0.75, form UNIDENTIFIED-1). Said here so that the two names can be matched.
+            try:
+                form_id = json.loads((folder / "results.json").read_text(encoding="utf-8"))["ladders"][0]["ladder_id"]
+            except (OSError, ValueError, KeyError, IndexError):
+                form_id = None
+            if form_id and form_id != record.ladder_id:
+                entry["form_id"] = form_id
+                entry["id_note"] = (f"id {record.ladder_id} was read, but the form is named {form_id}: the Java rules do not use an id "
+                                    "from a label reading they do not call safely read")
             entry["telegram"] = ("not sent (no --send)" if not self.send else
                                  "ok" if result["exit"] == 0 and not any("elegram" in e for e in result["errors"]) else
                                  f"FAILED (exit {result['exit']}): " + "; ".join(e for e in result["errors"] if "elegram" in e)[:300])
