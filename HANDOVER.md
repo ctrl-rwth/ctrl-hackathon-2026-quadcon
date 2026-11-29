@@ -294,10 +294,23 @@ are not confirmed, please correct them with `ros2 topic list`.
 
 ## What has been tried and what has not
 
-Tried: SEE_NAV_REPORT; the bridge's decisions against a fake subscriber, and the bridge, the
-follower and the localiser as processes under ROS 2 Jazzy on a laptop (shadow mode, Ctrl-C).
-Click-to-go: the localiser and the follower as processes against a simulated robot, with the
-messages RViz's two tools publish (one goal reached, two refused); the RViz file loaded in
-RViz under Jazzy without an error message, nobody looked at the window.
-Not tried: anything on the robot, a real `unitree_api` message, `ros/nudge.py`, the two
-launches as a whole, ROS 2 Humble itself, the Jetson.
+**On the robot (28 Nov, supervised slot, state tagged `demo-safe-0336`):** preflight, the bridge in shadow
+mode, the bridge with `--enable` and one forward nudge of 0.2 m/s for 1 s (numbers under "Driving the B2"),
+and by hand one camera frame -> ladder detector -> German form -> Telegram.
+
+**On a laptop, ROS 2 Jazzy (29 Nov):**
+- click-to-go against a simulated robot with RViz open and looked at (`tools/click_to_go_sim.sh`: one goal
+  reached, a goal in an obstacle refused; `out/examples/click_to_go/rviz_sim.png`);
+- the frames node, the localiser, the follower (dry) and RViz on a replay of the bag tour3
+  (`tools/tf_tree_check.sh`): one TF tree, 143 of 151 scans with a valid pose, every topic RViz shows
+  carried a message (`out/examples/tf/`);
+- `ros2 launch ros/click_to_go.launch.py ... rviz:=false` as a whole, shadow mode: the four processes start
+  and end cleanly; the bridge needs no Unitree package for shadow mode;
+- `ros/snap.py` with the system's Python against a camera topic played from a bag: 12 frames in 2 s.
+- The localiser no longer loses the pose for good when scans are missed (`PROGRESS.md`, item B): on two
+  laptop cores it needs 83 to 114 ms per scan (median), the LiDAR sends one every 100 ms.
+
+**Not tried:** click-to-go or a taught route on the robot (the two ROS domains, top of this file); a speed
+above 0.2 m/s; the turn nudge was not measured; `ros/first_waypoint.launch.py` as a whole;
+`tools/snap_and_report.sh` against the robot (its ssh step); our localiser and follower under ROS 2
+Humble and on the robot's computer, where the time per scan is not known.
