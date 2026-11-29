@@ -147,7 +147,14 @@ Visualization Manager:
       Class: rviz_default_plugins/TopDownOrtho
       Name: Current View
       Target Frame: map
-      Scale: 60
-      X: 1.5
+      Scale: 45
+      X: 0
       Y: 0
       Angle: 0
+Window Geometry:
+  Height: 950
+  Width: 1600
+  X: 40
+  Y: 30
+  Hide Left Dock: false
+  Hide Right Dock: true

@@ -11,6 +11,8 @@ Per extracted bag folder (clouds, IMU; tools/extract_frames.py):
   4. the valid fixes against the whole-drive path at the same times: position and heading difference.
      There is no ground truth on a bag: this is the difference between "where the map of the first half
      says the robot is" and "where the odometry that kept running says it is". Both can be wrong.
+  4b. with --gaps 2 5 10: step 3 again with only every Nth scan given to the localiser (a slow computer,
+      a stalling bag player): valid share, and whether it lost the pose for good
   5. the scans themselves: points under the floor (mirror images in a shiny floor), the nearest return
      (the blind ring around the LiDAR), how much of the circle has returns (the missing rear sector),
      returns from far beyond the room (through glass)
@@ -77,7 +79,18 @@ def scan_stats(run: mapping.Run, lidar_height_m: float) -> dict:
             "scans_without_a_floor": no_floor}
 
 
-def one_bag(folder: Path, out: Path, tag: str, threads: int) -> dict:
+def with_gaps(run: mapping.Run, built: mapping.Map, every: int) -> dict:
+    """The second half again, but the localiser gets only every Nth scan: what a computer that is slower
+    than the LiDAR, or a bag player that stalls, does to it (10 Hz LiDAR: N = 5 is a scan every 0.5 s)."""
+    loc = localize.Localizer.from_map(built, localize.start_pose("map-end", built), run.imu)
+    fixes = [loc.update(scan.xyz, scan.t) for k, scan in enumerate(run.scans()) if k % every == 0]
+    valid = [f for f in fixes if f.valid]
+    last = max((k for k, f in enumerate(fixes) if f.valid), default=-1)
+    return {"every": every, "scans_given": len(fixes), "valid": len(valid), "valid_share": round(len(valid) / max(1, len(fixes)), 4),
+            "lost_for_good_after_scan": None if last == len(fixes) - 1 else last + 1}
+
+
+def one_bag(folder: Path, out: Path, tag: str, threads: int, gaps: tuple = ()) -> dict:
     name = folder.name
     whole = mapping.Run.load(folder)
     t_build = time.perf_counter()
@@ -116,7 +129,8 @@ def one_bag(folder: Path, out: Path, tag: str, threads: int) -> dict:
             "ms_per_scan": {k: round(v, 1) for k, v in s["runtime_ms"].items()},
             "scans_per_second_the_localiser_holds": round(1000.0 / s["runtime_ms"]["95th_percentile"], 1),
             "inlier_share_median": round(s["inlier_share"]["median"], 3), "threads": threads,
-            "half_map_build_s": round(build_s, 1), "scan_stats": scan_stats(whole, float(full.lidar_height_m))}
+            "half_map_build_s": round(build_s, 1), "with_scans_dropped": [with_gaps(second, first, n) for n in gaps],
+            "scan_stats": scan_stats(whole, float(full.lidar_height_m))}
 
 
 def main() -> int:
@@ -125,12 +139,13 @@ def main() -> int:
     ap.add_argument("--out", default=str(ROOT / "out" / "nav_real"))
     ap.add_argument("--tag", default="before")
     ap.add_argument("--threads", type=int, default=2)
+    ap.add_argument("--gaps", type=int, nargs="*", default=[], help="also localise with only every Nth scan, e.g. --gaps 2 5 10")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     results = []
     for f in a.folders:
-        r = one_bag(Path(f), out, a.tag, a.threads)
+        r = one_bag(Path(f), out, a.tag, a.threads, tuple(a.gaps))
         (out / f"{r['bag']}_{a.tag}.json").write_text(json.dumps(r, indent=1), encoding="utf-8")
         results.append(r)
         print(json.dumps({k: v for k, v in r.items() if k != "scan_stats"}), flush=True)
@@ -148,6 +163,12 @@ def main() -> int:
                      f"{st['nearest_return_m_1st_percentile']['median']} / {st['nearest_return_m_1st_percentile']['min']} | "
                      f"{st['share_of_the_circle_with_returns']['median']} / {st['share_of_the_circle_with_returns']['min']} | "
                      f"{st['share_of_points_beyond_20_m']['median']} / {st['share_of_points_beyond_20_m']['max']} | {r['refused_because'] or 'none'} |")
+    if a.gaps:
+        lines += ["", "| Bag | " + " | ".join(f"Every {n}th scan: valid, lost for good after" for n in a.gaps) + " |", "|---|" + "---|" * len(a.gaps)]
+        for r in results:
+            lines.append(f"| {r['bag']} | " + " | ".join(
+                f"{g['valid']} of {g['scans_given']} ({100 * g['valid_share']:.0f} %), {'never' if g['lost_for_good_after_scan'] is None else 'scan ' + str(g['lost_for_good_after_scan'])}"
+                for g in r["with_scans_dropped"]) + " |")
     (out / f"report_{a.tag}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     return 0

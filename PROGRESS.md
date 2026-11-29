@@ -758,8 +758,8 @@ If this file is found filled in after a switch-off: continue with the first row 
 | 0b | Maps and free walk-by of tour3, tour4_paul_model, sensors_28nov_night | done 04:18 |
 | 0c | Paid walk-by on the best of the three | done 04:29: sensors_28nov_night, 6 paid requests |
 | 0d | L3 and L4 forms read from the images (paid) | done 04:09, 4 paid requests |
-| A | TF tree and RViz | not started |
-| B | Mapping and localisation on the real bags | not started |
+| A | TF tree and RViz | done 05:43: one tree on a replay of tour3, diagram and screenshot in `out/examples/tf/` |
+| B | Mapping and localisation on the real bags | done 05:43: numbers on three bags, one change kept (missed scans) |
 | C | Navigation in the simulator (click-to-go, taught-route patrol, stopping zone) | not started |
 | D | Ladders, labels, forms on the real bags | done (the live-mode replay of the two earlier fixes: see the end of D) |
 | E | Demo package (DEMO.md, ros/snap.py, snap_and_report.sh, make_demo_video.sh, examples) | not started |
@@ -976,3 +976,85 @@ was written into the form ("Munk"). Such fields are now left out; rebuilt from t
 (345, 363, 376, 275, 226, 199 px): grid found in 0 of 6 (at best 0.52 of the twelve boxes' outlines are
 inked; the rule wants more), year read in 0 of 6. On the phone photos it works from about 400 px (5 right,
 0 wrong, 7 not found; 02:50). So on the robot the grid and the year come only from the paid reader.
+
+### A — TF tree and RViz (05:43)
+
+`source /opt/ros/jazzy/setup.bash; PYTHON=<venv python> tools/tf_tree_check.sh <raw bag tour3> out/bag/tour3
+--rviz --records out/walkby/tour3_r3/ladder_0*/records.json`: plays the bag's LiDAR, IMU, colour image and
+its own `/tf`, `/tf_static` into `ros/frames_node.py`, `ros/localize_node.py`, `ros/follow_node.py` (click
+mode, dry: it publishes only to `/ssp/cmd_vel_dry`) and RViz with `ros/ssp.rviz`; our tree is on `/ssp/tf`
+and `/ssp/tf_static`, the driver's `world -> imu_link` stays on `/tf` as on the robot. ROS 2 Jazzy on the
+laptop, not Humble; not run on the robot.
+
+Result of the second run (`out/examples/tf/tree.txt`, `frames.png`, `rviz_tour3_replay.png`):
+- `tf2_tools view_frames` on our topics: 8 transforms, **one tree under `map`**: map -> base_link ->
+  lidar_link -> head_link -> head_color_frame / head_depth_frame -> their optical frames, and base_link ->
+  imu_link. `world` is not in it. No TF warning (two notices that `ROS_LOCALHOST_ONLY` is an old name in Jazzy).
+- A message arrived on every topic RViz shows: `/map`, `/ssp/pose`, `/ssp/scan_map` (the scan in the map
+  frame), `/ssp/footprint`, `/ssp/ladders` (three markers with id and verdict), `/ssp/plan` (the path to a
+  goal sent as RViz's "2D Goal Pose" tool sends it), the colour image. The screenshot shows them, and the
+  two tools in the tool bar; RViz's "Global Status" is OK. I did not open every display's own status line.
+- IMU frame: identity to `base_link`, CONFIRM (the mounting is not known).
+
+The first run failed, and that was item B's main finding: the tree had no `map -> base_link` because the
+localiser had lost the pose (54 of 152 scans valid). After the fix below: 143 of 151.
+
+### B — mapping and localisation on the three real bags (05:43)
+
+`OMP_NUM_THREADS=2 taskset -c 16,17 python tools/bag_nav_report.py out/bag/tour3 out/bag/tour4_paul_model
+out/bag/sensors_28nov_night --out out/nav_real --tag before --threads 2 --gaps 2 5 10` (two efficiency
+cores of the laptop; the Jetson was not measured). There is no ground truth on a bag: "difference" is
+between the pose from a map of the FIRST half of the drive and the path of the whole-drive odometry at the
+same time. Both can be wrong together.
+
+| Bag | Scans | Path | Start to end | Valid fixes, 2nd half against the 1st-half map | Difference to the whole-drive path: median / rms / max | Heading: median / max | Time per scan: median / 95 % / max | Scans per second held (95 %) |
+|---|---|---|---|---|---|---|---|---|
+| tour3 | 781 | 22.73 m | 7.47 m | 390 of 390 (100.0 %) | 0.016 / 0.018 / 0.051 m | 0.079 / 0.462 deg | 89.2 / 182.0 / 955.4 ms | 5.5 |
+| tour4_paul_model | 616 | 17.07 m | 0.85 m | 308 of 308 (100.0 %) | 0.016 / 0.022 / 0.067 m | 0.131 / 0.724 deg | 113.7 / 222.3 / 1439.5 ms | 4.5 |
+| sensors_28nov_night | 458 | 10.83 m | 1.7 m | 173 of 229 (75.5 %) | 0.01 / 0.013 / 0.029 m | 0.051 / 0.476 deg | 83.4 / 1046.9 / 1354.8 ms | 1.0 |
+
+What the scans show (every 5th scan of each bag):
+
+| Looked for | tour3 | tour4_paul_model | sensors_28nov_night | Reading |
+|---|---|---|---|---|
+| Points under the floor (mirror images in a shiny floor), share: median / max | 0.0 / 0.0009 | 0.0001 / 0.0008 | 0.0 / 0.0003 | none: at most 0.09 % of a scan. This room has carpet; a shiny floor was not recorded |
+| Points beyond 20 m (through glass), share: median / max | 0.0 / 0.0034 | 0.0 / 0.0 | 0.0 / 0.0 | at most 0.34 %, and the code drops everything beyond 20 m. Nearer returns through the glass front do reach the map (the white rays in `top_view.png`): they are outside the room and cost nothing here |
+| Nearest return (1st percentile): median | 0.1738 m | 0.1738 m | 0.177 m | the robot itself; everything nearer than 0.6 m is dropped (`MIN_RANGE_M`), so the blind ring is 0.6 m in the code |
+| Share of the circle with returns: median | 0.7389 | 0.7389 | 0.7389 | 26 % of the circle (about 94 degrees, behind the robot) never has a return: the missing rear sector, the same in every scan |
+| Scans without a floor found | 0 | 0 | 0 | |
+
+People: sensors_28nov_night is the bag with people sitting and walking in the room, and the only one with
+refused fixes at every scan (42 "too few inliers", 14 "too far from the guess" of 229). I did not separate
+the people from the other cause that fits, the second half seeing places the first half did not.
+
+**What hurts, by these numbers: time, not the scans.** The localiser needs 83 to 114 ms per scan in the
+median and 182 to 1047 ms at the 95th percentile on two cores, the LiDAR sends a scan every 100 ms. So on
+two cores scans are missed, and missed scans were fatal: the allowed distance between a fix and its guess
+was a fixed 0.20 m (0.50 m while searching), whatever time had passed. In the replay for item A one gap of
+1.0 s put a good fix 0.22 m from the guess; it was refused, and every fix after it too, although they
+fitted the map (inlier share 1.00, 0.03 m), because the robot kept walking away from the last believed pose.
+
+**The one change (kept): the allowed distance grows with the time since the last believed fix**, by 1.0 m/s
+(the bridge's hard cap) for every second beyond one scan period (`ssp/localize.py`, `Limits.max_speed_m_s`,
+CONFIRM). The inlier and residual tests are unchanged: time never excuses a bad fit. Before -> after, same
+command with `--tag after_gap`:
+
+| Bag | Every scan: valid | Every 2nd scan | Every 5th scan (0.5 s apart) | Every 10th scan (1 s apart) |
+|---|---|---|---|---|
+| tour3 | 390 -> 390 of 390 | 194 of 195 -> 194 of 195 | 53 of 78 -> 73 of 78 | 4 of 39, lost for good after scan 4 -> 36 of 39 |
+| tour4_paul_model | 308 -> 308 of 308 | 153 of 154 -> 153 of 154 | 57 of 62 -> 61 of 62 | 5 of 31, lost for good after scan 8 -> 29 of 31 |
+| sensors_28nov_night | 173 -> 188 of 229 | 88 of 115 -> 93 of 115 | 35 of 46 -> 37 of 46 | 3 of 23, lost for good after scan 6 -> 18 of 23 |
+
+Accuracy: tour3 and tour4_paul_model identical to the millimetre (median 0.016 m both, max 0.051 and
+0.067 m). sensors_28nov_night: median 0.010 -> 0.011 m, max 0.029 -> 0.035 m over all valid fixes, because 15
+more fixes count. Scan by scan (`out/nav_real/common_fixes.py`): the 173 fixes valid under both rules have
+the same error (median 0.0098 -> 0.0099 m, max 0.029 -> 0.028 m); the 15 gained ones are within 0.035 m of
+the whole-drive path (14 had been refused as "0.52 to 0.72 m from the guess", 1 for inliers); 0 lost. I
+read that as "equal or better on all three bags" and kept it; by the bare summary numbers the sensors
+bag's error is 1 mm (median) and 6 mm (max) larger.
+Live, replay of tour3 into `ros/localize_node.py` with RViz running: 54 of 152 scans valid and the pose lost
+for good before; 143 of 151 after. All 17 tests of `tests/test_localize.py` pass, one new.
+
+Not changed, and why: no filter for floor ghosts or far points (the numbers show none); the rear sector
+and the 0.6 m ring are what the sensor gives. Not measured: the Jetson's time per scan. If it is slower
+than these two cores, the localiser there runs on every 2nd to 5th scan, which the table above covers.

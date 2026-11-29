@@ -42,6 +42,8 @@ sleep 4
 (cd "$O" && timeout 30 ros2 run tf2_tools view_frames "${TF[@]}" > view_frames.log 2>&1; mv frames_*.gv frames.gv 2>/dev/null; mv frames_*.pdf frames.pdf 2>/dev/null)
 : > "$O/topics.txt"
 for t in /map /ssp/pose /ssp/scan_map /ssp/footprint /ssp/ladders /ssp/plan /goal_pose /camera_depth/head/color/image_raw; do
+    # A goal is one message and is not kept for late listeners: it is sent again while this listens.
+    [ "$t" = /goal_pose ] && (sleep 2; ros2 topic pub -1 /goal_pose geometry_msgs/msg/PoseStamped "{header: {frame_id: map}, pose: {position: {x: 1.0, y: 0.0}, orientation: {w: 1.0}}}" > /dev/null 2>&1) &
     if timeout 6 ros2 topic echo --once --no-arr "$t" > /dev/null 2>&1; then echo "$t: a message arrived" >> "$O/topics.txt"; else echo "$t: NO message in 6 s" >> "$O/topics.txt"; fi
 done
 if [ "$rviz" = 1 ]; then
@@ -62,7 +64,8 @@ gv = (out / "frames.gv").read_text() if (out / "frames.gv").is_file() else ""
 edges = re.findall(r'"([^"]+)"\s*->\s*"([^"]+)"', gv)
 problems = frames.one_tree(edges, "map") if edges else ["tf2_tools view_frames reported no frames"]
 log = (out / "view_frames.log").read_text() if (out / "view_frames.log").is_file() else ""
-warn = [ln for ln in log.splitlines() if "warn" in ln.lower() or "error" in ln.lower()]
+# Not about TF: ROS 2 Jazzy's notice that ROS_LOCALHOST_ONLY (which Humble needs) is the old name.
+warn = [ln for ln in log.splitlines() if ("warn" in ln.lower() or "error" in ln.lower()) and "localhost_only" not in ln.lower()]
 text = [f"{len(edges)} transforms: " + ", ".join(f"{p} -> {c}" for p, c in edges), "",
         "ONE TREE under map: yes" if not problems else "NOT one tree: " + "; ".join(problems),
         "view_frames warnings: " + ("none" if not warn else " | ".join(warn[:5]))]

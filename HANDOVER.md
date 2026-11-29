@@ -93,7 +93,10 @@ map -> base_link                 ros/localize_node.py, every valid fix
 `base_link`), and RViz shows whichever came last. `world` is deliberately not attached to anything. Two
 ways to keep them apart, the first one needs nothing from the organisers:
 
-1. **Our tree on topics of its own** (not tried on the robot):
+1. **Our tree on topics of its own** (not tried on the robot; tried on the laptop on 29 Nov by replaying the
+   bag tour3, with the driver's `world -> imu_link` on `/tf` as on the robot: `tf2_tools view_frames` on the
+   remapped topics shows one tree, `out/examples/tf/frames.png`, RViz `out/examples/tf/rviz_tour3_replay.png`;
+   the check is `tools/tf_tree_check.sh <bag> <extracted folder> --rviz`):
    `ros2 launch ros/click_to_go.launch.py map:=<map> tf_topic:=/ssp/tf tf_static_topic:=/ssp/tf_static`
    The localiser, the frames node and RViz then use `/ssp/tf` and `/ssp/tf_static`; the frames node copies the
    camera's inner frames over from the driver's `/tf_static`. Tools started by hand need the same two

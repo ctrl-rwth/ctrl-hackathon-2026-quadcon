@@ -1,0 +1,4 @@
+8 transforms: base_link -> lidar_link, map -> base_link, lidar_link -> head_link, base_link -> imu_link, head_link -> head_depth_frame, head_depth_frame -> head_depth_optical_frame, head_link -> head_color_frame, head_color_frame -> head_color_optical_frame
+
+ONE TREE under map: yes
+view_frames warnings about TF: none (two notices that ROS_LOCALHOST_ONLY is an old name in Jazzy)
