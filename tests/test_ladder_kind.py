@@ -205,3 +205,23 @@ def test_two_tracks_of_unknown_kind_are_one_ladder_when_the_camera_saw_one_box_w
     assert len(merge_two_sided([a, b])) == 1
     far = looking(track(2, (2.2, -3.0), [NOTHING] * 3), (0.0, 0.0), 0.0)       # 3.3 m apart: two ladders
     assert len(merge_two_sided([a, far])) == 2
+
+
+def test_two_halves_boxed_in_one_frame_but_both_cut_by_the_border_do_not_prove_two_ladders():
+    """tour3, sensors_28nov_night: close to a two-sided ladder each half got a box, its top above the picture."""
+    def looking(t, robot_xy, yaw):
+        for s in t.sightings:
+            s.robot_xy, s.robot_yaw = robot_xy, yaw
+        return t
+
+    def pair():
+        return (looking(track(1, (2.0, 0.3), [NOTHING] * 5), (0.0, 0.0), 0.0),
+                looking(track(2, (2.2, -0.4), [NOTHING] * 3), (0.0, 0.0), 0.0))
+    a, b = pair()
+    a.sightings.append(view("close", (2.0, 0.3), NOTHING, whole=False))
+    b.sightings.append(view("close", (2.2, -0.4), NOTHING, whole=False))
+    assert len(merge_two_sided([a, b])) == 1
+    a, b = pair()                                         # one of the two whole in that frame: two ladders, as before
+    a.sightings.append(view("apart", (2.0, 0.3), NOTHING, whole=True))
+    b.sightings.append(view("apart", (2.2, -0.4), NOTHING, whole=False))
+    assert len(merge_two_sided([a, b])) == 2

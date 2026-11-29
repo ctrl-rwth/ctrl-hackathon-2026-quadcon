@@ -42,6 +42,9 @@ def main() -> int:
     ap.add_argument("--paid", action="store_true", help=f"call the team's checker (OpenAI): once per ladder, {walkby.CHECKER_CALLS_PER_RUN} per run at most")
     ap.add_argument("--send", action="store_true", help="send every ladder to Telegram")
     ap.add_argument("--label-runs", type=int, default=walkby.LABEL_RUNS, help="VLM runs per label read, 1 to 3 (each costs)")
+    ap.add_argument("--report-when-passed", action="store_true",
+                    help="finish a ladder 3 s after the robot left it, as a live walk has to (default for a recorded tour: "
+                         "every ladder is finished at the end, with everything the tour showed of it)")
     ap.add_argument("--replay-boxes", help="dino_boxes.csv of an earlier run on the same frames: its ladder boxes are used again "
                                            "and no model runs (no GPU). Dry runs only; people are NOT pixelated in such a run")
     ap.add_argument("--camera-ahead-of-lidar", type=float, default=0.08, help="metres, tape measure. CONFIRM")
@@ -77,7 +80,7 @@ def main() -> int:
         patrol = Patrol(detector, out, min_sightings=2, anonymiser=PersonDetector())
     patrol.map_points = maptype.scan_map(a.folder)
     today = dt.date.fromisoformat(a.date) if a.date else dt.date.today()
-    walk = walkby.WalkBy(patrol, today, site=Path(a.folder).name, paid=a.paid, send=a.send, label_runs=a.label_runs, **programs)
+    walk = walkby.WalkBy(patrol, today, site=Path(a.folder).name, paid=a.paid, send=a.send, label_runs=a.label_runs, report_at_end=not a.report_when_passed, **programs)
     print(f"{'PAID' if a.paid else 'DRY RUN (no paid call)'}, {'Telegram ON' if a.send else 'no Telegram'}; "
           f"LiDAR map: {'none' if patrol.map_points is None else len(patrol.map_points)} cells", flush=True)
     frames = 0

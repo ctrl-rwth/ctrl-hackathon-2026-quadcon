@@ -73,6 +73,7 @@ CHECKER_CALLS_PER_RUN = 16       # paid calls per run, at most two per ladder (l
 LABEL_BEARING_TOL_DEG = 15.0     # a label seen within this angle of a ladder's direction is that ladder's. CONFIRM
 LABEL_ASSIGN_MAX_M = 2.5         # ... if the ladder is no further than this (the far end of the full-view range). CONFIRM
 LABEL_CROPS_KEPT = 12            # per ladder, the largest label crops are kept until the ladder is finished. CONFIRM
+ORPHAN_CROPS_KEPT = 40           # label crops that no ladder could be found for yet: the ones with the most detail are kept. CONFIRM
 MIN_LABEL_READ_PX = 150          # a label crop shorter than this in the frame is kept as evidence but not sent
                                  # to the reader: the smallest label of the 20 phone photos was 202 px. CONFIRM
 LABEL_RUNS = 1                   # VLM runs per label read (the team's default is 3: three times the cost). CONFIRM
@@ -136,8 +137,12 @@ def overlap(a, b) -> float:
 
 class WalkBy:
     def __init__(self, patrol: Patrol, today: dt.date, site: str = "", paid: bool = False, send: bool = False,
-                 label_runs: int = LABEL_RUNS, pdf: bool = True, say=print, team_detector=None, label_reader=None, visual_checker=None):
-        """team_detector(pil) -> [(box, score)], label_reader(photo path, out dir) -> label dict,
+                 label_runs: int = LABEL_RUNS, pdf: bool = True, say=print, team_detector=None, label_reader=None, visual_checker=None,
+                 report_at_end: bool = False):
+        """report_at_end: no ladder is finished before finish(). For a recorded tour, where nothing is gained
+        by an early report: on tour3 the first ladder was seen from 2.65 m, reported when the robot turned
+        away, and its label came into view from 0.5 m twenty seconds later, for a ladder already reported.
+        team_detector(pil) -> [(box, score)], label_reader(photo path, out dir) -> label dict,
         visual_checker(pil) -> (inspection dict, usage): the team's three programs; given only by
         tests. By default they are ssp.visual_model.detect_ladders, the Java `label` command and
         ssp.visual_model.analyze_ladder asked with our question (ssp.site_prompt)."""
@@ -150,6 +155,8 @@ class WalkBy:
         self.reported: dict[int, int] = {}       # merged track id -> ladder number
         self.ladders: list[dict] = []            # one entry per reported ladder: what step 2 asks for
         self.checker_calls = 0
+        self.report_at_end = report_at_end
+        self.orphans: list[tuple[Kept, tuple[float, float], float]] = []      # label crops seen where no ladder is known yet: (crop, robot x y, bearing)
         self._team_detector, self._label_reader, self._visual_checker = team_detector, label_reader, visual_checker
 
     # ------------------------------------------------------------------ while walking
@@ -189,9 +196,9 @@ class WalkBy:
                         f.label = Kept(obs.name, obs.colour.copy(), sharp, d, sharpness=sharp)
                     f.last_seen = max(f.last_seen, obs.stamp)          # standing in front of it is "seeing" it
                     near.append((d, f))
-        if any(not f.closed for f in self.files.values()):
-            self._keep_label_crops(obs, in_frame, sorted(near, key=lambda n: n[0]))
-        for f in list(self.files.values()):
+        # Also when no ladder is open: a label seen before its ladder was boxed is kept without an owner.
+        self._keep_label_crops(obs, in_frame, sorted(near, key=lambda n: n[0]))
+        for f in [] if self.report_at_end else list(self.files.values()):
             if not f.closed and obs.stamp - f.last_seen > CLOSE_AFTER_S:
                 track = self._track_of(f)
                 if track is not None and len(track.sightings) >= CLOSE_MIN_SIGHTINGS:
@@ -221,6 +228,17 @@ class WalkBy:
                 rng, f = near[0]
             if f is None:
                 f, rng = self._ladder_in_direction(obs, cx)
+            if f is None and obs.pose is not None and c.long_px >= MIN_LABEL_READ_PX:
+                # Nobody to give it to yet: the robot may be looking at the label of a ladder it has not boxed so
+                # far (on tour3 the labels of 350 to 381 px came before the ladder's track existed). Kept with the
+                # direction it was seen in; the ladder that turns out to stand there gets it when it is finished.
+                rgb = cv2.cvtColor(c.image, cv2.COLOR_BGR2RGB)
+                fx, _, cx0, _ = obs.colour_k
+                self.orphans.append((Kept(obs.name, rgb, c.long_px, None, sharpness=image_sharpness(rgb), label_px=(round(c.long_px), round(c.short_px))),
+                                     (obs.pose[0], obs.pose[1]), obs.pose[2] - math.atan2(cx - cx0, fx)))
+                self.orphans.sort(key=lambda o: -(o[0].sharpness or 0.0))
+                del self.orphans[ORPHAN_CROPS_KEPT:]
+                continue
             if f is not None and c.long_px >= MIN_LABEL_READ_PX:
                 # An inspection label on it: this is a ladder, whatever its shape says (a ladder standing folded
                 # and upright is "vertical and narrow" like a column and was dropped for that).
@@ -320,7 +338,19 @@ class WalkBy:
         parts = [g for g in self.files.values() if g is f or any(s is g.first for s in track.sightings)]
         full = max((g.full for g in parts if g.full is not None), key=lambda k: k.score, default=None)
         label = max((g.label for g in parts if g.label is not None), key=lambda k: k.score, default=None)
-        crop = max((g.crop for g in parts if g.crop is not None), key=lambda k: k.score, default=None)
+        # Label crops kept without an owner whose line of sight passes this ladder (same rule as _ladder_in_direction).
+        px, py = track.position
+        mine, rest = [], []
+        for kept, (rx, ry), bearing in self.orphans:
+            d = math.hypot(px - rx, py - ry)
+            off = abs((math.atan2(py - ry, px - rx) - bearing + math.pi) % (2 * math.pi) - math.pi)
+            if d <= LABEL_ASSIGN_MAX_M and math.degrees(off) <= LABEL_BEARING_TOL_DEG:
+                kept.range_m = d
+                mine.append(kept)
+            else:
+                rest.append((kept, (rx, ry), bearing))
+        self.orphans = rest
+        crop = max([g.crop for g in parts if g.crop is not None] + mine, key=lambda k: k.sharpness or 0.0, default=None)
         nearest = min((g.nearest_m for g in parts if g.nearest_m is not None), default=None)
         for g in parts:
             g.closed = True
@@ -330,6 +360,8 @@ class WalkBy:
         photos.mkdir(parents=True, exist_ok=True)
         entry = {"number": number, "tracks": sorted({g.track_id for g in parts}), "closed": why, "sightings": len(track.sightings),
                  "nearest_m": None if nearest is None else round(nearest, 2), "type": record.ladder_type, "folder": str(folder)}
+        if mine:
+            entry["label_crops_seen_before_the_ladder_was_boxed"] = len(mine)       # given to it by direction (self.orphans)
         # For planning the next recording: was the ladder ever whole in the picture from the distance a full view wants?
         ranges = sorted(round(s.range_m, 2) for s in track.sightings if s.whole and s.range_m is not None and 1.5 <= s.range_m <= 2.5)
         entry["whole_views_from_1.5_to_2.5_m"] = {"count": len(ranges), "ranges_m": ranges[:1] + ranges[-1:] if ranges else []}
@@ -386,7 +418,9 @@ class WalkBy:
             crop_name, entry["team_detector"] = self._team_crop(photos / full_name, box)
             # 2b. Our tag check: the DO NOT USE block on a rail. A hit is a DEFECT on a hard row (Z4, or Z1
             #     with a jar that has no Z4: java_protocol.tag_item_id): by the team's rule the ladder is NOT_OK.
-            entry["do_not_use_block"] = self._tag_check(photos / full_name, box, extra_items)
+            entry["do_not_use_block"] = self._tag_check(photos / full_name, box, extra_items, None if full is None else full.rgb)
+            if entry["do_not_use_block"].get("not_counted_on_a_person"):
+                notes.append("a block of the DO NOT USE tag's colours lies on a person in the full view: not counted as a tag, look at the photo")
         # 3. The team's two checkers: one paid call each, or what the calls would be.
         read_crop = labelcrop_name if crop is not None and crop.label_px[0] >= MIN_LABEL_READ_PX else None
         label_extra: dict = {}
@@ -418,14 +452,29 @@ class WalkBy:
         (folder / "walkby.json").write_text(json.dumps(entry, indent=1, ensure_ascii=False), encoding="utf-8")
         self.say("ladder: " + json.dumps(entry, ensure_ascii=False), flush=True)
 
-    def _tag_check(self, photo: Path, box, extra_items: list[dict]) -> dict:
-        """The DO NOT USE block in the full view: inside the ladder's box and on a rail (ssp.tag_check)."""
+    def _tag_check(self, photo: Path, box, extra_items: list[dict], rgb: np.ndarray | None = None) -> dict:
+        """The DO NOT USE block in the full view: inside the ladder's box and on a rail (ssp.tag_check).
+        rgb: the same view before pixelation, when there is one (the person detector sees more on it).
+
+        A block that lies on a person is not counted: on the bag all_20261128_214907 3 of 1209 ladder boxes
+        had a "block" on the dark red pullover of a person standing in the ladder's box, in front of a
+        rail. The person detector's box held all three (tools/tag_check_bags.py). It is said in the
+        entry, so the ladder stays PLEASE_CHECK for it instead of becoming NOT_OK."""
         import cv2
         image = cv2.imread(str(photo))
         blocks = tag_check.find_blocks(image, box)
+        on_person: list = []
+        detector = self.patrol.anonymiser
+        if blocks and detector is not None and hasattr(detector, "boxes"):
+            people = detector.boxes(rgb if rgb is not None else cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
+            centre = lambda t: ((t.box[0] + t.box[2]) / 2, (t.box[1] + t.box[3]) / 2)  # noqa: E731
+            on_person = [t for t in blocks if any(p[0] <= centre(t)[0] <= p[2] and p[1] <= centre(t)[1] <= p[3] for p in people)]
+            blocks = [t for t in blocks if t not in on_person]
         out = {"found": bool(blocks), "how": "ssp.tag_check: a block of the tag's colours inside the ladder's box and on a rail "
                                              "(red clip, black plate with bright lettering); the words are not read",
                "blocks": [{"box": list(t.box), "area_px": t.area_px, "face": t.face, "rail_angle_deg": t.rail_angle_deg} for t in blocks[:5]]}
+        if on_person:
+            out["not_counted_on_a_person"] = [list(t.box) for t in on_person]
         if blocks:
             name = photo.name.replace("_full.jpg", "_tag.jpg")
             # Evidence: the block and its surroundings, turned so that the rail lies flat and the words read left to right.

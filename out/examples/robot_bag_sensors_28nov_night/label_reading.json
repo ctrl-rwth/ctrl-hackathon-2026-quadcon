@@ -2,7 +2,7 @@
   "schema_version": 1,
   "inspected_at": "2026-11-29T04:27:31+01:00",
   "label": {
-    "photo": "/home/oguz/ssp-merge/out/walkby/sensors_28nov_night_paid/ladder_03/photos/000381_labelcrop.jpg",
+    "photo": "out/walkby/sensors_28nov_night_paid/ladder_03/photos/000381_labelcrop.jpg",
     "present": true,
     "readable": true,
     "confidence": 0.82,
