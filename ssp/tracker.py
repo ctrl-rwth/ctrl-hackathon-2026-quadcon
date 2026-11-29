@@ -229,7 +229,9 @@ def merge_two_sided(tracks: list[Track], kind_of=None) -> list[Track]:
     ladder never is). Then one of two rules:
 
     1. Both are of type "step" and their positions are at most STEP_MERGE_M apart.
-    2. One box where two were expected: one is "step", the other "step" or "unknown", and there
+    2. One box where two were expected: each is "step" or "unknown" (until 29 Nov 03:00 one of
+       them had to be "step"; on the bag all_20261128_214907 a step ladder seen from 2.2 to 2.5 m
+       was two tracks of kind "unknown", because no view showed two halves), and there
        are at least SEEN_ALONE_MIN frames in which one of the two got a box while the place of
        the other was in the picture and got none (expected_in_view). Two ladders standing there
        would have been boxed together in some of those frames.
@@ -261,7 +263,7 @@ def merge_two_sided(tracks: list[Track], kind_of=None) -> list[Track]:
             if {s.frame for s in a.sightings} & {s.frame for s in b.sightings}:
                 continue
             both_step_and_near = ka == "step" and kb == "step" and d <= STEP_MERGE_M
-            one_box_where_two_were_expected = ("step" in (ka, kb) and {ka, kb} <= {"step", "unknown"}
+            one_box_where_two_were_expected = ({ka, kb} <= {"step", "unknown"}
                                                and max(expected_in_view(a, b), expected_in_view(b, a)) >= SEEN_ALONE_MIN)
             if not (both_step_and_near or one_box_where_two_were_expected):
                 continue
@@ -279,6 +281,7 @@ class Tracker:
         self.radius = merge_radius_m
         self.tracks: list[Track] = []
         self._next_track_id = 1
+        self.known_ladders: set[int] = set()      # see _is_column
 
     def add(self, s: Sighting) -> Track | None:
         if s.position is None or (s.range_m or 0.0) > MAX_RANGE_FOR_TRACK_M:
@@ -334,7 +337,13 @@ class Tracker:
 
     def confirmed(self, min_sightings: int = MIN_SIGHTINGS) -> list[Track]:
         self.merge_close()
-        return [t for t in self.tracks if len(t.sightings) >= min_sightings and not t.vertical_structure()]
+        return [t for t in self.tracks if len(t.sightings) >= min_sightings and not self._is_column(t)]
 
     def rejected_as_vertical(self, min_sightings: int = MIN_SIGHTINGS) -> list[Track]:
-        return [t for t in self.tracks if len(t.sightings) >= min_sightings and t.vertical_structure()]
+        return [t for t in self.tracks if len(t.sightings) >= min_sightings and self._is_column(t)]
+
+    def _is_column(self, t: Track) -> bool:
+        """Vertical and narrow in every close view, and nothing else says it is a ladder.
+        known_ladders: track ids with other evidence (an inspection label was found on it: a column
+        carries none). A ladder standing folded and upright is vertical and narrow too."""
+        return t.vertical_structure() and t.track_id not in self.known_ladders

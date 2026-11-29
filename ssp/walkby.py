@@ -69,6 +69,8 @@ CLOSE_AFTER_S = 3.0              # a ladder not seen for this long is finished. 
 # The number is the patrol's "may not be a ladder" limit (ssp.patrol.WEAK_SIGHTINGS). CONFIRM
 CLOSE_MIN_SIGHTINGS = 6
 CHECKER_CALLS_PER_RUN = 16       # paid calls per run, at most two per ladder (label and full view). CONFIRM
+LABEL_BEARING_TOL_DEG = 15.0     # a label seen within this angle of a ladder's direction is that ladder's. CONFIRM
+LABEL_ASSIGN_MAX_M = 2.5         # ... if the ladder is no further than this (the far end of the full-view range). CONFIRM
 LABEL_CROPS_KEPT = 12            # per ladder, the largest label crops are kept until the ladder is finished. CONFIRM
 MIN_LABEL_READ_PX = 150          # a label crop shorter than this in the frame is kept as evidence but not sent
                                  # to the reader: the smallest label of the 20 phone photos was 202 px. CONFIRM
@@ -185,7 +187,7 @@ class WalkBy:
                         f.label = Kept(obs.name, obs.colour.copy(), sharp, d, sharpness=sharp)
                     f.last_seen = max(f.last_seen, obs.stamp)          # standing in front of it is "seeing" it
                     near.append((d, f))
-        if in_frame or near:
+        if any(not f.closed for f in self.files.values()):
             self._keep_label_crops(obs, in_frame, sorted(near, key=lambda n: n[0]))
         for f in list(self.files.values()):
             if not f.closed and obs.stamp - f.last_seen > CLOSE_AFTER_S:
@@ -210,6 +212,14 @@ class WalkBy:
                     break
             if f is None and near:
                 rng, f = near[0]
+            if f is None:
+                f, rng = self._ladder_in_direction(obs, cx)
+            if f is not None and c.long_px >= MIN_LABEL_READ_PX:
+                # An inspection label on it: this is a ladder, whatever its shape says (a ladder standing folded
+                # and upright is "vertical and narrow" like a column and was dropped for that).
+                known = getattr(self.patrol.tracker, "known_ladders", None)
+                if known is not None:
+                    known.add(f.track_id)
             if f is not None and (len(f.crops) < LABEL_CROPS_KEPT or c.long_px > min(k.score for k in f.crops)):
                 rgb = cv2.cvtColor(c.image, cv2.COLOR_BGR2RGB)
                 # Sharpness at the size the label has in the frame: the enlargement adds no detail.
@@ -218,6 +228,35 @@ class WalkBy:
                                     label_px=(round(c.long_px), round(c.short_px))))
                 f.crops.sort(key=lambda k: -k.score)
                 del f.crops[LABEL_CROPS_KEPT:]
+
+    def _ladder_in_direction(self, obs: Observation, label_x: float):
+        """(file, distance) of the open ladder that stands where the label is seen, or (None, None).
+
+        Standing in front of a label the detector has no box (the ladder fills the picture) and the
+        ladder's position is usually more than LABEL_MAX_RANGE_M from the robot's reference point, so
+        the two rules above give the crop to nobody: on the bag all_20261128_214907 the largest crops
+        (200 to 283 px) were lost that way. Here the direction decides: the label's column in the image
+        gives its bearing from the camera; a ladder whose position lies within LABEL_BEARING_TOL_DEG of
+        that bearing and no further than LABEL_ASSIGN_MAX_M is the one; the nearest if there are several.
+        Fails when: two ladders stand behind each other in that direction (the nearer one gets the crop)."""
+        if obs.pose is None:
+            return None, None
+        fx, _, cx0, _ = obs.colour_k
+        bearing = obs.pose[2] - math.atan2(label_x - cx0, fx)          # image x grows to the right = turning clockwise
+        best = None
+        for f in self.files.values():
+            track = self._track_of(f)
+            if f.closed or track is None:
+                continue
+            px, py = track.position
+            d = math.hypot(px - obs.pose[0], py - obs.pose[1])
+            off = abs((math.atan2(py - obs.pose[1], px - obs.pose[0]) - bearing + math.pi) % (2 * math.pi) - math.pi)
+            if d <= LABEL_ASSIGN_MAX_M and math.degrees(off) <= LABEL_BEARING_TOL_DEG and (best is None or d < best[0]):
+                best = (d, f)
+        if best is None:
+            return None, None
+        best[1].last_seen = max(best[1].last_seen, obs.stamp)              # looking at its label is "seeing" it
+        return best[1], best[0]
 
     def finish(self) -> list[dict]:
         for f in list(self.files.values()):

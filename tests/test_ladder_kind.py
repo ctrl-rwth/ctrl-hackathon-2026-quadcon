@@ -180,3 +180,28 @@ def test_one_box_where_two_were_expected_merges_a_step_ladder_with_its_unnamed_o
     assert len(merge_two_sided([half_away, away])) == 2                                 # no frame had both places in view: not merged
     no_pose = track(2, (2.6, -0.4), [NOTHING] * 6)                                      # no robot pose: the rule cannot fire
     assert len(merge_two_sided([track(1, (1.9, -1.8), [TALL] * 4), no_pose])) == 2
+
+
+def test_a_vertical_narrow_track_with_a_label_on_it_stays_a_ladder():
+    from ssp.tracker import Tracker
+    upright = G.Shape(width_low_m=0.45)
+    t = Track(1, [view(f"u{k}", (2.0, 0.0), upright, angle=88.0) for k in range(4)])
+    for s in t.sightings:
+        s.measurement.width_m = 0.45
+    tracker = Tracker()
+    tracker.tracks.append(t)
+    assert t.vertical_structure() and tracker.confirmed(2) == [] and tracker.rejected_as_vertical(2) == [t]      # a column
+    tracker.known_ladders.add(1)                                                                                 # an inspection label was found on it
+    assert tracker.confirmed(2) == [t] and tracker.rejected_as_vertical(2) == []
+
+
+def test_two_tracks_of_unknown_kind_are_one_ladder_when_the_camera_saw_one_box_where_two_were_expected():
+    def looking(t, robot_xy, yaw):
+        for s in t.sightings:
+            s.robot_xy, s.robot_yaw = robot_xy, yaw
+        return t
+    a = looking(track(1, (2.0, 0.3), [NOTHING] * 5), (0.0, 0.0), 0.0)
+    b = looking(track(2, (2.2, -0.4), [NOTHING] * 3), (0.0, 0.0), 0.0)
+    assert len(merge_two_sided([a, b])) == 1
+    far = looking(track(2, (2.2, -3.0), [NOTHING] * 3), (0.0, 0.0), 0.0)       # 3.3 m apart: two ladders
+    assert len(merge_two_sided([a, far])) == 2

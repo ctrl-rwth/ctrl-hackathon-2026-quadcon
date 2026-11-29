@@ -321,3 +321,19 @@ def test_of_the_longest_label_crops_the_sharpest_goes_to_the_reader():
                walkby.Kept("small", blank, 150.0, 2.0, sharpness=900.0)]
     assert f.crop.frame == "sharp"            # 262 >= 0.9 * 280 and sharper; 150 px is too short to compete
     assert walkby.LadderFile(2).crop is None
+
+
+def test_a_label_seen_from_close_goes_to_the_ladder_that_stands_in_that_direction(tmp_path):
+    """Standing in front of the label the detector has no box and the ladder is further than 1 m from the
+    robot's reference point: the crop used to be given to nobody."""
+    patrol, w, _ = walk(tmp_path, label_reader=never, visual_checker=never)
+    blank = picture(1)
+    for k in range(3):
+        patrol.see(f"far{k}", 1, (3.0, 0.0), 2.0)
+        w.observe(Observation(f"far{k}", 10.0 + k, blank, None, (500.0, 500.0, 320.0, 180.0), (1.0, 0.0, 0.0)))
+    w.observe(Observation("close", 13.0, label_picture(), None, (500.0, 500.0, 320.0, 180.0), (1.6, 0.0, 0.0)))   # 1.4 m from its position, no box
+    w.observe(Observation("away", 13.5, label_picture(), None, (500.0, 500.0, 320.0, 180.0), (1.6, 0.0, 1.6)))    # looking 90 degrees away: not this ladder
+    f = w.files[1]
+    assert [k.frame for k in f.crops] == ["close"] and f.crop.label_px[0] >= 190
+    (entry,) = w.finish()
+    assert entry["label_crop"]["photo"] == "close_labelcrop.jpg" and entry["label_crop"]["range_m"] == 1.4
