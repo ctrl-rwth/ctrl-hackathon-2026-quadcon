@@ -72,6 +72,33 @@ challenge lead. Until then this scenario runs only in simulation (4.0).
 | 4.2 Shadow first: nothing is sent to the robot | one-domain shell | `ros2 launch ros/click_to_go.launch.py map:=<map folder> tf_topic:=/ssp/tf tf_static_topic:=/ssp/tf_static` | RViz: the map, the scan on the walls, the outline where the robot stands. The bridge says `SHADOW MODE`. A clicked goal draws a path and the bridge prints `would send: Move ...` | the scan does not lie on the walls: "2D Pose Estimate" where the robot really stands. Displays with "No transform": `ros/frames_node.py` is not running or the driver's `world` frame interferes (`HANDOVER.md`, "One TF tree") |
 | 4.3 Real: **free way, remote control in hand** | one-domain shell | the same command with `enable:=true` | the robot walks to the clicked goal at up to 0.3 m/s and stops by itself; it stops when something is within 0.70 m ahead | it does not move: read the follower's line in the terminal (`obstacle`, `localisation INVALID`, `turning first`). `localisation INVALID` for more than a few seconds: stop, and set the pose with "2D Pose Estimate" (the localiser finds its way back by itself only while the scan still fits the map near the last believed pose). Ctrl-C ends everything; the bridge sends StopMove |
 
+## 5. Review on the phone (Telegram), simulation only for motion
+
+The site manager looks at the ladders of one walk-by on the phone and can override the robot's verdict.
+**Robot motion from Telegram is simulation only**: `tools/telegram_review.py` never talks to the real robot.
+With `--sim` its goals go to the simulated robot of `tools/click_to_go_sim.sh` (ROS_DOMAIN_ID 87, this
+computer only); without `--sim` a goal is only printed and the bot answers "robot motion disabled".
+
+```bash
+# terminal 1: the simulated robot (add nothing: RViz opens; --no-rviz without it)
+PYTHON=/home/oguz/site-safety-patrol/.venv/bin/python tools/click_to_go_sim.sh
+# terminal 2: the bot (token and chat id from .env; only that chat is answered)
+/home/oguz/site-safety-patrol/.venv/bin/python tools/telegram_review.py --records out/walkby/tour4_paul_model_paid --sim
+```
+
+On the phone, in the chat with the bot: `/start` -> a ladder (e.g. "L3: PLEASE CHECK") -> its photo, verdict
+and reasons -> "Send robot there" (answers "on the way", then "arrived" or the planner's refusal) or
+"OK" / "NOT OK" (the form of that ladder comes back as a PDF) -> "Back".
+
+- **The override is recorded, the robot's verdict is kept**: `<ladder folder>/override.json` (who, when,
+  robot's verdict, manager's verdict; every override is kept), one more line in the record's `remarks`, and
+  the form written again by the Java protocol under `<ladder folder>/review/pdf/`. The form's result line
+  is still the robot's; its line "Standort/Abteilung" reads `Manuell gesetzt: <verdict> | Roboter: <verdict>`.
+  The name and the time do not fit into that field: they are in `override.json` and in the remarks.
+- The goal is 1.5 m from the ladder's map position, on the side of the map's origin, facing the ladder.
+  The simulated room is not the room of the bag: the goal's numbers are the bag's, the walls are not.
+  Tried 29 Nov without Telegram: two of tour4's goals reached, a goal in an obstacle and one 29 m away refused.
+
 ## After the demo: what to send back
 
 The folder of the recorded bag, `out/snap/<time>/` of scenario 2, and the terminal output of any step that

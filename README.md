@@ -53,6 +53,7 @@ Set-up once is under "Set up once" below. `PY` stands for `.venv/bin/python`.
 | Click a goal and watch the robot walk (simulated, RViz) | `tools/click_to_go_sim.sh` | ROS 2 sourced |
 | One camera frame from the robot -> form (-> Telegram) | `ROBOT=<user>@<robot> tools/snap_and_report.sh` (add `--paid`, `--send`); `SNAP_FROM=<folder>` for frames that are on the laptop | ssh to the robot PC, or a folder of pictures |
 | Video of a recorded walk with the ladders drawn in, and the map picture | `tools/make_demo_video.sh out/bag/<name>` | an extracted bag |
+| Review on the phone: ladders of a walk-by in Telegram, override the verdict, send the simulated robot to a ladder | `tools/telegram_review.py --records out/walkby/<run>` (add `--sim` with `tools/click_to_go_sim.sh` running) | a walk-by output folder, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `.env` |
 | Is TF one tree? Replay a bag into our nodes and RViz | `tools/tf_tree_check.sh <bag> out/bag/<name> --rviz` | ROS 2 sourced |
 | Mapping and localisation numbers of recorded bags | `$PY tools/bag_nav_report.py out/bag/<name> ... --gaps 2 5 10` | extracted bags |
 | Label photo -> upright label crop | `$PY -m ssp.label_crop <photos> --out out/crops` | nothing else |
@@ -121,6 +122,22 @@ Where to read on: `DEMO.md` (the demo, command by command), `PROGRESS.md` (the l
 item, with every number and every skipped step), `HANDOVER.md` (running it on the robot), `NAV_REPORT.md`
 (navigation), `BAG_REPORT.md` (what the bags contain), `protocol/README.md` (rules, label reader, form).
 Examples: `out/examples/` (forms from the robot's frames and from photos, the TF tree, RViz pictures).
+
+## Review on the phone (Telegram)
+
+`tools/telegram_review.py` is a Telegram bot with buttons for the site manager: the ladders of one walk-by,
+each with its evidence photo, verdict and reasons, and four buttons: "Send robot there", "OK", "NOT OK",
+"Back". It answers only the chat id from `.env`.
+
+- **Robot motion from Telegram is simulation only.** With `--sim` the goal (1.5 m from the ladder, facing
+  it) goes to the simulated robot of `tools/click_to_go_sim.sh`; without `--sim` it is only printed. The
+  tool has no way to reach the real robot.
+- **The override is recorded and the robot's verdict is never deleted.** "OK" / "NOT OK" writes who, when,
+  the robot's verdict and the manager's into `override.json` of the ladder and into the record's remarks,
+  has the Java protocol write the form again (its result is still the robot's; the line
+  "Standort/Abteilung" says `Manuell gesetzt: ... | Roboter: ...`) and sends that one PDF.
+- Measured: 8 tests with a fake transport (`tests/test_telegram_review.py`); the goals of one bag's ladders
+  sent to the simulated robot without Telegram. Commands and what to press: `DEMO.md`, section 5.
 
 ## Parts of the repository
 
