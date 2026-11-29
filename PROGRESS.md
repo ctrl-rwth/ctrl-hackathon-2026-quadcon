@@ -961,8 +961,9 @@ Truth: `data/label_truth.json`. Each cell: what was read, or that it was not rea
 | all_20261128_214907, HACA ladder at the wall | 275 x 46 px at 0.62 m | not readable at this range | reader: marked unreadable, and wrote "Munk" (**wrong**, the label says HACA) | not readable at this range | not readable at this range | none found | PLEASE_CHECK |
 | all_20261128_214907, step stool | 199 x 47 px at 0.93 m | not asked | Tritt from our geometry | not asked | not asked | none found | PLEASE_CHECK |
 
-From what label length it works on the robot's camera: **read at 345, 363 and 370 px (camera 0.56 to 0.68 m from
-the label), not at 226, 257 and 275 x 46 px.** That agrees with the 370 px found on the phone photos. Per
+From what label length it works on the robot's camera: **read at 345, 363 and 370 px, not at 226, 257 and 275 x 46 px.**
+(The distances in the table are the walk-by's: robot to the ladder's position on the map, 0.56 to 0.68 m for
+the three that were read. They are not measured camera-to-label distances.) That agrees with the 370 px found on the phone photos. Per
 field on the three readable ones: maker 3 of 3, number of steps 3 of 3, empty grid 3 of 3 (so the verdict
 was right 3 of 3), sticker year 2 of 3 (one wrong), course id 1 of 3 (never wrong), article number 0 of 3
 (1062.003, 1042.008, 1042.008 for 1062.008), sticker serial number 0 of 3. Three readings of one label

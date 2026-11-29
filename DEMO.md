@@ -15,7 +15,8 @@ Check a shell before anything else: `ros2 topic list --no-daemon | grep -E "spor
 What has run on the real robot (28 Nov, state `demo-safe-0336`): scenario 1 completely, and scenario 2
 by hand (nudge, one camera frame, detector, German form, Telegram). `tools/snap_and_report.sh` replaces
 the hand steps of scenario 2 and has NOT run against the robot yet; scenario 3 has run on recorded bags;
-scenario 4 has only run in simulation.
+scenario 4 has only run in simulation (4.0, on 29 Nov) and, without motion, on a replay of a recorded bag
+(`tools/tf_tree_check.sh`: localiser, follower in dry mode and RViz; `out/examples/tf/`).
 
 Speed: the settings file allows 0.3 m/s and 0.5 rad/s (`config/nav.b2.yaml`); only 0.2 m/s has been
 measured on the robot. The remote control stays in a hand for every motion. Stop: Ctrl-C in the bridge's
@@ -44,16 +45,17 @@ terminal (it sends StopMove), or the remote control.
 
 What the form can show from one frame: the verdict, the DO NOT USE block (found by colour and shape, free),
 type and material and the checklist rows (paid visual checker), and the label only if it is in the frame
-at about 370 px length or more, which means the camera about 0.45 m in front of it.
+at about 350 px length or more and sharp, which on the recorded bags meant the robot about 0.6 m from the ladder
+and standing still.
 
 ## 3. Record a tour, copy, map, walk-by
 
 | Step | Shell | Command | Right when | If it fails |
 |---|---|---|---|---|
 | 3.1 Record while a person drives the robot around the ladders by remote control | [SENSOR] | `ros/record.sh tour_<n>` , Ctrl-C at the end | it lists `/scan_cloud`, the camera topics and `/imu/data` among the recorded topics | `/scan_cloud is not visible in this shell: not recording`: this is the robot shell; `source ros/env_sensors.sh` |
-| | | How to drive for a good result: each ladder whole in the picture from 1.5 to 2.5 m for a few seconds, then up to about 0.45 m in front of its label, stand still 2 s, then on | | |
+| | | How to drive for a good result: each ladder whole in the picture from 1.5 to 2.5 m for a few seconds, then up to about 0.6 m in front of its label, **stand still 2 s**, then on. Measured on four bags: the label was read at 345 to 376 px length (robot 0.56 to 0.68 m from the ladder's place on the map; that is our tracker's distance, not a measured camera-to-label distance) and not at 226 to 275 px; the longest crops of two tours were smeared by motion and useless | | |
 | 3.2 Copy the bag | [LAPTOP] | `scp -r <user>@<robot address>:<folder of the bag> bags_robot/ssp_bags/` | the folder holds `metadata.yaml` and the `.db3` file | a `.db3.zstd` file: unpack it first (`PROGRESS.md`, "the new bag", says how) |
-| 3.3 Frames, odometry, map, walk-by, one form per ladder (free) | [LAPTOP] | `tools/walk_by_bag.sh bags_robot/ssp_bags/tour_<n>` | ends with a summary: number of ladders, one PDF path per ladder under `out/walkby/tour_<n>/ladder_NN/pdf/`; the map picture is `out/bag/tour_<n>/map/top_view.png` | `REFUSED: ... jar`: `tools/rebuild_protocol_jar.sh` or `gradle -p protocol jar`. Fewer ladders than stand there: look for `not a ladder record` in the output. It takes about one minute per 100 frames on the laptop's GPU |
+| 3.3 Frames, odometry, map, walk-by, one form per ladder (free) | [LAPTOP] | `tools/walk_by_bag.sh bags_robot/ssp_bags/tour_<n>` | ends with a summary: number of ladders, one PDF path per ladder under `out/walkby/tour_<n>/ladder_NN/pdf/`; the map picture is `out/bag/tour_<n>/map/top_view.png` | `REFUSED: ... jar`: `tools/rebuild_protocol_jar.sh` or `gradle -p protocol jar`. Fewer ladders than stand there: look for `not a ladder record` in the output. More records than ladders: a track of 2 to 4 sightings at the image edge is a second record of a ladder (seen on all four bags); the pictures in `ladder_NN/photos/` show which. It takes about one minute per 100 frames on the laptop's GPU. Every ladder is finished at the end of the tour, with all the tour showed of it |
 | 3.4 The same with the paid checkers | [LAPTOP] | `set -a; . ./.env; set +a; tools/walk_by_bag.sh bags_robot/ssp_bags/tour_<n> --out out/walkby/tour_<n>_paid --paid` (add `--send` for Telegram) | at most two paid requests per ladder, 16 per run | as 2.4 |
 | 3.5 Video and map picture for the pitch | [LAPTOP] | `tools/make_demo_video.sh out/bag/tour_<n>` | `out/walkby/tour_<n>/demo/walk.mp4` and `map.png` | `tracks.json` missing: the walk-by of that folder is older than 29 Nov; run 3.3 again. Look at the video before showing it: a person the detector misses is not pixelated |
 
@@ -65,10 +67,10 @@ challenge lead. Until then this scenario runs only in simulation (4.0).
 
 | Step | Shell | Command | Right when | If it fails |
 |---|---|---|---|---|
-| 4.0 In simulation, no robot | [LAPTOP], ROS 2 sourced | `PYTHON=.venv/bin/python tools/click_to_go_sim.sh` | RViz opens with the map; click "2D Goal Pose" on the light floor: a green path appears and the yellow outline walks along it | no map in RViz: `out/click_sim/localize.log`; "could not build the map": kiss-icp is missing in that Python |
+| 4.0 In simulation, no robot | [LAPTOP], ROS 2 sourced | `PYTHON=.venv/bin/python tools/click_to_go_sim.sh` | RViz opens with the map; click "2D Goal Pose" on the light floor: a green path appears and the yellow outline walks along it (run on 29 Nov: a goal 2.95 m away reached in about 10 s at 0.3 m/s, a goal inside a box refused; `out/examples/click_to_go/rviz_sim.png`). "Camera" says "No Image": the simulated robot has no camera | no map in RViz: `out/click_sim/localize.log`; "could not build the map": kiss-icp is missing in that Python |
 | 4.1 A map of the room | [LAPTOP] | scenario 3.1 to 3.3 once; copy `out/bag/tour_<n>/map` to the robot PC | | |
 | 4.2 Shadow first: nothing is sent to the robot | one-domain shell | `ros2 launch ros/click_to_go.launch.py map:=<map folder> tf_topic:=/ssp/tf tf_static_topic:=/ssp/tf_static` | RViz: the map, the scan on the walls, the outline where the robot stands. The bridge says `SHADOW MODE`. A clicked goal draws a path and the bridge prints `would send: Move ...` | the scan does not lie on the walls: "2D Pose Estimate" where the robot really stands. Displays with "No transform": `ros/frames_node.py` is not running or the driver's `world` frame interferes (`HANDOVER.md`, "One TF tree") |
-| 4.3 Real: **free way, remote control in hand** | one-domain shell | the same command with `enable:=true` | the robot walks to the clicked goal at up to 0.3 m/s and stops by itself; it stops when something is within 0.70 m ahead | it does not move: read the follower's line in the terminal (`obstacle`, `localisation INVALID`, `turning first`). Ctrl-C ends everything; the bridge sends StopMove |
+| 4.3 Real: **free way, remote control in hand** | one-domain shell | the same command with `enable:=true` | the robot walks to the clicked goal at up to 0.3 m/s and stops by itself; it stops when something is within 0.70 m ahead | it does not move: read the follower's line in the terminal (`obstacle`, `localisation INVALID`, `turning first`). `localisation INVALID` for more than a few seconds: stop, and set the pose with "2D Pose Estimate" (the localiser finds its way back by itself only while the scan still fits the map near the last believed pose). Ctrl-C ends everything; the bridge sends StopMove |
 
 ## After the demo: what to send back
 

@@ -112,7 +112,9 @@ When replaying a bag the driver's transform is in the recording: `ros2 bag play 
 - On that walk the inspection label was at most 283 px long in the image; at 0.95 m it was 179 px, and the
   paid reader called it "not readable". The reader got the month right on phone photos from about 370 px,
   the free month-grid reader (`ssp/label_grid.py`) from about 400 px.
-- **Stand the camera about 0.45 m in front of the label, square to it, and stand still for 2 s.** With the
+- **Stand the camera about 0.45 m in front of the label, square to it, and stand still for 2 s.** (Later
+  bags, 29 Nov: read at 345 to 376 px with the robot 0.56 to 0.68 m from the ladder's place on the map; the
+  longest crops of two tours were smeared by motion and could not be read. Standing still matters most.) With the
   colour camera's focal length of 645.6 px (1280 x 720) and a label about 0.26 to 0.30 m long, 400 px
   means 0.42 to 0.48 m. CONFIRM on the robot: whether the image is sharp that close was not tested, and the
   depth image gives nothing nearer than about 0.52 m.
