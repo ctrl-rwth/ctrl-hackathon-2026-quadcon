@@ -317,8 +317,8 @@ class WalkBy:
         crop_name = None
         if full_name is not None:
             crop_name, entry["team_detector"] = self._team_crop(photos / full_name, box)
-            # 2b. Our tag check: the DO NOT USE block on a rail. A hit is a DEFECT on the hard row Z1
-            #     (ssp.tag_check.TAG_ITEM_ID): by the team's rules the ladder is then NOT_OK.
+            # 2b. Our tag check: the DO NOT USE block on a rail. A hit is a DEFECT on a hard row (Z4, or Z1
+            #     with a jar that has no Z4: java_protocol.tag_item_id): by the team's rule the ladder is NOT_OK.
             entry["do_not_use_block"] = self._tag_check(photos / full_name, box, extra_items)
         # 3. The team's two checkers: one paid call each, or what the calls would be.
         read_crop = labelcrop_name if crop is not None and crop.label_px[0] >= MIN_LABEL_READ_PX else None
@@ -352,21 +352,19 @@ class WalkBy:
         self.say("ladder: " + json.dumps(entry, ensure_ascii=False), flush=True)
 
     def _tag_check(self, photo: Path, box, extra_items: list[dict]) -> dict:
+        """The DO NOT USE block in the full view: inside the ladder's box and on a rail (ssp.tag_check)."""
         import cv2
         image = cv2.imread(str(photo))
         blocks = tag_check.find_blocks(image, box)
-        out = {"found": bool(blocks), "how": "ssp.tag_check: a block of the tag's colours inside the ladder's box (red face, or black face "
-                                             "with red rim and bright lettering); the words are not read",
-               "blocks": [{"box": list(t.box), "area_px": t.area_px, "face": t.face, "detail": t.detail} for t in blocks[:5]]}
+        out = {"found": bool(blocks), "how": "ssp.tag_check: a block of the tag's colours inside the ladder's box and on a rail "
+                                             "(red clip, black plate with bright lettering); the words are not read",
+               "blocks": [{"box": list(t.box), "area_px": t.area_px, "face": t.face, "rail_angle_deg": t.rail_angle_deg} for t in blocks[:5]]}
         if blocks:
-            first = next((t for t in blocks if t.face == "black"), blocks[0])
-            x0, y0, x1, y1 = first.box
-            m = max(x1 - x0, y1 - y0)
-            cut = image[max(0, y0 - m): y1 + m, max(0, x0 - m): x1 + m]
             name = photo.name.replace("_full.jpg", "_tag.jpg")
-            cv2.imwrite(str(photo.with_name(name)), cut, [cv2.IMWRITE_JPEG_QUALITY, 95])     # evidence: the block and its surroundings
-            out["photo"] = name
-            extra_items.append(tag_check.java_item(blocks, name))
+            # Evidence: the block and its surroundings, turned so that the rail lies flat and the words read left to right.
+            cv2.imwrite(str(photo.with_name(name)), tag_check.upright(image, blocks[0]), [cv2.IMWRITE_JPEG_QUALITY, 95])
+            out["photo"], out["row"] = name, java_protocol.tag_item_id()
+            extra_items.append(tag_check.java_item(blocks, name, item_id=out["row"]))
             self.say("  " + tag_check.note_for(blocks), flush=True)
         return out
 

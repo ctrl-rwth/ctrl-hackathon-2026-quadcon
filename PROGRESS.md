@@ -433,3 +433,49 @@ anything beyond these 8 photos; every photo was asked once, and the same questio
 differently the next time; the wording of version 3 was written after seeing p01, so p01 is not an
 independent test of it; `RAILS_NO_PATCH` stayed OK on the taped feet in every version. The switch back to
 the team's prompt is one argument: `WalkBy(..., visual_checker=ssp.visual_model.analyze_ladder)`.
+
+## After 02:00: three fixes asked for by Oguz (in his order, one commit each)
+
+### Fix 1 — DO NOT USE block: only inside a ladder box and on a rail; counted per box (02:44)
+
+`ssp/tag_check.py`, rewritten. What changed against the version of 01:36:
+- **Inside a ladder box:** only the box of the team's detector is searched. For the photos the boxes come
+  from the team's Grounding DINO ("a ladder.", 0.25): 88 boxes on the 73 photos, every photo has one
+  (`out/do_not_use/ladder_boxes.json`).
+- **On a rail** (`rail_through`): edges (Canny) around the block, straight pieces (Hough) that cross the
+  block's footprint, grouped by direction; the block counts if one direction has pieces reaching 0.4 block
+  lengths beyond it at both ends. The rail's direction is kept for the evidence cut.
+- **One block per clip:** every red region is a seed; the largest black region touching it is the plate
+  (compact, bright lettering inside); plate and seed are one box. Before, the red side and the plate of one
+  clip could be two boxes.
+- **Shape by convex hull** (80 % filled) instead of 60 % of the rotated rectangle, which a block seen at an
+  angle failed.
+- **A red side is plain:** red with bright lettering on it is dropped. That was the maker's red "STIER"
+  sticker on the rail of the platform ladder (d24, d32), which is on a rail and inside the box.
+
+**Per box, on the 73 photos** (judged by eye: `out/do_not_use/tag_sheet_after_0.jpg`, `_1.jpg`, and
+`zoom_second_boxes.jpg` for the photos with two boxes; "before" = commit 0e992b7, sheets `tag_sheet_0/1.jpg`):
+
+| | Boxes | True (on the block) | False | Second box on the same block | Blocks missed (of 53 photos that show one) |
+|---|---|---|---|---|---|
+| Before (whole image, no rail rule) | 54 | 47 | **6** | 1 (d08) | **6**: d09 d16 d19 d31 d39 d65 |
+| After (ladder box + rail + plain red) | 53 | **51** | **1** | 1 (d01) | **2**: d39 d65 |
+
+The six false boxes before: the red cabinet on the wall in d32, d42, d44 (now outside the ladder's box); the
+"STIER" sticker in d24 and d32 (now dropped as red with lettering); a person in a red jacket behind the
+ladder in d36. **The one false box left is that jacket in d36**: it is inside the ladder's box, plain red,
+compact, and the ladder's platform bar runs through it. On a phone photo I have nothing to separate it
+with; on the robot the depth image could (a thing behind the ladder is further away). Not written.
+Still missed: d39 (the plate touches a black pole in the picture and is one ragged region with it) and d65
+(the block is cut by the image border). d31, named in the instruction, is found now; d39 is not.
+The 20 photos without a block: 0 boxes, before and after.
+
+Tried and taken out again, so that it is not tried a third time: (a) a second pass with a lower black limit
+(25) for plates that merge with dark background: recovered neither d31 nor d39; (b) asking for one rail
+edge on either side of the block's centre: lost two true boxes (d08, d21) and did not remove the jacket.
+
+**Limits of these numbers:** the same 73 photos were used to set the limits and to count, so this is not a
+test on unseen data; I drew no ground-truth boxes, the judging is by eye on thumbnails and four zooms; phone
+photos, not the robot's camera. On the bag `all_20261128_214907` the walk-by found no block on any of its
+five ladders (run with the older version of this check).
+Tests: `tests/test_tag_check.py` (6), `tests/test_walkby.py` (12): 18 pass.

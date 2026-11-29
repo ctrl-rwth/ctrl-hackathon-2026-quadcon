@@ -205,13 +205,14 @@ def test_a_glimpse_does_not_finish_a_ladder(tmp_path):
 
 
 def label_picture(tag: bool = False) -> np.ndarray:
-    """A frame with an orange label (black header) on a grey rail inside the ladder box, RGB."""
-    bgr = np.full((360, 640, 3), 150, np.uint8)
-    bgr[60:260, 300:350] = (20, 110, 240)          # orange, BGR
-    bgr[60:85, 300:350] = (10, 10, 10)             # header
-    bgr[100:250:20, 306:344] = (10, 10, 10)        # print
+    """A frame with an orange label (black header) on a light rail inside the ladder box, RGB."""
+    bgr = np.full((360, 640, 3), 110, np.uint8)
+    bgr[:, 302:348] = 200                          # the rail: a light strip from top to bottom
+    bgr[12:212, 300:350] = (20, 110, 240)          # orange, BGR
+    bgr[12:37, 300:350] = (10, 10, 10)             # header
+    bgr[52:202:20, 306:344] = (10, 10, 10)         # print
     if tag:
-        bgr[285:330, 296:354] = (20, 20, 220)      # the plain red face of the block, wider than the rail
+        bgr[262:302, 294:356] = (20, 20, 220)      # the red side of the block, clipped around the rail: bare rail above and below it
     return cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
 
 
@@ -252,8 +253,10 @@ def test_the_do_not_use_block_takes_the_ladder_out_of_use_by_the_teams_rules(tmp
     (entry,) = w.finish()
     assert entry["do_not_use_block"]["found"] and (tmp_path / "ladder_01" / "photos" / entry["do_not_use_block"]["photo"]).is_file()
     sent = json.loads(next((tmp_path / "ladder_01" / "ladders").glob("*.json")).read_text())
-    (item,) = [i for i in sent["items"] if i["id"] == "RAILS_NO_PATCH"]
+    row = java_protocol.tag_item_id()             # Z4 with a jar built from this branch, else the fallback Z1
+    (item,) = [i for i in sent["items"] if i["id"] == row]
     assert item["finding"] == "DEFECT" and "DO NOT USE" in item["remark"] and item["photo"].endswith("_tag.jpg")
+    assert entry["do_not_use_block"]["row"] == row
     assert entry["verdict"] == "NOT_OK"                      # no paid call was needed: the Java rule for a hard defect
     results = json.loads((tmp_path / "ladder_01" / "results.json").read_text())["ladders"][0]
     assert any("DO NOT USE" in r["text"] for r in results["reasons"])
@@ -266,7 +269,8 @@ def test_without_the_block_nothing_is_reported_on_that_row(tmp_path):
         w.observe(Observation(f"t{k}", 10.0 + k, label_picture(tag=False), None, (500.0, 500.0, 320.0, 180.0), (0.2, 0.0, 0.0)))
     (entry,) = w.finish()
     sent = json.loads(next((tmp_path / "ladder_01" / "ladders").glob("*.json")).read_text())
-    assert not entry["do_not_use_block"]["found"] and not any(i["id"] == "RAILS_NO_PATCH" for i in sent.get("items", []))
+    assert not entry["do_not_use_block"]["found"]
+    assert not any(i["id"] in ("RAILS_NO_PATCH", "OUT_OF_USE_TAG") for i in sent.get("items", []))
     assert entry["verdict"] == "PLEASE_CHECK"
 
 
@@ -281,7 +285,7 @@ def test_a_tag_only_the_model_sees_is_a_doubt_and_not_a_defect(tmp_path):
         w.observe(Observation(f"t{k}", 10.0 + k, label_picture(tag=False), None, (500.0, 500.0, 320.0, 180.0), (5.0, 0.0, 0.0)))
     (entry,) = w.finish()
     sent = json.loads(next((tmp_path / "ladder_01" / "ladders").glob("*.json")).read_text())
-    assert not any(i["id"] == "RAILS_NO_PATCH" and i["finding"] == "DEFECT" for i in sent["items"])
+    assert not any(i["id"] in ("RAILS_NO_PATCH", "OUT_OF_USE_TAG") and i["finding"] == "DEFECT" for i in sent["items"])
     assert any("out-of-use tag" in n for n in sent["perception_notes"]) and entry["verdict"] == "PLEASE_CHECK"
 
 
@@ -295,7 +299,7 @@ def test_when_colour_and_model_agree_the_models_words_are_on_the_form(tmp_path):
         w.observe(Observation(f"t{k}", 10.0 + k, label_picture(tag=True), None, (500.0, 500.0, 320.0, 180.0), (5.0, 0.0, 0.0)))
     (entry,) = w.finish()
     sent = json.loads(next((tmp_path / "ladder_01" / "ladders").glob("*.json")).read_text())
-    (item,) = [i for i in sent["items"] if i["id"] == "RAILS_NO_PATCH" and i["finding"] == "DEFECT"]
+    (item,) = [i for i in sent["items"] if i["id"] == java_protocol.tag_item_id() and i["finding"] == "DEFECT"]
     assert 'Bildmodell: "DO NOT USE"' in item["remark"] and entry["verdict"] == "NOT_OK"
 
 

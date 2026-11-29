@@ -68,6 +68,29 @@ def find_jar() -> Path:
     return JAR
 
 
+_TAG_ROW: dict[tuple, str] = {}
+
+
+def tag_item_id() -> str:
+    """The checklist row a "DO NOT USE" tag is reported on: the row of its own (OUT_OF_USE_TAG,
+    "Z4") if this jar has it, otherwise the fallback Z1 (RAILS_NO_PATCH).
+
+    Z4 exists only in a jar built from branch oguz/nav (29 Nov); the team's own build does not
+    know it and would drop the observation. The jar is asked, not assumed: the name is looked
+    for in its CheckItem class. CONFIRM the row with Paul and Mara."""
+    from . import tag_check
+    key = (str(JAR), JAR.stat().st_mtime if JAR.is_file() else 0)
+    if key not in _TAG_ROW:
+        import zipfile
+        try:
+            with zipfile.ZipFile(JAR) as z:
+                known = tag_check.TAG_ITEM_ID.encode() in z.read("quadcon/protocol/model/CheckItem.class")
+        except (OSError, KeyError, zipfile.BadZipFile):
+            known = False
+        _TAG_ROW[key] = tag_check.TAG_ITEM_ID if known else tag_check.TAG_ITEM_FALLBACK
+    return _TAG_ROW[key]
+
+
 def _safe(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "_", name or "") or "ladder"
 

@@ -99,13 +99,11 @@ def main() -> int:
 
     # 2. The DO NOT USE block.
     blocks = tag_check.find_blocks(full_bgr, box)
-    info["do_not_use_block"] = {"found": bool(blocks), "blocks": [{"box": list(t.box), "face": t.face, "detail": t.detail} for t in blocks[:5]]}
+    info["do_not_use_block"] = {"found": bool(blocks), "blocks": [{"box": list(t.box), "face": t.face, "rail_angle_deg": t.rail_angle_deg} for t in blocks[:5]]}
     if blocks:
-        first = next((t for t in blocks if t.face == "black"), blocks[0])
-        x0, y0, x1, y1 = first.box
-        m = max(x1 - x0, y1 - y0)
-        cv2.imwrite(str(photos / "tag.jpg"), full_bgr[max(0, y0 - m): y1 + m, max(0, x0 - m): x1 + m], [cv2.IMWRITE_JPEG_QUALITY, 95])
-        extra_items.append(tag_check.java_item(blocks, "tag.jpg"))
+        cv2.imwrite(str(photos / "tag.jpg"), tag_check.upright(full_bgr, blocks[0]), [cv2.IMWRITE_JPEG_QUALITY, 95])
+        info["do_not_use_block"]["row"] = java_protocol.tag_item_id()
+        extra_items.append(tag_check.java_item(blocks, "tag.jpg", item_id=java_protocol.tag_item_id()))
 
     # 3. People pixelated outside the ladder's box, then the crop the checker looks at.
     shown = full_bgr
@@ -159,7 +157,7 @@ def main() -> int:
                                       "out_of_use_tag": {"finding": finding, "confidence": conf, "remark": remark}}
             if finding == "DEFECT":
                 if extra_items:      # colour and model agree: the model's words go into the remark
-                    extra_items[0] = tag_check.java_item(blocks, "tag.jpg", words=remark)
+                    extra_items[0] = tag_check.java_item(blocks, "tag.jpg", words=remark, item_id=java_protocol.tag_item_id())
                 else:                # the model alone is a doubt, not a defect (ssp/walkby.py says why)
                     notes.append(f"the visual checker reports an out-of-use tag (\"{remark[:80]}\") where the colour check "
                                  "found no block: not counted as a defect, look at the ladder")
