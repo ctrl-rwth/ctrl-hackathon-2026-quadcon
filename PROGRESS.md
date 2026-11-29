@@ -1152,3 +1152,40 @@ confidence for it. The walk-by now says in its entry when the form's name differ
 labels are right; in a label close-up there is no box (the detector has none there). I did not watch the
 whole video: **look at it for unpixelated people before it is shown.** The video is on the laptop only;
 the map picture and one frame are in `out/examples/maps/`.
+
+### C — part 3: a short whole patrol on s1, and what the contacts are (06:52)
+
+The first run was slow because of the viewer's recording (`view.rrd`), not the patrol: with `--no-rrd` the
+same patrol runs at about real time. `tools/full_patrol_sim.sh s1 out/patrol/full_s1_short --teach
+out/patrol/full_s1/teach --max-waypoints 80 --no-rrd`, 394 s on the wall clock, exit 0, report
+`out/patrol/full_s1_short/patrol_report.md`. Speed limits of `config/nav.patrol.yaml` (the simulated robot's,
+not the B2's 0.3 m/s file). Pose from the localiser on every scan, map built from the mapping drive.
+
+| | Short run: the first 80 of the taught waypoints of s1 |
+|---|---|
+| Taught waypoints reached | 80 of 80, never lost; 66.1 m driven, 394 s simulated (139 s on the route) |
+| Pose error against the simulator's truth | rms 0.022 m, max 0.066 m |
+| Ladders | 12 in the site; this short route passes some of them: 5 records, 4 of them a real ladder, 1 record without a ladder, 0 duplicates, 0 false OK, 0 NOT_OK on a sound ladder |
+| Stops by the follower | 12 for an obstacle in the stop zone, 7 legs given up after 5 s, 0 for a lost or stale pose |
+| **Contacts, simulator's disc of 0.42 m** | **19 (27 steps), all with two ladders: L11 (the ladder on the 14.4 cm pallet) and L8** |
+| **Contacts of the B2's outline (1.10 x 0.45 m), scored afterwards** | **4 (15 ticks), least clearance 0.00 m** |
+| Contacts with people | 0; no closest-distance-to-people number is logged by the run |
+| Label pictures | located 3, read 0 (the cropper found no label in the three label photos) |
+
+**Where the contacts happen** (events and `trajectory.csv` of the run): never on the taught route, always on
+the extra legs the patrol adds at a ladder (to the whole-ladder viewpoint at 1.5 m, to the label). At
+169.5 and 171.0 s the robot is turning through about 190 degrees almost on the spot next to a ladder; the
+B2's 1.10 m long outline sweeps what the simulator's disc does not. At 268 and from 371 s the follower
+reports "obstacle ... the nearest 0.00 m away": it is already touching when it first sees enough points.
+I did not prove the cause of those; what fits: L11 stands on a pallet 0.144 m high, and the map and the
+stop zone count a point as an obstacle only from 0.12 m above the floor, so a pallet shows 2.4 cm of itself.
+
+**Tried and not built: a turn guard** (no turn while something is inside the circle the body sweeps, radius
+0.60 to 0.65 m around the body centre). Measured first on the three real bags, counting obstacle points the
+way the follower does (`out/nav_real/turn_circle.py`): 3 or more points inside 0.65 m in 70 %, 77 % and 88 %
+of the scans (inside 0.60 m: 20 %, 23 %, 36 %); the third-nearest point is 0.61 to 0.63 m from the body
+centre in the median. That is the robot itself, outside the box the follower cuts out as "own returns".
+Such a guard would have refused most turns on the real robot. So: **no change to the follower tonight**;
+the contacts above stand as measured. Before the ladder legs are ever tried on the robot: a better mask of
+the robot's own returns, and a decision about low obstacles (pallets). The taught route and click-to-go do
+not use those legs.
