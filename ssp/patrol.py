@@ -239,7 +239,8 @@ class Patrol:
                     side, fwd = G._horizontal_axes(np.asarray(floor.normal, float))
                     facing = obs.pose[2] + math.atan2(float(m.normal_xyz @ side), float(m.normal_xyz @ fwd))
             s = Sighting(obs.name, obs.stamp, det.box, det.conf, position, rng, m,
-                         robot_xy=(obs.pose[0], obs.pose[1]) if obs.pose else None, facing=facing)
+                         robot_xy=(obs.pose[0], obs.pose[1]) if obs.pose else None, facing=facing,
+                         robot_yaw=obs.pose[2] if obs.pose else None)
             s.whole, s.sharpness, s.cut_sides = self.box_quality(obs.colour, det.box)
             if self.tracker.add(s) is not None:
                 out.append(s)

@@ -1,3 +1,4 @@
+import math
 """The kind of ladder from geometry, one record per two-sided ladder, the evidence photo."""
 import numpy as np
 
@@ -160,3 +161,22 @@ def test_a_wall_behind_the_top_makes_a_one_plane_ladder_leaning_and_free_standin
     for sighting in cut.sightings:
         sighting.whole, sighting.cut_sides = False, 1
     assert maptype.top_of(cut) is None and maptype.kind(cut, np.vstack([wall, feet_line]))[0] == "unknown"
+
+
+def test_one_box_where_two_were_expected_merges_a_step_ladder_with_its_unnamed_other_half():
+    """Second rule of merge_two_sided: 1.58 m apart (over STEP_MERGE_M), one track not seen to be
+    two-sided. Merged only when the camera looked at both places and boxed one."""
+    def looking(t, robot_xy, yaw):
+        for s in t.sightings:
+            s.robot_xy, s.robot_yaw = robot_xy, yaw
+        return t
+    TALL = G.Shape(a_frame=True, why="a second half behind the near one", width_low_m=0.5, back_gap_m=1.6)   # halves 1.6 m apart at the floor
+    half = looking(track(1, (1.9, -1.8), [TALL] * 4), (0.0, 0.0), -0.8)                 # two-sided: "step"
+    other = looking(track(2, (2.6, -0.4), [NOTHING] * 6), (0.0, 0.0), -0.4)             # "unknown"; the place of 1 is 22 deg off axis
+    assert math.dist(half.position, other.position) > STEP_MERGE_M
+    assert len(merge_two_sided([half, other])) == 1
+    away = looking(track(2, (2.6, -0.4), [NOTHING] * 6), (0.0, 0.0), 1.2)               # camera turned away from the place of 1 ...
+    half_away = looking(track(1, (1.9, -1.8), [TALL] * 4), (0.0, 0.0), -2.4)            # ... and from the place of 2
+    assert len(merge_two_sided([half_away, away])) == 2                                 # no frame had both places in view: not merged
+    no_pose = track(2, (2.6, -0.4), [NOTHING] * 6)                                      # no robot pose: the rule cannot fire
+    assert len(merge_two_sided([track(1, (1.9, -1.8), [TALL] * 4), no_pose])) == 2

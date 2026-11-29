@@ -26,6 +26,13 @@ STEP_MIN_VIEWS = 2          # views that must show two halves. CONFIRM
 LEAN_MIN_VIEWS = 3          # views that must show one half at a wall. CONFIRM
 STEP_MERGE_M = 1.5          # two tracks of one two-sided ladder are at most this far apart. CONFIRM
 MIN_SIGHTINGS = 3           # a track with fewer sightings is not reported as a ladder. CONFIRM
+# "One box where two were expected" (merge_two_sided, second rule). Set by reasoning before the
+# rule was run on a bag, and not changed afterwards:
+VIEW_HALF_DEG = 35.0        # a place this far from the optical axis is "in the picture". The colour camera
+                            # sees 45 deg to each side; 10 deg are left off because a ladder at the image
+                            # border is cut and may not get a box. CONFIRM
+SEEN_ALONE_MIN = 3          # frames in which one track got a box while the other one's place was in the
+                            # picture and got none. CONFIRM
 # A column, a door frame or a wall end: it measures vertical in every close view AND it is
 # narrow. Steepness alone is not enough: a two-sided ladder seen from the side also measures
 # vertical (the near pair of rails lies in a vertical plane), but there it is a metre wide. CONFIRM
@@ -47,6 +54,7 @@ class Sighting:
     whole: bool | None = None                    # the box lies inside the image by EVIDENCE_MARGIN_PX on every side
     sharpness: float | None = None               # variance of the Laplacian of the grey box: larger = sharper
     cut_sides: int | None = None                 # how many sides of the box are at the image border (0 = whole)
+    robot_yaw: float | None = None               # map direction (rad) the camera looked in for this sighting
 
 
 @dataclass
@@ -172,15 +180,47 @@ def pick_evidence(candidates: list[tuple[float, float, object]]):
     return max((c for c in candidates if c[0] >= EVIDENCE_SAME_SIZE * largest), key=lambda c: c[1])[2]
 
 
+def expected_in_view(a: Track, b: Track) -> int:
+    """In how many sightings of a the place of b was in the picture (within VIEW_HALF_DEG of the
+    optical axis and no further than MAX_RANGE_FOR_TRACK_M). Sightings without a robot pose do not count."""
+    n = 0
+    bx, by = b.position
+    for s in a.sightings:
+        if s.robot_xy is None or s.robot_yaw is None:
+            continue
+        dx, dy = bx - s.robot_xy[0], by - s.robot_xy[1]
+        off = abs((math.atan2(dy, dx) - s.robot_yaw + math.pi) % (2 * math.pi) - math.pi)
+        if math.hypot(dx, dy) <= MAX_RANGE_FOR_TRACK_M and math.degrees(off) <= VIEW_HALF_DEG:
+            n += 1
+    return n
+
+
 def merge_two_sided(tracks: list[Track], kind_of=None) -> list[Track]:
     """Two tracks of one two-sided ladder -> one. Seen from the front and from the side, a
     two-sided ladder's foot is put in two places further apart than the tracker's merge radius.
 
-    Merged if: both are of type "step", their positions are at most STEP_MERGE_M apart, their
-    footprints overlap, and no frame shows both (two ladders side by side are seen together in
-    some frame; one ladder never is). The larger track keeps its number.
-    Fails when: two step ladders stand within STEP_MERGE_M and are never in one picture (merged
-    into one: a ladder is lost), or one side's views do not show it to be two-sided (not merged)."""
+    Always required: the footprints overlap, and no frame shows both (two ladders side by side
+    are seen together in some frame; one ladder never is). Then one of two rules:
+
+    1. Both are of type "step" and their positions are at most STEP_MERGE_M apart.
+    2. One box where two were expected: one is "step", the other "step" or "unknown", and there
+       are at least SEEN_ALONE_MIN frames in which one of the two got a box while the place of
+       the other was in the picture and got none (expected_in_view). Two ladders standing there
+       would have been boxed together in some of those frames.
+       The first version asked for SEEN_ALONE_MIN frames in BOTH directions. On the bag it did
+       not merge: the duplicate track has 4 sightings (boxes cut by the image border), 1 of them
+       with the other place in view, against 47 of 49 the other way round. A duplicate is
+       typically the small track, so asking it for the evidence defeats the rule; one direction
+       is the evidence. This was changed after seeing those counts; the two numbers were not.
+       Why it was added (29 Nov): on the bag ladderWithSticker the tall two-sided ladder was two
+       records. Its halves stand 1.58 m apart at the floor (over STEP_MERGE_M, a guess that fits
+       a 2 m ladder), and one track showed both halves in only 1 of 14 views ("unknown").
+
+    The larger track keeps its number.
+    Fails when: two ladders stand within each other's footprint and the detector never boxes
+    both in one frame, e.g. one hides the other from every viewpoint of the walk (merged into
+    one: a ladder is lost); or one side's views do not show the ladder to be two-sided and the
+    walk has too few frames with both places in view (not merged: reported twice)."""
     out = [Track(t.track_id, list(t.sightings)) for t in tracks]
     merged = True
     while merged:
@@ -189,9 +229,15 @@ def merge_two_sided(tracks: list[Track], kind_of=None) -> list[Track]:
         pairs = sorted((math.dist(a.position, b.position), i, j) for i, a in enumerate(out) for j, b in enumerate(out) if i < j)
         for d, i, j in pairs:
             a, b = out[i], out[j]
-            if kinds[a.track_id] != "step" or kinds[b.track_id] != "step" or d > STEP_MERGE_M or d >= a.footprint_m() + b.footprint_m():
+            ka, kb = kinds[a.track_id], kinds[b.track_id]
+            if d >= a.footprint_m() + b.footprint_m():
                 continue
             if {s.frame for s in a.sightings} & {s.frame for s in b.sightings}:
+                continue
+            both_step_and_near = ka == "step" and kb == "step" and d <= STEP_MERGE_M
+            one_box_where_two_were_expected = ("step" in (ka, kb) and {ka, kb} <= {"step", "unknown"}
+                                               and max(expected_in_view(a, b), expected_in_view(b, a)) >= SEEN_ALONE_MIN)
+            if not (both_step_and_near or one_box_where_two_were_expected):
                 continue
             big, small = (a, b) if len(a.sightings) >= len(b.sightings) else (b, a)
             big.sightings.extend(small.sightings)
