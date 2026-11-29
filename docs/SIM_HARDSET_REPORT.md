@@ -61,6 +61,16 @@ fence, trestle, pallet, radiator or people (0 in H08, H10-H12, H18); shelf or bi
 (H06 -0.4, H07 -0.1 deg). The real false positives came largely from DINO, not run here (no CUDA). Lighting does
 not change the simulated depth, so H15-H17 test only the colour image.
 
+## After merging `oguz/nav` (2493288: kind of ladder before any angle check, one record per two-sided ladder)
+
+`evaluate.py --compare out/hardset/baseline out/hardset/after_oguz`: no angle on a ladder that does not lean any more
+(bag 32 -> 0, inspect 1 -> 0); in bag mode 11 standing ladders now typed correctly, 1 wrong (REG03 L10 multipurpose
+called `step`). But in bag mode the 32 leaning ladders lost their angle too (type stays `unknown` without a label),
+so "too steep / too flat" can no longer come from a bag; inspect mode keeps 29 of 31. Verdicts, duplicates (2), misses
+(7 of 72) and FALSE OK (0) unchanged. Autonomous patrol on H05 (`run_patrol.py --source sim --site H05`): 346 of 358
+waypoints, pose error 0.025 m RMS, ladder found, but the robot touched the two-sided stepladder 6 times while
+inspecting it and read no label. `kiss-icp` (needed for mapping) is in no requirements file.
+
 ## Remaining unrealism
 
 Camera at fixed poses, robot standing (kinematic, no gait, no navigation); close-ups placed from the ground truth;

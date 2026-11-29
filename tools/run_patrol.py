@@ -33,6 +33,7 @@ needs TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID. Build the Java protocol first:
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import datetime as dt
 import json
 import math
@@ -179,8 +180,19 @@ def run_sim(a, out: Path) -> dict:
         reader = CountedLabelReader(JavaLabelReader(reader, out / "label_reads", runs=a.label_runs, max_reads=reads),
                                     label_read_cost(a.label_runs))
     observer = fixtures.MockSiteObserver(a.seed) if site.fixtures else None
+    if a.route == "scan":                                  # more frames while scanning: a turn passes a ladder quickly
+        from ssp import coverage
+        mission_cfg = dataclasses.replace(mission_cfg, look_every_s=coverage.SCAN_LOOK_EVERY_S, look_after_deg=coverage.SCAN_LOOK_AFTER_DEG)
     m = mission.Mission(io, localizer, imu, planner, follower, patrol, reader, inspector, geometry, mission_cfg, observer, site.date)
-    route = mission.teach_waypoints(mission.centre_path(built.path, geometry), mission_cfg.waypoint_every_m, mission_cfg.waypoint_every_deg)
+    taught = mission.centre_path(built.path, geometry)
+    scan_stops = []
+    if a.route == "scan":                                  # a few stops that see every wall and obstacle once (ssp/coverage.py)
+        from ssp import coverage
+        scan_stops = coverage.plan_stops(built.grid, planner, taught[:, :2], tuple(taught[0, :2]))
+        route = coverage.route(planner, tuple(float(v) for v in taught[0]), scan_stops)
+    else:                                                  # the whole mapping drive again
+        route = mission.teach_waypoints(taught, mission_cfg.waypoint_every_m, mission_cfg.waypoint_every_deg,
+                                        spot_deg=mission_cfg.waypoint_spot_deg)
     if a.max_waypoints:
         route = route[:a.max_waypoints]
     # The view: saved as view.rrd in every run unless --no-rrd; --view also opens the window. It only reads.
@@ -269,6 +281,8 @@ def run_sim(a, out: Path) -> dict:
             "pose": "estimated: every scan registered against the built map (ssp/localize.py)" if a.pose == "estimated" else "simulator truth",
             "map": "built from the mapping drive (ssp/mapping.py)" if a.map == "built" else "site floor plan (not built from sensor data)",
             "detector": detector_name, "reader_calls": reader.calls, "inspector_calls": inspector.calls,
+            "route": a.route, "scan_stops": [{"x": round(st.x, 2), "y": round(st.y, 2), "headings_deg": [round(math.degrees(h)) for h in st.headings],
+                                              "new_cells": st.new_cells} for st in scan_stops],
             "vlm_image_calls": reader.calls if a.label_reader == "java" else 0, **stats,
             "pose_error_rms_m": position.get("rms"), "pose_error_max_m": position.get("max"),
             "moves_refused_by_the_simulator": io.refused, "collisions": collisions,
@@ -363,6 +377,8 @@ def main() -> int:
     ap.add_argument("--map", choices=("built", "floorplan"), default="built", help="sim: what is planned on")
     ap.add_argument("--teach", help="sim: folder of a mapping drive (tools/sim_teach.py), with map/ if built already; default <out>/teach")
     ap.add_argument("--config", help="sim: navigation settings (default: config/nav.yaml)")
+    ap.add_argument("--route", choices=("scan", "taught"), default="scan",
+                    help="sim: scan = a few stops that see every wall once (ssp/coverage.py); taught = walk the whole mapping drive again")
     ap.add_argument("--max-waypoints", type=int, default=0, help="sim: walk only the first N taught waypoints (a short try)")
     ap.add_argument("--disturb", help="sim: robustness case, e.g. delay, slow, fast, dead_band, slip, people, all, or a comma list (sim/disturb.py)")
     ap.add_argument("--view", action="store_true", help="sim: watch the run in Rerun (ssp/viz.py) while it goes")

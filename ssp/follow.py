@@ -123,6 +123,17 @@ class FollowerConfig:
     self_rear_m: float = 0.25        # ... to this far behind the LiDAR ...
     self_half_width_m: float = 0.33  # ... and this far to either side. Measured on the organisers' bag plus 0.05 m, see above. CONFIRM on a second recording
     stop_min_points: int = 3         # one stray return is not an obstacle; a shin at 0.7 m gives ten or more. CONFIRM
+    # Turning on the spot: the body's corners sweep round its centre. A turn is withheld if the
+    # B2's outline, grown by turn_margin_m, would pass over an obstacle point on the way to the
+    # heading asked for (checked every 3 deg). Unitree's data sheet: 1098 x 450 mm. CONFIRM
+    body_length_m: float = 1.098
+    body_width_m: float = 0.450
+    centre_behind_lidar_m: float = 0.34   # the body centre is this far behind the LiDAR (mission.Geometry.lidar_forward_m). CONFIRM
+    turn_margin_m: float = 0.05           # CONFIRM
+    # Backing off (Goal.backing): straight back over the ground just walked, which the LiDAR does not
+    # see any more; so slowly and only this far. CONFIRM with the supervisor before it runs on the robot
+    back_speed_mps: float = 0.10
+    back_max_m: float = 0.35
 
 
 @dataclass
@@ -131,6 +142,7 @@ class Goal:
     y: float
     yaw: float | None = None         # None: any heading will do
     tolerance_m: float | None = None # None: the config's arrive_m. Smaller only where the task needs it (reading a label)
+    backing: bool = False            # straight back, blind, slowly, at most back_max_m (Mission.back_off): no turn, no stop strip
 
 
 @dataclass
@@ -192,6 +204,43 @@ def points_in_stop_zone(points: np.ndarray, direction: tuple[float, float], leng
     return int(inside.sum()), float(along[inside].min()) if inside.any() else float("inf")
 
 
+def obstacle_mask(points: np.ndarray, config: FollowerConfig, lidar_height_m: float) -> np.ndarray:
+    """The points of a scan (LiDAR frame) that are obstacles and not the robot itself (as for the stop zone)."""
+    floor = floor_plane(points)
+    if floor is not None and abs(floor[1] - lidar_height_m) <= FLOOR_TOLERANCE_M:
+        keep = gridmap.obstacle_points(points, points @ floor[0] + floor[1])
+    else:
+        keep = gridmap.obstacle_points(points, points[:, 2] + lidar_height_m, gridmap.TILT_ALLOWANCE)
+    return keep & ~((points[:, 0] >= -config.self_rear_m) & (points[:, 0] <= config.self_front_m)
+                    & (np.abs(points[:, 1]) <= config.self_half_width_m))
+
+
+def turn_sweep_hits(points: np.ndarray, turn_rad: float, config: FollowerConfig, lidar_height_m: float) -> tuple[int, float]:
+    """(obstacle points the turning body would pass over, the first angle in degrees at which one is hit).
+    turn_rad: the signed turn still to make. The outline is the body's rectangle grown by turn_margin_m,
+    centred on the body centre; it is checked at every 3 deg of the turn."""
+    points = np.asarray(points, float).reshape(-1, 3)
+    points = points[np.isfinite(points).all(axis=1)]
+    if not len(points) or abs(turn_rad) < 1e-6:
+        return 0, float("nan")
+    keep = obstacle_mask(points, config, lidar_height_m)
+    hl, hw = config.body_length_m / 2 + config.turn_margin_m, config.body_width_m / 2 + config.turn_margin_m
+    px, py = points[keep, 0] + config.centre_behind_lidar_m, points[keep, 1]   # body-centre frame
+    near = np.hypot(px, py) <= math.hypot(hl, hw)
+    px, py = px[near], py[near]
+    if not len(px):
+        return 0, float("nan")
+    steps = max(1, int(math.ceil(abs(math.degrees(turn_rad)) / 3.0)))
+    for k in range(1, steps + 1):
+        a = turn_rad * k / steps                       # the body turned by a: a point is inside if, turned back by a, it is in the rectangle
+        c, s = math.cos(a), math.sin(a)
+        lx, ly = c * px + s * py, -s * px + c * py
+        inside = (np.abs(lx) <= hl) & (np.abs(ly) <= hw)
+        if inside.any():
+            return int(inside.sum()), math.degrees(a)
+    return 0, float("nan")
+
+
 class Follower:
     def __init__(self, config: FollowerConfig | None = None, limits: SpeedLimits | None = None, lidar_height_m: float = 0.72):
         """limits: the base's speed limits (the follower uses `speed_fraction` of them).
@@ -235,8 +284,22 @@ class Follower:
         scan_age = now - scan_stamp if scan is not None and scan_stamp is not None else float("inf")
         if not scan_age <= c.max_scan_age_s:
             return Command(stop=WATCHDOG, detail="watchdog: no LiDAR scan" + (f" for {scan_age:.2f} s" if math.isfinite(scan_age) else " yet"))
+        if goal.backing:                     # straight back, blind: slowly, no turn (Mission.back_off limits how far)
+            vx, vy, _, distance, _ = self.law(pose, Goal(goal.x, goal.y, None, goal.tolerance_m))
+            out = Command(distance_m=distance, yaw_error_deg=0.0)
+            if vx == 0.0 and vy == 0.0:
+                out.stop, out.detail = ARRIVED, f"backed off: {distance:.2f} m from the point"
+                return out
+            out.vx, out.vy = saturate(vx, vy, c.back_speed_mps, c.back_speed_mps)
+            return out
         vx, vy, wz, distance, e_yaw = self.law(pose, goal)
         out = Command(distance_m=distance, yaw_error_deg=math.degrees(e_yaw))
+        if wz != 0.0:                        # turning: would the body's corners pass over something?
+            n, at = turn_sweep_hits(scan, e_yaw, c, self.lidar_height_m)
+            if n >= c.stop_min_points:
+                out.stop = HELD
+                out.detail = out.held = f"turning would sweep the body over {n} LiDAR points, {at:+.0f} deg into the turn"
+                return out
         if vx == 0.0 and vy == 0.0 and wz == 0.0:
             out.stop, out.detail = ARRIVED, f"goal reached: {distance:.2f} m and {math.degrees(e_yaw):+.1f} deg off"
             return out

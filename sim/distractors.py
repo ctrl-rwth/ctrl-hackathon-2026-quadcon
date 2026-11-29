@@ -166,11 +166,147 @@ def _radiator(d: L.Box) -> str:
     return b.xml()
 
 
-BUILDERS = {"staircase": _staircase, "slatted_chair": _slatted_chair, "mesh_fence": _mesh_fence, "trestle": _trestle,
+def _pallet_base(b: _Body, sx: float, sy: float) -> float:
+    """A EUR pallet under a load: deck, three runners. Returns its height."""
+    b.box("pallet_deck", (0, 0, L.PALLET_H - 0.011), (sx / 2, sy / 2, 0.011), "wood")
+    for j, y in enumerate((-sy / 2 + 0.05, 0.0, sy / 2 - 0.05)):
+        b.box(f"pallet_runner{j}", (0, y, 0.06), (sx / 2, 0.05, 0.06), "wood")
+    return L.PALLET_H
+
+
+def _brick_stack(d: L.Box) -> str:
+    """Bricks on a pallet, in courses with gaps between them (DIN NF 240 x 115 x 71 mm)."""
+    sx, sy, sz = d.size
+    b = _Body(d)
+    z = _pallet_base(b, sx, sy)
+    nx, ny = int(sx // 0.245), int(sy // 0.12)
+    courses = int((sz - z) // 0.075)
+    for k in range(courses):
+        for i in range(nx):
+            for j in range(0, ny, 2):                     # every other row as one block: fewer geoms, same look
+                x = -sx / 2 + 0.1225 + i * 0.245
+                y = -sy / 2 + 0.06 + j * 0.12
+                b.box(f"brick{k}_{i}_{j}", (x, y + 0.06 * (j + 1 < ny), z + 0.0355 + k * 0.075),
+                      (0.12, 0.0575 * (2 if j + 1 < ny else 1), 0.0355), "brick")
+    b.box("strap", (0, 0, z + courses * 0.075 / 2), (0.006, sy / 2 + 0.004, courses * 0.075 / 2 + 0.004), "white")
+    return b.xml()
+
+
+def _cement_bags(d: L.Box) -> str:
+    """25 kg cement bags (about 60 x 40 x 12 cm) on a pallet, in a cross pattern."""
+    sx, sy, sz = d.size
+    b = _Body(d)
+    z = _pallet_base(b, sx, sy)
+    layers = int((sz - z) // 0.12)
+    for k in range(layers):
+        for i, x in enumerate((-sx / 4, sx / 4)):
+            for j, y in enumerate((-sy / 4, sy / 4)):
+                b.box(f"bag{k}_{i}{j}", (x, y, z + 0.06 + k * 0.12), (sx / 4 - 0.015, sy / 4 - 0.015, 0.055), "cement",
+                      euler=f"0 0 {(k % 2) * 3}")
+    return b.xml()
+
+
+def _ibc(d: L.Box) -> str:
+    """IBC container: white tank in a steel cage on a pallet."""
+    sx, sy, sz = d.size
+    b = _Body(d)
+    z = _pallet_base(b, sx, sy)
+    b.box("tank", (0, 0, (z + sz) / 2), (sx / 2 - 0.04, sy / 2 - 0.04, (sz - z) / 2 - 0.03), "tank")
+    for k in range(5):                                    # cage: horizontal and vertical tubes
+        zz = z + (k + 0.5) * (sz - z) / 5
+        for side in (1, -1):
+            b.bar(f"cage_x{k}{side}", (-sx / 2, side * sy / 2, zz), (sx / 2, side * sy / 2, zz), 0.012, "steel")
+            b.bar(f"cage_y{k}{side}", (side * sx / 2, -sy / 2, zz), (side * sx / 2, sy / 2, zz), 0.012, "steel")
+    for i, x in enumerate((-sx / 2, 0.0, sx / 2)):
+        for side in (1, -1):
+            b.bar(f"cage_v{i}{side}", (x, side * sy / 2, z), (x, side * sy / 2, sz), 0.012, "steel")
+    b.box("valve", (sx / 2 + 0.04, 0, z + 0.08), (0.04, 0.06, 0.05), "black")
+    return b.xml()
+
+
+def _cable_drum(d: L.Box) -> str:
+    """Wooden cable drum lying on its side (axis along y), with black cable wound on it."""
+    sx, sy, sz = d.size
+    b = _Body(d)
+    r = sz / 2
+    for side in (1, -1):
+        b.rows.append(f'<geom name="{d.name}/flange{side}" type="cylinder" size="{r:.4g} 0.025" pos="0 {side * (sy / 2 - 0.025):.4g} {r:.4g}" '
+                      f'euler="90 0 0" material="wood"/>')
+    b.rows.append(f'<geom name="{d.name}/cable" type="cylinder" size="{0.75 * r:.4g} {sy / 2 - 0.05:.4g}" pos="0 0 {r:.4g}" euler="90 0 0" material="black"/>')
+    return b.xml()
+
+
+def _wheelbarrow(d: L.Box) -> str:
+    """Wheelbarrow: tipped green tray, wheel in front (+x), two handles and legs at the rear."""
+    sx, sy, _ = d.size
+    b = _Body(d)
+    b.box("tray", (0.05, 0, 0.55), (0.38, sy / 2 - 0.02, 0.14), "green", euler="0 -8 0")
+    b.rows.append(f'<geom name="{d.name}/wheel" type="cylinder" size="0.19 0.045" pos="{sx / 2 - 0.19:.4g} 0 0.19" euler="90 0 0" material="black"/>')
+    for side in (1, -1):
+        b.bar(f"handle{side}", (sx / 2 - 0.2, side * 0.15, 0.25), (-sx / 2, side * 0.25, 0.62), 0.016, "steel")
+        b.bar(f"leg{side}", (-sx / 4, side * 0.2, 0.0), (-sx / 4, side * 0.2, 0.42), 0.014, "steel")
+    return b.xml()
+
+
+def _toolbox(d: L.Box) -> str:
+    sx, sy, sz = d.size
+    b = _Body(d)
+    b.box("box", (0, 0, sz / 2 - 0.03), (sx / 2, sy / 2, sz / 2 - 0.03), "toolred")
+    b.box("lid_band", (0, 0, sz - 0.07), (sx / 2 + 0.003, sy / 2 + 0.003, 0.01), "black")
+    b.bar("handle", (-sx / 4, 0, sz - 0.03), (sx / 4, 0, sz - 0.03), 0.012, "black")
+    return b.xml()
+
+
+def _cone(d: L.Box) -> str:
+    """Traffic cone: square black foot, orange cone of stacked cylinders, white reflective band."""
+    sx, _, sz = d.size
+    b = _Body(d)
+    b.box("foot", (0, 0, 0.015), (sx / 2, sx / 2, 0.015), "black")
+    n = 6
+    for k in range(n):
+        r = (sx / 2 - 0.04) * (1 - k / n) + 0.02
+        h = (sz - 0.03) / n
+        mat = "white" if k == 3 else "orange"
+        b.rows.append(f'<geom name="{d.name}/cone{k}" type="cylinder" size="{r:.4g} {h / 2:.4g}" pos="0 0 {0.03 + h * (k + 0.5):.4g}" material="{mat}"/>')
+    return b.xml()
+
+
+def _barrier(d: L.Box) -> str:
+    """Yellow-and-black barrier board on two feet (the board along y)."""
+    _, sy, sz = d.size
+    b = _Body(d)
+    n = 8
+    for k in range(n):
+        y = -sy / 2 + (k + 0.5) * sy / n
+        b.box(f"board{k}", (0, y, sz - 0.12), (0.02, sy / (2 * n), 0.1), "yellow" if k % 2 == 0 else "black")
+    for side in (1, -1):
+        b.bar(f"post{side}", (0, side * (sy / 2 - 0.1), 0.05), (0, side * (sy / 2 - 0.1), sz), 0.02, "steel")
+        b.box(f"foot{side}", (0, side * (sy / 2 - 0.1), 0.04), (0.25, 0.08, 0.04), "black")
+    return b.xml()
+
+
+def _formwork(d: L.Box) -> str:
+    """Formwork panels (yellow framed plywood) leaning against a wall: the wall is at -x."""
+    sx, sy, sz = d.size
+    b = _Body(d)
+    tilt = math.degrees(math.atan2(sx - 0.03, sz))
+    for k in range(3):
+        y = -sy / 2 + (k + 0.5) * sy / 3
+        b.box(f"panel{k}", ((sx - 0.03) / 2 - 0.02 * k, y, sz / 2), (0.011, sy / 6 - 0.02, sz / 2), "formwork",
+              euler=f"0 {-tilt:.4g} 0")
+    return b.xml()
+
+
+BUILDERS = {"brick_stack": _brick_stack, "cement_bags": _cement_bags, "ibc": _ibc, "cable_drum": _cable_drum,
+            "wheelbarrow": _wheelbarrow, "toolbox": _toolbox, "cone": _cone, "site_barrier": _barrier, "formwork": _formwork,
+            "staircase": _staircase, "slatted_chair": _slatted_chair, "mesh_fence": _mesh_fence, "trestle": _trestle,
             "pallet_on_edge": _pallet_on_edge, "radiator": _radiator}
 # Every kind of distractor, with its size (front depth x, width y, height z) in its own frame.
 # The older kinds of sim/scene.py have their LENGTH along x: `along_wall_yaw` turns them.
-SIZES = {"shelf": (1.0, 0.4, 1.8), "scaffold": (1.2, 0.1, 2.0), "railing": (1.5, 0.06, 1.0),
+SIZES = {"brick_stack": (1.2, 0.8, 0.144 + 8 * 0.075), "cement_bags": (1.2, 0.8, 0.144 + 5 * 0.12),   # CONFIRM all of these
+         "ibc": (1.2, 1.0, 1.16), "cable_drum": (0.9, 0.6, 0.9), "wheelbarrow": (1.4, 0.65, 0.7), "toolbox": (0.6, 0.3, 0.35),
+         "cone": (0.38, 0.38, 0.75), "site_barrier": (0.5, 2.0, 1.0), "formwork": (0.45, 2.4, 2.5),
+         "shelf": (1.0, 0.4, 1.8), "scaffold": (1.2, 0.1, 2.0), "railing": (1.5, 0.06, 1.0),
          "mesh_fence": FENCE_SIZE, "trestle": TRESTLE_SIZE, "pallet_on_edge": PALLET_EDGE_SIZE, "radiator": RADIATOR_SIZE,
          "slatted_chair": (0.45, 0.45, CHAIR_BACK_M), "staircase": (10 * STAIR_TREAD_M, STAIR_WIDTH_M, 10 * STAIR_RISER_M)}
 LENGTH_ALONG_X = ("shelf", "scaffold", "railing")

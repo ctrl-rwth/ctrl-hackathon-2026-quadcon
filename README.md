@@ -305,6 +305,25 @@ without changing `sim/` or `ssp/`:
 
 ## Simulation: MuJoCo mock site
 
+**Quick start** (one command per step; it picks the Python that has what the step needs,
+`mjpython` for windows on a Mac, the YOLO weights, and opens the results):
+
+```bash
+python tools/sim.py view                 # the construction site: every ladder with its truth, and a top view
+python tools/sim.py drive                # drive the B2 yourself: arrows (each press adds a step), ENTER stop, - / = zoom
+python tools/sim.py patrol --watch       # mapping drive, then the robot scans and inspects on its own (live in Rerun)
+python tools/sim.py bench                # scan time, ladders found, contacts of the B2's outline, FALSE OK
+python tools/sim.py sites                # other sites: default, s1..s5, the hard set H04..H18
+```
+
+`construction` (`sim/construction.py`) is a 16 x 12 m concrete shell with a side room, a stair,
+18 ladders (every kind, state and set-up fault of the other sites), 18 things that are not
+ladders (brick stack, IBC, cable drum, fence, scaffold, staircase, ...) and two walking workers.
+The patrol walks a **scan route** (`ssp/coverage.py`): a few stops from which the camera sees every
+wall and obstacle of the map once, instead of the whole mapping drive again; `--route taught`
+walks the mapping drive as before. Measured results and what they cost: `docs/SIM_HARDSET_REPORT.md`.
+Patrol and bench need `pip install -r requirements-sim.txt -r requirements-vision.txt`.
+
 The organisers' simulation only makes the B2 stand. `sim/` is our own mock site for testing the
 pipeline before a bag exists: a 10 x 10 m hall with columns, big bags, a partition and pallets,
 plus a corridor and two rooms, and eight ladders that cover every state in the brief.

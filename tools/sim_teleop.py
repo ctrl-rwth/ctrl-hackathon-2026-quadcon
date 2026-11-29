@@ -207,6 +207,9 @@ def make_robot(name: str) -> SimRobot:
     if name == "default":
         return SimRobot()
     build = ROOT / "out" / "sim" / f"build_{name.replace(':', '_')}"
+    if name == "construction":                          # its two workers walk
+        from sim import construction
+        return SimRobot(site=construction.construction_site(), build_dir=build, people=list(construction.walkers()))
     if name.split()[0].upper() in hardset.NAMES:
         hs = hardset.get(name)
         return SimRobot(site=hs.site, build_dir=build, people=list(hs.walkers))
