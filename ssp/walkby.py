@@ -321,6 +321,9 @@ class WalkBy:
         photos.mkdir(parents=True, exist_ok=True)
         entry = {"number": number, "tracks": sorted({g.track_id for g in parts}), "closed": why, "sightings": len(track.sightings),
                  "nearest_m": None if nearest is None else round(nearest, 2), "type": record.ladder_type, "folder": str(folder)}
+        # For planning the next recording: was the ladder ever whole in the picture from the distance a full view wants?
+        ranges = sorted(round(s.range_m, 2) for s in track.sightings if s.whole and s.range_m is not None and 1.5 <= s.range_m <= 2.5)
+        entry["whole_views_from_1.5_to_2.5_m"] = {"count": len(ranges), "ranges_m": ranges[:1] + ranges[-1:] if ranges else []}
         notes = list(record.reasons)
 
         # 1. The two images, people pixelated, saved. Nothing else of this ladder is kept.
