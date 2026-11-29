@@ -113,7 +113,9 @@ def test_two_images_are_kept_and_the_ladder_is_closed_once_three_seconds_after_i
     assert f.full.frame == "f2" and f.label.frame == "near_sharp" and not f.closed and not w.ladders
     w.observe(obs("later", 17.4))                                            # 2.9 s after it was last in view: still open
     assert not f.closed
-    w.observe(obs("gone", 17.6))                                             # 3.1 s
+    w.observe(obs("still_near", 17.6))                                       # 3.1 s, but the robot is 2 m from it: the label may still come
+    assert not f.closed
+    w.observe(obs("gone", 17.7, pose=(-1.0, 0.0, 0.0)))                      # 3 m away and not seen for 3.2 s: finished
     assert f.closed and len(w.ladders) == 1
     entry = w.ladders[0]
     assert entry["full_view"]["photo"] == "f2_full.jpg" and entry["full_view"]["range_m"] == 1.8
@@ -199,19 +201,20 @@ def test_a_glimpse_does_not_finish_a_ladder(tmp_path):
     for k in range(5):                                     # the real pass
         patrol.see(f"p{k}", 1, (2.0, 0.0), 1.6, conf=0.9, sharp=300.0)
         w.observe(obs(f"p{k}", 26.0 + 0.1 * k))
-    w.observe(obs("gone", 30.0))
+    w.observe(obs("gone", 30.0, pose=(-1.0, 0.0, 0.0)))    # walked on: 3 m away
     assert w.files[1].closed and len(w.ladders) == 1 and w.ladders[0]["sightings"] == 7
     assert w.ladders[0]["full_view"]["photo"].startswith("p")       # taken from the real pass
 
 
 def label_picture(tag: bool = False) -> np.ndarray:
-    """A frame with an orange label (black header) on a grey rail inside the ladder box, RGB."""
-    bgr = np.full((360, 640, 3), 150, np.uint8)
-    bgr[60:260, 300:350] = (20, 110, 240)          # orange, BGR
-    bgr[60:85, 300:350] = (10, 10, 10)             # header
-    bgr[100:250:20, 306:344] = (10, 10, 10)        # print
+    """A frame with an orange label (black header) on a light rail inside the ladder box, RGB."""
+    bgr = np.full((360, 640, 3), 110, np.uint8)
+    bgr[:, 302:348] = 200                          # the rail: a light strip from top to bottom
+    bgr[12:212, 300:350] = (20, 110, 240)          # orange, BGR
+    bgr[12:37, 300:350] = (10, 10, 10)             # header
+    bgr[52:202:20, 306:344] = (10, 10, 10)         # print
     if tag:
-        bgr[285:330, 296:354] = (20, 20, 220)      # the plain red face of the block, wider than the rail
+        bgr[262:302, 294:356] = (20, 20, 220)      # the red side of the block, clipped around the rail: bare rail above and below it
     return cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
 
 
@@ -252,11 +255,31 @@ def test_the_do_not_use_block_takes_the_ladder_out_of_use_by_the_teams_rules(tmp
     (entry,) = w.finish()
     assert entry["do_not_use_block"]["found"] and (tmp_path / "ladder_01" / "photos" / entry["do_not_use_block"]["photo"]).is_file()
     sent = json.loads(next((tmp_path / "ladder_01" / "ladders").glob("*.json")).read_text())
-    (item,) = [i for i in sent["items"] if i["id"] == "RAILS_NO_PATCH"]
+    row = java_protocol.tag_item_id()             # Z4 with a jar built from this branch, else the fallback Z1
+    (item,) = [i for i in sent["items"] if i["id"] == row]
     assert item["finding"] == "DEFECT" and "DO NOT USE" in item["remark"] and item["photo"].endswith("_tag.jpg")
+    assert entry["do_not_use_block"]["row"] == row
     assert entry["verdict"] == "NOT_OK"                      # no paid call was needed: the Java rule for a hard defect
     results = json.loads((tmp_path / "ladder_01" / "results.json").read_text())["ladders"][0]
     assert any("DO NOT USE" in r["text"] for r in results["reasons"])
+
+
+def test_a_block_of_the_tags_colours_on_a_person_is_not_a_tag(tmp_path):
+    """Bag all_20261128_214907: a dark red pullover in the ladder's box, in front of a rail, was "a tag"."""
+    class SeesAPerson(Pixelator):
+        def boxes(self, rgb):
+            return [(250.0, 200.0, 400.0, 360.0)]             # a person where the red block is
+    patrol, w, _ = walk(tmp_path, label_reader=never, visual_checker=never)
+    patrol.anonymiser = SeesAPerson()
+    for k in range(3):
+        patrol.see(f"t{k}", 1, (2.0, 0.0), 1.8)
+        w.observe(Observation(f"t{k}", 10.0 + k, label_picture(tag=True), None, (500.0, 500.0, 320.0, 180.0), (0.2, 0.0, 0.0)))
+    (entry,) = w.finish()
+    assert not entry["do_not_use_block"]["found"] and entry["do_not_use_block"]["not_counted_on_a_person"]
+    assert entry["verdict"] == "PLEASE_CHECK"
+    sent = json.loads(next((tmp_path / "ladder_01" / "ladders").glob("*.json")).read_text())
+    assert not [i for i in sent.get("items", []) if i["id"] == java_protocol.tag_item_id() and i["finding"] == "DEFECT"]
+    assert "on a person" in json.dumps(sent)                  # the form says why
 
 
 def test_without_the_block_nothing_is_reported_on_that_row(tmp_path):
@@ -266,7 +289,8 @@ def test_without_the_block_nothing_is_reported_on_that_row(tmp_path):
         w.observe(Observation(f"t{k}", 10.0 + k, label_picture(tag=False), None, (500.0, 500.0, 320.0, 180.0), (0.2, 0.0, 0.0)))
     (entry,) = w.finish()
     sent = json.loads(next((tmp_path / "ladder_01" / "ladders").glob("*.json")).read_text())
-    assert not entry["do_not_use_block"]["found"] and not any(i["id"] == "RAILS_NO_PATCH" for i in sent.get("items", []))
+    assert not entry["do_not_use_block"]["found"]
+    assert not any(i["id"] in ("RAILS_NO_PATCH", "OUT_OF_USE_TAG") for i in sent.get("items", []))
     assert entry["verdict"] == "PLEASE_CHECK"
 
 
@@ -281,7 +305,7 @@ def test_a_tag_only_the_model_sees_is_a_doubt_and_not_a_defect(tmp_path):
         w.observe(Observation(f"t{k}", 10.0 + k, label_picture(tag=False), None, (500.0, 500.0, 320.0, 180.0), (5.0, 0.0, 0.0)))
     (entry,) = w.finish()
     sent = json.loads(next((tmp_path / "ladder_01" / "ladders").glob("*.json")).read_text())
-    assert not any(i["id"] == "RAILS_NO_PATCH" and i["finding"] == "DEFECT" for i in sent["items"])
+    assert not any(i["id"] in ("RAILS_NO_PATCH", "OUT_OF_USE_TAG") and i["finding"] == "DEFECT" for i in sent["items"])
     assert any("out-of-use tag" in n for n in sent["perception_notes"]) and entry["verdict"] == "PLEASE_CHECK"
 
 
@@ -295,7 +319,7 @@ def test_when_colour_and_model_agree_the_models_words_are_on_the_form(tmp_path):
         w.observe(Observation(f"t{k}", 10.0 + k, label_picture(tag=True), None, (500.0, 500.0, 320.0, 180.0), (5.0, 0.0, 0.0)))
     (entry,) = w.finish()
     sent = json.loads(next((tmp_path / "ladder_01" / "ladders").glob("*.json")).read_text())
-    (item,) = [i for i in sent["items"] if i["id"] == "RAILS_NO_PATCH" and i["finding"] == "DEFECT"]
+    (item,) = [i for i in sent["items"] if i["id"] == java_protocol.tag_item_id() and i["finding"] == "DEFECT"]
     assert 'Bildmodell: "DO NOT USE"' in item["remark"] and entry["verdict"] == "NOT_OK"
 
 
@@ -310,10 +334,82 @@ def test_pixelation_leaves_the_ladder_box_sharp():
     assert (blur_regions(rgb, [], keep=[ladder]) == rgb).all()         # nobody there: nothing touched
 
 
-def test_of_the_longest_label_crops_the_sharpest_goes_to_the_reader():
+def test_the_label_crop_with_the_most_detail_at_the_readers_size_goes_to_the_reader():
     f = walkby.LadderFile(1)
     blank = np.zeros((10, 4, 3), np.uint8)
-    f.crops = [walkby.Kept("smeared", blank, 280.0, 1.0, sharpness=20.0), walkby.Kept("sharp", blank, 262.0, 1.1, sharpness=300.0),
-               walkby.Kept("small", blank, 150.0, 2.0, sharpness=900.0)]
-    assert f.crop.frame == "sharp"            # 262 >= 0.9 * 280 and sharper; 150 px is too short to compete
+    f.crops = [walkby.Kept("longest_but_smeared", blank, 410.0, 0.6, sharpness=83.0), walkby.Kept("sharp", blank, 355.0, 0.6, sharpness=390.0),
+               walkby.Kept("small", blank, 150.0, 2.0, sharpness=60.0)]
+    assert f.crop.frame == "sharp"
     assert walkby.LadderFile(2).crop is None
+
+
+def test_a_label_seen_from_close_goes_to_the_ladder_that_stands_in_that_direction(tmp_path):
+    """Standing in front of the label the detector has no box and the ladder is further than 1 m from the
+    robot's reference point: the crop used to be given to nobody."""
+    patrol, w, _ = walk(tmp_path, label_reader=never, visual_checker=never)
+    blank = picture(1)
+    for k in range(3):
+        patrol.see(f"far{k}", 1, (3.0, 0.0), 2.0)
+        w.observe(Observation(f"far{k}", 10.0 + k, blank, None, (500.0, 500.0, 320.0, 180.0), (1.0, 0.0, 0.0)))
+    w.observe(Observation("close", 13.0, label_picture(), None, (500.0, 500.0, 320.0, 180.0), (1.6, 0.0, 0.0)))   # 1.4 m from its position, no box
+    w.observe(Observation("away", 13.5, label_picture(), None, (500.0, 500.0, 320.0, 180.0), (1.6, 0.0, 1.6)))    # looking 90 degrees away: not this ladder
+    f = w.files[1]
+    assert [k.frame for k in f.crops] == ["close"] and f.crop.label_px[0] >= 190
+    (entry,) = w.finish()
+    assert entry["label_crop"]["photo"] == "close_labelcrop.jpg" and entry["label_crop"]["range_m"] == 1.4
+
+
+def test_a_ladder_whose_tracks_were_merged_after_its_report_is_not_reported_again(tmp_path):
+    """The first report is filed under one track; later the tracker joins that track into another
+    one, whose number is different. It is still the same ladder."""
+    patrol, w, said = walk(tmp_path, label_reader=never, visual_checker=never)
+    for k in range(6):
+        patrol.see(f"a{k}", 2, (2.0, 0.0), 1.8)
+        w.observe(obs(f"a{k}", 10.0 + 0.1 * k))
+    w.observe(obs("left", 20.0, pose=(-3.0, 0.0, 0.0)))                      # reported as ladder 1, under track 2
+    assert len(w.ladders) == 1 and w.reported[2] == 1
+    for k in range(8):
+        patrol.see(f"b{k}", 1, (2.3, 0.4), 1.8)                              # a second track of the same ladder, the larger one
+        w.observe(obs(f"b{k}", 30.0 + 0.1 * k))
+    joined = Track(1, patrol.tracker.tracks[1].sightings + patrol.tracker.tracks[0].sightings)
+    joined.merged_from = [2]
+    patrol.tracks = lambda: [joined]                                         # what ssp.tracker.merge_two_sided hands back
+    patrol.records = lambda location="": [LadderRecord("UNIDENTIFIED-1", position_map=(2.3, 0.4))]
+    assert w.finish() == w.ladders and len(w.ladders) == 1
+    assert "the same ladder as number 1" in w.files[1].result["why"]
+
+
+def test_a_label_seen_before_its_ladder_was_ever_boxed_is_given_to_it_afterwards(tmp_path):
+    """On tour3 the robot looked at labels of 350 to 381 px before the detector had boxed that ladder."""
+    patrol, w, _ = walk(tmp_path, label_reader=never, visual_checker=never)
+    w.observe(Observation("label_first", 5.0, label_picture(), None, (500.0, 500.0, 320.0, 180.0), (1.6, 0.0, 0.0)))   # no ladder known yet
+    assert len(w.orphans) == 1 and not w.files
+    blank = picture(1)
+    for k in range(3):
+        patrol.see(f"box{k}", 1, (3.0, 0.0), 2.0)                       # then the ladder is boxed, 1.4 m ahead of where the label was seen
+        w.observe(Observation(f"box{k}", 10.0 + k, blank, None, (500.0, 500.0, 320.0, 180.0), (1.0, 0.0, 0.0)))
+    (entry,) = w.finish()
+    assert entry["label_crop"]["photo"] == "label_first_labelcrop.jpg" and entry["label_crop"]["range_m"] == 1.4 and not w.orphans
+    # A label seen in another direction stays without an owner.
+    patrol2, w2, _ = walk(tmp_path / "b", label_reader=never, visual_checker=never)
+    w2.observe(Observation("elsewhere", 5.0, label_picture(), None, (500.0, 500.0, 320.0, 180.0), (1.6, 0.0, 1.6)))
+    for k in range(3):
+        patrol2.see(f"box{k}", 1, (3.0, 0.0), 2.0)
+        w2.observe(Observation(f"box{k}", 10.0 + k, blank, None, (500.0, 500.0, 320.0, 180.0), (1.0, 0.0, 0.0)))
+    (entry2,) = w2.finish()
+    assert entry2["label_crop"] is None and len(w2.orphans) == 1
+
+
+def test_for_a_recorded_tour_a_ladder_is_finished_only_at_the_end_and_gets_the_label_seen_later(tmp_path):
+    """tour3: seen from 2.65 m, reported when the robot turned away, its label in view from 0.5 m 20 s later."""
+    patrol = ScriptedPatrol(tmp_path, Pixelator())
+    w = walkby.WalkBy(patrol, TODAY, site="hall", say=lambda *a, **k: None, label_reader=never, visual_checker=never,
+                      team_detector=lambda image: [((190.0, 30.0, 450.0, 340.0), 0.7)], report_at_end=True)
+    for k in range(6):
+        patrol.see(f"far{k}", 1, (4.0, 0.0), 2.7)
+        w.observe(obs(f"far{k}", 10.0 + 0.3 * k, pose=(1.3, 0.0, 0.0), seed=k))
+    w.observe(obs("away", 30.0, pose=(0.0, 0.0, 3.0)))                           # long after, far away, looking elsewhere
+    assert not w.ladders                                                          # a live walk would have reported it here
+    w.observe(Observation("label_later", 50.0, label_picture(), None, (500.0, 500.0, 320.0, 180.0), (3.4, 0.0, 0.0)))   # 0.6 m in front of it
+    (entry,) = w.finish()
+    assert entry["label_crop"]["photo"] == "label_later_labelcrop.jpg"

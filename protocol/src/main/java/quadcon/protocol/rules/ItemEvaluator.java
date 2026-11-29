@@ -39,7 +39,8 @@ public final class ItemEvaluator {
             }
         }
         if (applicability == Applicability.NOT_APPLICABLE) {
-            return ItemResult.notApplicable(item, "trifft auf diesen Leitertyp nicht zu");
+            return ItemResult.notApplicable(item, item.applies() == quadcon.protocol.model.Applies.REPORTED_ONLY
+                    ? "von der Erkennung nicht gemeldet" : "trifft auf diesen Leitertyp nicht zu");
         }
         // A suspected defect is not hidden behind "type unknown": otherwise an unknown type could
         // turn a suspicion into a mere hint (found 29 Nov on ladder 123, fittings 0.65).

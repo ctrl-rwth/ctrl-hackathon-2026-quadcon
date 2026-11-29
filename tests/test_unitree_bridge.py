@@ -53,7 +53,7 @@ def test_commands_are_clipped_to_the_caps_and_the_caps_cannot_be_set_high():
     adapter.on_twist(5.0, -5.0, 9.0)
     adapter.tick()
     assert json.loads(robot.requests[0].parameter) == {"x": 0.2, "y": -0.2, "z": 0.3}
-    with pytest.raises(ValueError, match="at most 0.5 m/s"):
+    with pytest.raises(ValueError, match="at most 1.0 m/s"):
         BridgeConfig(max_vx=2.0)
     with pytest.raises(ValueError):
         BridgeConfig(max_wz=3.0)
@@ -158,8 +158,8 @@ def test_the_follower_may_not_be_faster_than_the_bridge():
     settings = navconfig.load(ROOT / "config" / "nav.b2.yaml")
     ros_cfg, caps = navconfig.section(settings, "ros", core.RosConfig), navconfig.section(settings, "unitree", BridgeConfig)
     assert core.check_follower_within_bridge(ros_cfg, caps) is None and ros_cfg.command_topic == caps.cmd_topic == "/cmd_vel"
-    ros_cfg.max_vx = 0.6
-    assert "0.60" in core.check_follower_within_bridge(ros_cfg, caps)
+    ros_cfg.max_vx = 1.2                                        # above the bridge's cap of 1.0 (0.2 until 29 Nov)
+    assert "1.20" in core.check_follower_within_bridge(ros_cfg, caps)
 
 
 # ------------------------------------------------------------------ the real nodes, if ROS is here

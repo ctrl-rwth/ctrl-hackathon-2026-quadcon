@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "inspected_at": "2026-11-29T04:27:31+01:00",
+  "label": {
+    "photo": "out/walkby/sensors_28nov_night_paid/ladder_03/photos/000381_labelcrop.jpg",
+    "present": true,
+    "readable": true,
+    "confidence": 0.82,
+    "ladder_id": null,
+    "ladder_id_confidence": null,
+    "manufacturer": "Layher",
+    "ladder_type": "STEPLADDER",
+    "material": null,
+    "tread_type": "STEPS",
+    "rungs": 8,
+    "length_m": 2,
+    "article_number": "1062.003",
+    "inspection_grid_empty": true,
+    "next_inspection_year": null,
+    "next_inspection_month": null,
+    "ladder_id_barcode": null,
+    "ean": null
+  },
+  "label_reading": {
+    "vlm_answers": 1,
+    "vlm_runs_requested": 1,
+    "model": "gpt-5.5",
+    "disagreements": [],
+    "barcodes": [],
+    "notes": "Bild ist unscharf; Seriennummer auf der runden Endkontroll-Plakette nicht sicher lesbar. Prüfraster wirkt leer.",
+    "label_text": "Layher\nBerufl. Treppenstehleiter\n2023 Endkontrolle\nLE??????\ngeprüft\nSerien-Nr.\nInterne Leiter-Kennzeichnung\nNächste regelmäßige Leiternprüfung\n(Jahr) 01 02 03 04 05 06 / 07 08 09 10 11 12\n1062.003 Layher\nLeitern Länge [m] 2,00\nStufen Anzahl 8\nGewicht [kg] 18,3\n? 1,5",
+    "inspection_marking": "Layher-Prüfraster „Nächste regelmäßige Leiternprüfung“ sichtbar: kein Jahr eingetragen; Monatsfelder 01–12 sichtbar, keine eindeutigen Kreuze/Markierungen. Runde „Endkontrolle 2023“-Plakette ist sichtbar, aber keine regelmäßige Leiternprüfung.",
+    "regions": null,
+    "corrections": [],
+    "catalog": {
+      "match": "NONE",
+      "via": null,
+      "entry": null,
+      "confirmed": [],
+      "filled": [],
+      "contradictions": [],
+      "notes": [],
+      "learned": "nein: Lesung nicht sicher genug (Abfragen uneinig, korrigiert oder unvollständig)"
+    },
+    "errors": []
+  }
+}

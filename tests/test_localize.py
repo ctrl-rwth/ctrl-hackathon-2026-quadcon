@@ -72,6 +72,19 @@ def test_limits_name_what_is_wrong():
     assert why(jump=(0.4, 15.0), searching=True) == "" and "more than the robot" in why(jump=(0.8, 5.0), searching=True)
 
 
+def test_after_missed_scans_the_robot_may_have_moved_further():
+    """Replay of tour3, 29 Nov: one gap of 1.0 s, the fix 0.22 m from the guess, refused, lost for good."""
+    lim = Z.Limits()
+    good = Z.Match(np.eye(4), 0.95, 0.02, 900)
+    assert "more than the robot" in lim.why_bad(good, 0.22, 1.0, False, True, None, gap_s=0.1)      # the next scan: as before
+    assert lim.why_bad(good, 0.22, 1.0, False, True, None, gap_s=1.0) == ""                         # a second later
+    assert "more than the robot" in lim.why_bad(good, 1.3, 1.0, False, True, None, gap_s=1.0)       # 0.2 + 0.9 m at most
+    assert lim.why_bad(good, 0.6, 5.0, True, True, None, gap_s=1.0) == ""                           # searching: 0.5 + 0.9 m
+    assert "more than the robot" in lim.why_bad(good, 0.6, 5.0, True, True, None)                   # no believed fix yet: the fixed 0.5 m
+    assert "more than the robot" in lim.why_bad(good, 0.22, 8.0, False, True, None, gap_s=1.0)      # the turn comes from the IMU: no allowance
+    assert "matches the map" in lim.why_bad(Z.Match(np.eye(4), 0.5, 0.02, 900), 0.1, 1.0, True, True, None, gap_s=30.0)   # time never excuses a bad fit
+
+
 def test_the_inlier_test_is_relative_to_what_is_usual_in_the_place():
     lim = Z.Limits()
     share = lambda v, usual: lim.why_bad(Z.Match(np.eye(4), v, 0.02, 900), 0.0, 0.0, False, True, usual)

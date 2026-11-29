@@ -203,3 +203,27 @@ class DinoLadderDetector:
                 Image.fromarray(rgb[max(0, y0):y1, max(0, x0):x1]).save(Path(self.veto_dir) / row["crop"], quality=90)
             self.vetoed.append(row)
         return found
+
+
+class ReplayDetector:
+    """The ladder boxes of an earlier run on the same frames, read from its dino_boxes.csv.
+
+    For trying a change of the tracker or of the walk-by on a recorded bag without the GPU: the
+    detector is the slow part and its answer does not change. The caller sets `frame` to the
+    frame's name before every `detect`, as it does for DinoLadderDetector. Only the boxes that
+    the earlier run kept (fate "ladder") come back. Fails when: the frames are not the ones of
+    that run (other folder, other --every): frames without a row simply have no box."""
+
+    def __init__(self, csv_path):
+        import csv
+        self.name = f"replay of {csv_path}"
+        self.frame = None
+        self.boxes: dict[str, list[Detection]] = {}
+        with open(csv_path, newline="") as f:
+            for row in csv.DictReader(f):
+                if row["fate"] == "ladder":
+                    self.boxes.setdefault(row["frame"], []).append(
+                        Detection((float(row["x0"]), float(row["y0"]), float(row["x1"]), float(row["y1"])), float(row["ladder"])))
+
+    def detect(self, rgb):
+        return list(self.boxes.get(self.frame, []))

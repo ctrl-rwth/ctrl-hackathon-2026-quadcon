@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "inspected_at": "2026-11-29T05:16:46+01:00",
+  "label": {
+    "photo": "out/walkby_read/tour4_paul_model_ladder1/photos/label.jpg",
+    "present": true,
+    "readable": true,
+    "confidence": 0.83,
+    "ladder_id": null,
+    "ladder_id_confidence": null,
+    "manufacturer": "Layher",
+    "ladder_type": null,
+    "material": null,
+    "tread_type": "STEPS",
+    "rungs": 8,
+    "length_m": null,
+    "article_number": null,
+    "inspection_grid_empty": true,
+    "next_inspection_year": null,
+    "next_inspection_month": null,
+    "ladder_id_barcode": null,
+    "ean": null
+  },
+  "label_reading": {
+    "vlm_answers": 1,
+    "vlm_runs_requested": 1,
+    "model": "gpt-5.5",
+    "disagreements": [],
+    "barcodes": [],
+    "notes": "Seriennummer auf dem runden Endkontrolle-Aufkleber ist unscharf; letzte Stelle nicht sicher lesbar. Im Prüfraster ist kein Jahr eingetragen.",
+    "label_text": "Layher L3\nStufen Treppenstehleiter\n2023 Endkontrolle\nLE65435?\nFunktionen\nNächste regelmäßige Leiternprüfung: Monate 01 02 03 04 05 06 / 07 08 09 10 11 12, Jahr-Feld leer\n1042.008\nLeiternlänge m: 2,00\nStufen Anzahl: 8\nGewicht kg: 19,3",
+    "inspection_marking": "Layher-Prüfraster „Nächste regelmäßige Leiternprüfung“ sichtbar. Kein Jahr eingetragen; Monatsfelder 01-12 sichtbar, in der unteren Reihe ist bei 07 möglicherweise ein Strich/Schmutz, aber ohne Jahr keine gültige Prüfeintragung. Rundes „2023 Endkontrolle“-Etikett ist sichtbar, aber keine nächste regelmäßige Prüfung.",
+    "regions": null,
+    "corrections": [],
+    "catalog": {
+      "match": "VERIFIED",
+      "via": "ARTICLE",
+      "entry": "Layher 1042.008 (Stufenanlegeleiter TOPIC 1042)",
+      "confirmed": [
+        "manufacturer",
+        "tread_type",
+        "rungs"
+      ],
+      "filled": [],
+      "contradictions": [
+        "ladder_type: gelesen \"STEPLADDER\", Katalog LEANING_LADDER",
+        "length_m: gelesen 2, Katalog [2.15]"
+      ],
+      "notes": [
+        "Widerspruch zum Katalog: Artikelnummer und widersprüchliche Felder entfernt",
+        "Artikelnummer allein nicht ausreichend bestätigt (Stufen/Länge fehlen): nichts ergänzt"
+      ],
+      "learned": "nein"
+    },
+    "errors": []
+  }
+}

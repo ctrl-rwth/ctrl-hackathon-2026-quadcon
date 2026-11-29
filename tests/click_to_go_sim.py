@@ -1,7 +1,9 @@
 """The simulator and the operator of the click-to-go test, as one ROS node (run by
 tests/test_ros_core.py; needs ROS, not a robot).
 
-    python -m tests.click_to_go_sim --out result.json
+    python -m tests.click_to_go_sim --out result.json      # simulator and operator: the test
+    python -m tests.click_to_go_sim --sim-only             # simulator only: a person clicks in RViz
+                                                           # (tools/click_to_go_sim.sh starts everything)
 
 Simulator: the point robot of tests/test_mission.py in the synthetic room. It publishes its
 LiDAR scans (/scan_cloud, with a time per point) and IMU samples (/imu/data) in real time and
@@ -141,10 +143,25 @@ def spin_until(node: Sim, condition, seconds: float) -> bool:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--out", help="where the operator's result goes")
+    ap.add_argument("--sim-only", action="store_true", help="only the simulated robot, until Ctrl-C: somebody else clicks")
     a = ap.parse_args()
+    if not a.sim_only and not a.out:
+        ap.error("--out or --sim-only")
     rclpy.init()
     node = Sim()
+    if a.sim_only:
+        x, y, yaw = node.truth()
+        print(f"simulated robot: body centre at ({x:.2f}, {y:.2f}) in the map, facing {math.degrees(yaw):.0f} deg; "
+              "publishing /scan_cloud and /imu/data, moving by /cmd_vel. Ctrl-C to end.", flush=True)
+        try:
+            rclpy.spin(node)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            x, y, yaw = node.truth()
+            print(f"simulated robot ended at ({x:.2f}, {y:.2f}), facing {math.degrees(yaw):.0f} deg", flush=True)
+        return 0
     out = {}
     valid_since = lambda t: [v for at, v in node.fixes if at >= t]
     try:

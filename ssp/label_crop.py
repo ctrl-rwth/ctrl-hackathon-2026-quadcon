@@ -22,6 +22,8 @@ Method, in the order the code runs it:
 6. Small crops are enlarged (Lanczos), so that millimetre text spans more pixels for the reader.
    Enlarging adds no information; it only keeps a model from downscaling a tiny crop further.
 
+A label that is cut by the image border is not returned: it is not the whole label.
+
 When it fails: an orange object of label shape (a cable drum, a warning sign) is taken for a
 label; a label in deep shadow or washed out by a lamp falls outside the colour band; a label
 seen at a very flat angle has no rectangle of the expected proportions.
@@ -49,6 +51,7 @@ HEADER_MAX_FRAC = 0.60          # the label may continue beyond the orange regio
 HEADER_BAND_FRAC = 0.30         # the black header lies within this fraction of the label length from one end
 HEADER_DARK_MIN = 0.12          # dark fraction of that band for 'a header is there'
 MARGIN_FRAC = 0.06              # margin around the label, relative to its long side
+BORDER_TOL_FRAC = 0.02          # the label's rectangle may leave the picture by this share of its length at most. CONFIRM
 UPSCALE_LONG_PX = 1280          # crops with a shorter long side are enlarged to this
 
 
@@ -82,8 +85,10 @@ def _warp(bgr: np.ndarray, centre, long_vec, short_vec, long_len: float, short_l
     src = np.array([c - lv - sv, c - lv + sv, c + lv - sv], np.float32)
     w, h = max(2, int(round(short_len))), max(2, int(round(long_len)))
     dst = np.array([[0, 0], [w - 1, 0], [0, h - 1]], np.float32)
+    # Outside the picture: flat grey. (Until 29 Nov the border pixels were repeated, which drew long smeared
+    # stripes that looked like more label.)
     return cv2.warpAffine(bgr, cv2.getAffineTransform(src, dst), (w, h), flags=cv2.INTER_CUBIC,
-                          borderMode=cv2.BORDER_REPLICATE)
+                          borderMode=cv2.BORDER_CONSTANT, borderValue=(128, 128, 128))
 
 
 def _label_run(strip_bgr: np.ndarray, from_top: bool) -> int:
@@ -155,6 +160,15 @@ def find_labels(bgr: np.ndarray, max_labels: int = 3) -> list[LabelCrop]:
         c2 = np.array([cx, cy]) + lv * (bot_run - top_run) / 2
         full_len = long_len + top_run + bot_run
         if full_len / short_len > ASPECT_MAX:
+            continue
+        # The whole label must be in the picture. A label cut by the image border (the robot stands closer
+        # than the camera can frame it) is not readable as a label, and its "length" would count a part
+        # that is not there: on the bags tour3 and tour4_paul_model the two longest crops (384 and 554 px)
+        # were such cut labels, and the walk-by preferred them to complete, smaller ones.
+        ends = np.array([c2 - lv * full_len / 2 - sv * short_len / 2, c2 - lv * full_len / 2 + sv * short_len / 2,
+                         c2 + lv * full_len / 2 + sv * short_len / 2, c2 + lv * full_len / 2 - sv * short_len / 2])
+        tol = BORDER_TOL_FRAC * full_len
+        if (ends[:, 0] < -tol).any() or (ends[:, 0] > w - 1 + tol).any() or (ends[:, 1] < -tol).any() or (ends[:, 1] > h - 1 + tol).any():
             continue
         m = MARGIN_FRAC * full_len
         crop = _warp(bgr, c2, lv, sv, full_len + 2 * m, short_len + 2 * m)

@@ -24,6 +24,8 @@ at the top right of the course label ("L3"): the team's reader does not return i
 so it is taken from the reader's own transcription of the label (label_reading.label_text) when
 exactly one such id is in it; otherwise the reader's id is kept.
 
+--send lets the Java protocol send the form to Telegram; people are pixelated first, as with --paid.
+
 Writes into --out: photos/, ladders/ (the Java input), results.json, pdf/, check.md, check.json.
 """
 from __future__ import annotations
@@ -67,6 +69,7 @@ def main() -> int:
     ap.add_argument("--label", help="photo of the inspection label (default: the label is looked for in --full)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--paid", action="store_true")
+    ap.add_argument("--send", action="store_true", help="the Java protocol sends the form to Telegram (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID)")
     ap.add_argument("--max-calls", type=int, default=0)
     ap.add_argument("--today", default=dt.date.today().isoformat())
     ap.add_argument("--site", default="Test course")
@@ -75,6 +78,9 @@ def main() -> int:
     import cv2
     from PIL import Image
 
+    missing = [v for v in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID") if a.send and not os.environ.get(v)]
+    if missing:
+        sys.exit(f"REFUSED: {', '.join(missing)} not set in this shell. Nothing was run.")
     out = Path(a.out)
     photos = out / "photos"
     photos.mkdir(parents=True, exist_ok=True)
@@ -99,17 +105,15 @@ def main() -> int:
 
     # 2. The DO NOT USE block.
     blocks = tag_check.find_blocks(full_bgr, box)
-    info["do_not_use_block"] = {"found": bool(blocks), "blocks": [{"box": list(t.box), "face": t.face, "detail": t.detail} for t in blocks[:5]]}
+    info["do_not_use_block"] = {"found": bool(blocks), "blocks": [{"box": list(t.box), "face": t.face, "rail_angle_deg": t.rail_angle_deg} for t in blocks[:5]]}
     if blocks:
-        first = next((t for t in blocks if t.face == "black"), blocks[0])
-        x0, y0, x1, y1 = first.box
-        m = max(x1 - x0, y1 - y0)
-        cv2.imwrite(str(photos / "tag.jpg"), full_bgr[max(0, y0 - m): y1 + m, max(0, x0 - m): x1 + m], [cv2.IMWRITE_JPEG_QUALITY, 95])
-        extra_items.append(tag_check.java_item(blocks, "tag.jpg"))
+        cv2.imwrite(str(photos / "tag.jpg"), tag_check.upright(full_bgr, blocks[0]), [cv2.IMWRITE_JPEG_QUALITY, 95])
+        info["do_not_use_block"]["row"] = java_protocol.tag_item_id()
+        extra_items.append(tag_check.java_item(blocks, "tag.jpg", item_id=java_protocol.tag_item_id()))
 
     # 3. People pixelated outside the ladder's box, then the crop the checker looks at.
     shown = full_bgr
-    if a.paid:
+    if a.paid or a.send:                 # the picture leaves the laptop: people first
         from ssp.privacy import PersonDetector
         rgb, seen = PersonDetector().anonymise(cv2.cvtColor(full_bgr, cv2.COLOR_BGR2RGB), keep=[tuple(box)])
         shown = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
@@ -122,10 +126,16 @@ def main() -> int:
     label_src = cv2.imread(a.label) if a.label else full_bgr
     lab = label_crop.best_label(label_src) if label_src is not None else None
     label_photo, locate = None, False
+    read_label = True
     if lab is not None:
+        from ssp.walkby import MIN_LABEL_READ_PX
         cv2.imwrite(str(photos / "label.jpg"), lab.image, [cv2.IMWRITE_JPEG_QUALITY, 95])
         label_photo = "label.jpg"
-        info["label_crop"] = {"label_px_in_photo": [round(lab.long_px), round(lab.short_px)], "from": a.label or a.full}
+        read_label = lab.long_px >= MIN_LABEL_READ_PX
+        info["label_crop"] = {"label_px_in_photo": [round(lab.long_px), round(lab.short_px)], "from": a.label or a.full,
+                              "sent_to_reader": read_label}
+        if not read_label:
+            notes.append(f"inspection label seen only {lab.long_px:.0f} px long (under {MIN_LABEL_READ_PX} px): not read")
     elif a.label:
         shutil.copyfile(a.label, photos / "label.jpg")
         label_photo, locate = "label.jpg", True
@@ -135,7 +145,7 @@ def main() -> int:
         info["label_crop"] = None
         notes.append("no orange inspection label found in the photo: the label was not read")
 
-    need = (1 + (0 if label_photo is None else 2 if locate else 1)) if a.paid else 0
+    need = (1 + (0 if label_photo is None or not read_label else 2 if locate else 1)) if a.paid else 0
     if a.paid and need > a.max_calls:
         sys.exit(f"{need} requests needed, --max-calls allows {a.max_calls}: nothing sent.")
     if a.paid and len(os.environ.get("OPENAI_API_KEY", "")) < 20:
@@ -159,7 +169,7 @@ def main() -> int:
                                       "out_of_use_tag": {"finding": finding, "confidence": conf, "remark": remark}}
             if finding == "DEFECT":
                 if extra_items:      # colour and model agree: the model's words go into the remark
-                    extra_items[0] = tag_check.java_item(blocks, "tag.jpg", words=remark)
+                    extra_items[0] = tag_check.java_item(blocks, "tag.jpg", words=remark, item_id=java_protocol.tag_item_id())
                 else:                # the model alone is a doubt, not a defect (ssp/walkby.py says why)
                     notes.append(f"the visual checker reports an out-of-use tag (\"{remark[:80]}\") where the colour check "
                                  "found no block: not counted as a defect, look at the ladder")
@@ -168,7 +178,7 @@ def main() -> int:
             info["visual_checker"] = {"error": f"{type(e).__name__}: {e}"[:300]}
             notes.append(f"the visual checker failed: {type(e).__name__}: {e}"[:200])
         # 6. The label reader.
-        if label_photo:
+        if label_photo and read_label:
             try:
                 doc = java_label(photos / label_photo, out / "label_read", locate)
                 info["calls"] += 2 if locate else 1
@@ -198,8 +208,11 @@ def main() -> int:
 
     # 7. The team's rules and form.
     record.photos = [n for n in ("full.jpg", label_photo) if n]
-    result = outputs.write_all([record], out, dt.date.fromisoformat(a.today), site=a.site, photo_dir="photos",
+    result = outputs.write_all([record], out, dt.date.fromisoformat(a.today), site=a.site, photo_dir="photos", telegram=a.send,
                                notes=[notes], label_extras=[label_extra or None], extra_items=[extra_items or None])
+    info["telegram"] = ("not sent (no --send)" if not a.send else
+                        "ok" if result["exit"] == 0 and not any("elegram" in e for e in result["errors"]) else
+                        f"FAILED (exit {result['exit']}): " + "; ".join(e for e in result["errors"] if "elegram" in e)[:300])
     sent = json.loads(next((out / "ladders").glob("*.json")).read_text(encoding="utf-8"))
     pdfs = sorted(Path(result["pdf_dir"]).glob("*.pdf"))
     checks = pdf_check(sent.get("label", {}), pdfs[0]) if pdfs else []
@@ -221,7 +234,7 @@ def main() -> int:
         lines.append(f"| {k} | {v} | {'yes' if ok else '**NO**'} |")
     if not checks:
         lines.append("| (no label field) | | |")
-    lines += ["", f"PDF: {info['pdf']}"]
+    lines += ["", f"PDF: {info['pdf']}", f"Telegram: {info['telegram']}"]
     (out / "check.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     return 0

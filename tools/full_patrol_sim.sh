@@ -16,6 +16,9 @@
 #
 # The run is recorded: <out>/view.rrd.   Replay:  python tools/view.py <out>
 # Nothing is sent anywhere: no Telegram, no paid call. One heavy job: do not start two.
+# It is slow: on a laptop the walk ran at a fraction of real time (29 Nov: site s1, a taught route of 223 m
+# with 12 ladders, was stopped unfinished after 31 minutes of walking). For a short try give
+# --max-waypoints, and --teach <out>/teach to use a mapping drive that is there already.
 # PYTHON=... chooses the interpreter (default .venv/bin/python of this repository, else python3).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,7 +28,7 @@ site="${1:-s1}"; [ $# -ge 1 ] && shift
 out="${1:-out/patrol/full_$site}"; [ $# -ge 1 ] && shift
 mkdir -p "$out"
 echo "full patrol in simulation: site $site -> $out  (log: $out/run.log)"
-"$PY" tools/run_patrol.py --source sim --site "$site" --out "$out" --config config/nav.patrol.yaml "$@" 2>&1 | tee "$out/run.log" | grep --line-buffered -E "^(ladder|teach|map|route|waypoint|REFUSED|ERROR|Traceback)|inspect|wall" || true
+PYTHONUNBUFFERED=1 "$PY" tools/run_patrol.py --source sim --site "$site" --out "$out" --config config/nav.patrol.yaml "$@" 2>&1 | tee "$out/run.log" | grep --line-buffered -E "^(ladder|teach|map|route|waypoint|REFUSED|ERROR|Traceback)|inspect|wall" || true
 sync
 "$PY" tools/patrol_report.py "$out"
 echo "replay: $PY tools/view.py $out"

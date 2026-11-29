@@ -34,9 +34,11 @@ API_MOVE = 1008
 API_STOP_MOVE = 1003
 ALLOWED_API_IDS = (API_MOVE, API_STOP_MOVE)
 # No setting may lift the caps above these: a typing mistake in the settings file must not
-# become a fast robot. CONFIRM with the supervisor before raising them.
-HARD_MAX_V = 0.5            # m/s
-HARD_MAX_W = 0.8            # rad/s
+# become a fast robot. Raised from 0.5 m/s and 0.8 rad/s on 29 Nov 2026 on Oguz's instruction, together
+# with the caps in config/nav.b2.yaml (0.2 -> 1.0 m/s, 0.3 -> 1.0 rad/s). CONFIRM with the supervisor:
+# on the robot only 0.2 m/s has been commanded so far (ros/nudge.py, 28 Nov).
+HARD_MAX_V = 1.0            # m/s
+HARD_MAX_W = 1.0            # rad/s
 
 
 @dataclass
@@ -45,8 +47,8 @@ class BridgeConfig:
     request_topic: str = "/api/sport/request"
     state_topic: str = "/sportmodestate"
     cmd_topic: str = "/cmd_vel"                # geometry_msgs/Twist in
-    max_vx: float = 0.2                        # caps of the bridge, m/s. The first tests: slow
-    max_vy: float = 0.2
+    max_vx: float = 0.2                        # caps of the bridge when the settings file names none: slow.
+    max_vy: float = 0.2                        # config/nav.b2.yaml sets 1.0 m/s and 1.0 rad/s since 29 Nov
     max_wz: float = 0.3                        # rad/s
     timeout_s: float = 0.3                     # a Twist older than this is no command any more
     rate_hz: float = 20.0                      # requests per second. CONFIRM what the robot expects

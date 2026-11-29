@@ -17,6 +17,10 @@ CTRL Construction Robotics Hackathon 2026, challenge **Site Safety Patrol** (par
 9. nesseler's own German form is filled in per ladder, with the photos as evidence, as a PDF.
 10. The PDF goes to the site manager's phone by Telegram.
 
+Where this stands: steps 4 to 10 run on what the robot recorded and, for single frames, were done once on
+the robot itself. In step 1 and 3 a person drove the robot; walking the route by itself (step 3) has only
+run in simulation. The table "What is measured, and where" below keeps the three apart.
+
 ```
  LiDAR + IMU ──► map and pose ───────────────┐          ssp/mapping.py, ssp/localize.py
                                              ▼
@@ -47,57 +51,76 @@ Set-up once is under "Set up once" below. `PY` stands for `.venv/bin/python`.
 | Recorded bag -> one PDF per ladder | `tools/walk_by_bag.sh <bag folder>` (add `--paid` for the two checkers, `--send` for Telegram) | a bag; `OPENAI_API_KEY` only with `--paid` |
 | Whole patrol in simulation, start to end | `tools/full_patrol_sim.sh s1` | nothing else |
 | Click a goal and watch the robot walk (simulated, RViz) | `tools/click_to_go_sim.sh` | ROS 2 sourced |
+| One camera frame from the robot -> form (-> Telegram) | `ROBOT=<user>@<robot> tools/snap_and_report.sh` (add `--paid`, `--send`); `SNAP_FROM=<folder>` for frames that are on the laptop | ssh to the robot PC, or a folder of pictures |
+| Video of a recorded walk with the ladders drawn in, and the map picture | `tools/make_demo_video.sh out/bag/<name>` | an extracted bag |
+| Is TF one tree? Replay a bag into our nodes and RViz | `tools/tf_tree_check.sh <bag> out/bag/<name> --rviz` | ROS 2 sourced |
+| Mapping and localisation numbers of recorded bags | `$PY tools/bag_nav_report.py out/bag/<name> ... --gaps 2 5 10` | extracted bags |
 | Label photo -> upright label crop | `$PY -m ssp.label_crop <photos> --out out/crops` | nothing else |
 | Label reading accuracy, crops against whole photos | `$PY tools/label_accuracy.py` (free: barcodes) / `--paid --max-calls 24 ...` | key for `--paid` |
 | One label reading -> filled form, PDF checked against the JSON | `$PY tools/label_to_pdf.py --label L.json --overview full.jpg --label-photo crop.jpg --out out/x` | Java |
 | Map from a recorded drive | `$PY tools/build_map.py out/bag/<name>` | an extracted bag |
 | On the robot PC: record a run | `source ros/env_sensors.sh && ros/record.sh` | see `HANDOVER.md` |
+| One ladder from photos: every check, then the form | `$PY tools/photos_to_pdf.py --full ladder.jpg --label label.jpg --out out/x` (add `--paid --max-calls 3`) | key for `--paid` |
+| Java jar without gradle | `tools/rebuild_protocol_jar.sh` | a JDK and an older jar |
 | Tests | `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 $PY -m pytest -q tests` and `gradle -p protocol test` | |
 
-Example forms: `out/examples/L3/pdf/01_L3.pdf`, `out/examples/L4/pdf/01_L4.pdf` (read `out/examples/README.md` first:
-their label fields were typed in from the photos, not read by the reader).
+Example forms and pictures: `out/examples/` (read `out/examples/README.md` first: it says for every form
+which fields were read by the system and which were typed in). The demo, command by command: `DEMO.md`.
 
-## What is measured on real data, and what only in simulation
+## What is measured, and where
 
-Numbers of 29 Nov; every one with its command is in `PROGRESS.md`. "Real" means phone photos of the course
-ladders or bags recorded by the robot; nothing here was run on the robot itself.
+Numbers of 28 and 29 Nov; every one with its command is in `PROGRESS.md`. Three places, kept apart:
+the real robot in a supervised slot, data the robot or a phone recorded (replayed on a laptop), and
+simulation. An empty cell means: not done there.
 
-| What | On real data | Only in simulation |
-|---|---|---|
-| Finding the label and turning it upright (`ssp/label_crop.py`) | 20 phone photos: found in 16 of 18 with a visible label, 1 wrong crop. Robot bag `all_20261128_214907`: a label candidate in 1153 of 2677 frames, at most 283 px long | |
-| Reading the label (the team's reader, gpt-5.5) | 8 phone photos, whole photo against our crop: table in `PROGRESS.md` (crop: month 2 of 2 right, whole photo 1 of 2; type 7 against 5 of 8). On the robot's frames: see `PROGRESS.md`, item 6 | stand-in reader that reads the simulator's truth with injected errors |
-| The "DO NOT USE" block (`ssp/tag_check.py`) | 73 phone photos: flagged 47 of 53 with the block, 0 of 20 without | |
-| Ladder detector (the team's Grounding DINO, "a ladder.") | 27 images: every ladder that is the subject of an image is found at 0.25; a stool or lying ladder small in the background is missed (report in `PROGRESS.md`, item 5) | |
-| One record per ladder (tracker) | 2 bags: 2 records each after two fixes (3 each before). What stands in each room was judged from the pictures; one of the four records is a scaffold tower the detector takes for a ladder | 6 simulated sites (`NIGHT_REPORT.md`) |
-| Checklist items from a picture (visual checker) | before/after of our question on 8 photos: `PROGRESS.md`, item 5 | stand-in inspector |
-| Verdict and German form | the team's Java rules on the cases above: L4 overdue -> NOT OK; block -> NOT OK; empty grid -> NOT OK | all simulated sites |
-| Map, localisation | maps built from the recorded drives (`BAG_REPORT.md`, `NAV_REPORT.md`) | closed loop: localise, plan, follow |
-| Walking a route, stopping at ladders, label close-up at 0.5 m | **nothing** | `tools/full_patrol_sim.sh` |
-| Telegram | sent once on 28 Nov from a bag run (the forms were empty, see `PROGRESS.md`, item 4); not sent since | |
+| What | On the real robot (28 Nov) | On the robot's recorded bags and on phone photos | Only in simulation |
+|---|---|---|---|
+| Driving commands (our bridge to the robot's sport interface) | Preflight, shadow mode, then one nudge of 0.2 m/s for 1 s: the robot answered after 0.098 s, walked at 0.708 of the commanded speed (peak 0.26 m/s), stood 0.62 s after the last command having moved 0.025 m more, and stops and stands on StopMove. Nothing faster than 0.2 m/s was measured | | follower at 0.3 m/s |
+| One camera frame -> ladder detector -> German form -> Telegram | done once, step by step by hand | the same steps as one command (`tools/snap_and_report.sh`), tried on the laptop with 12 frames of a bag's camera topic: sharpest frame kept, ladder found (0.90), form written. Its first step, fetching the frames from the robot over ssh, has not run | |
+| Map and own position from the LiDAR | | three bags of one room (paths 22.7, 17.1, 10.8 m): a map from the first half of each drive, the second half localised against it: 390 of 390, 308 of 308 and 188 of 229 scans gave a valid position, median difference to the whole-drive path 0.016, 0.016 and 0.011 m. 83 to 114 ms per scan (median) on two laptop cores, so scans are missed; with only every 10th scan 92, 94 and 78 % stay valid and the position is never lost for good (before a fix of 29 Nov: lost on all three) | closed loop: localise, plan, follow |
+| One connected TF tree, RViz view | | replay of a bag into our nodes: one tree (`out/examples/tf/`) | |
+| One record per ladder | | four bags: 3, 3, 4 and 6 records where I count 2, 2, 4 and 5 ladders. The extra records are tracks of 2 to 4 sightings at the image edge; a wooden ladder lying on the floor got none | all simulated sites |
+| Finding the orange label and cutting it out upright | | 20 phone photos: found in 15 of 18 with a visible label, 0 wrong crops. On the bags the walk-by keeps the sharpest of the longest crops per ladder | |
+| Reading the label (the team's reader, paid) | | from the robot's frames: read when the label was 345, 363 and 370 px long, not at 226 to 275 px. On those three: maker 3 of 3, number of steps 3 of 3, empty inspection grid 3 of 3, sticker year 2 of 3, course id 1 of 3, article number 0 of 3. From phone photos: two forms (L3, L4) with every label field right | |
+| The "DO NOT USE" block (colour and shape, free) | | 73 phone photos: 51 true, 1 false, 2 missed. 2538 ladder boxes of the four bags: 0 true, 5 false, 3 of them on a person's red pullover (no longer counted), 2 on the end of a label | |
+| Verdict and nesseler's form | sent to Telegram once | robot frames: NOT OK for the ladder with the empty grid, 3 of 3 times (right). Phone photos: overdue since 08/2024 -> NOT OK (right); DO NOT USE block -> NOT OK on its own row | all simulated sites |
+| Walking to a clicked goal, walking a taught route, stopping for obstacles and people | **nothing** | without motion: localiser, follower (dry) and RViz on a replayed bag | click-to-go (`tools/click_to_go_sim.sh`, synthetic room): a goal 2.95 m away reached in about 10 s at 0.3 m/s, a goal inside a box refused, the localiser valid on 994 of 994 scans. Whole patrol (`tools/full_patrol_sim.sh s1`, 12 ladders, 50 minutes): position right to 0.02 m (rms) and never lost, 9 of 12 ladders found, no unsafe ladder called OK. Not good: 488 of 804 taught waypoints reached, 43 contacts with three ladders on the extra legs around a ladder, 8 records that are no ladder, 0 labels read |
 
 ## Known limits
 
-- **Nothing has walked.** The robot was driven by a person for every recording; our following code has only
-  moved a simulated robot. On the robot PC the sensors and the robot's own topics are on two ROS domains
-  (`HANDOVER.md`); until they are on one, our navigation cannot run there.
-- **The label is small in the robot's camera.** At most 283 px for a label about 30 cm long, under 1 px per
-  millimetre: the header and the round sticker can be read, the month boxes mostly not. The robot has to
-  come closer, or stand still in front of the label.
+- **The simulated patrol touches ladders.** In the one whole run the simulated robot had 43 contacts, all with
+  ladders and all on the legs it adds to get a ladder's full view and label; the taught route itself and
+  click-to-go do not use those legs. Not fixed.
+- **The robot has not walked under our navigation.** It was driven by a person for every recording; our
+  commands moved it once, for one second at 0.2 m/s. On the robot PC the sensors and the robot's own topics are on two ROS
+  domains (`HANDOVER.md`); until they are on one, click-to-go and the patrol cannot run there.
+- **The label is read only from close and standing still.** About 350 px of label length are needed; on the
+  bags that was the robot about 0.6 m from the ladder. The longest crops of two tours were smeared by motion.
+  Three readings of one label type are a first measurement, not an accuracy figure; no label with a filled
+  inspection grid has been read from the robot's camera, and the article number was wrong all three times.
+- **Not every ladder gets exactly one record.** Every bag had one or two extra records, and the ladder
+  lying on the floor none.
 - **A wrong OK is the worst error, so the verdict is strict.** Anything not seen, not read or unclear makes
-  PLEASE CHECK. Most ladders therefore come out PLEASE CHECK; that is intended.
-- **The "DO NOT USE" block is found by colour and shape, not by reading it.** Something else red and
-  block-shaped on the ladder gives a false NOT OK. It is reported on row Z1 of the form, a borrowed row.
+  PLEASE CHECK. Most ladders therefore come out PLEASE CHECK; that is intended. What the reader writes down
+  from a label it calls unreadable is not put on the form.
+- **The "DO NOT USE" block is found by colour and shape, not by reading it.** The visual checker twice
+  reported a tag where there was only the orange label; a tag that only the model sees is a note, not a
+  defect. Its row on the form (Z4) exists only in a jar built from this branch and is not agreed with the
+  rest of the team.
 - **Our question to the visual checker ("dirty is not defective") makes OK easier for four checklist rows.**
   Whether a real structural defect can slip through has not been shown; see `PROGRESS.md`, item 5.
 - **People in photos:** pixelated outside the ladder's box; inside it only head and shoulders. A missed
   person is not pixelated. Photos need a look before they leave the team.
-- **The laptop is not the robot's computer.** Everything was run on an x86 laptop with a GPU; nothing was
-  built or timed on the Jetson.
+- **Timing is from a laptop.** Nothing was built or timed on the robot's Jetson. The localiser was measured
+  on two laptop cores and already misses scans there.
+- **Speed:** the settings allow 0.3 m/s and 0.5 rad/s, the bridge's hard cap is 1.0; only 0.2 m/s was
+  measured on the robot.
 - Every threshold that is a guess is marked `CONFIRM` in the code.
 
-Where to read on: `PROGRESS.md` (the last night's work, item by item, with every number and every
-skipped step), `HANDOVER.md` (running it on the robot), `NAV_REPORT.md` (navigation), `BAG_REPORT.md`
-(what the bags contain), `protocol/README.md` (rules, label reader, form).
+Where to read on: `DEMO.md` (the demo, command by command), `PROGRESS.md` (the last night's work, item by
+item, with every number and every skipped step), `HANDOVER.md` (running it on the robot), `NAV_REPORT.md`
+(navigation), `BAG_REPORT.md` (what the bags contain), `protocol/README.md` (rules, label reader, form).
+Examples: `out/examples/` (forms from the robot's frames and from photos, the TF tree, RViz pictures).
 
 ## Parts of the repository
 

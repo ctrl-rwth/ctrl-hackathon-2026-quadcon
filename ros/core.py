@@ -382,6 +382,6 @@ class FollowCore:
         goal = self.goals[0] if self.goals else None
         number = lambda v: None if v is None or not math.isfinite(v) else round(float(v), 3)
         return {"t": round(now, 3), "armed": armed, "vx": round(published[0], 3), "vy": round(published[1], 3), "wz": round(published[2], 3),
-                "stop": cmd.stop, "detail": cmd.detail or cmd.held, "waypoint": min(self.index + 1, len(self.route)), "of": len(self.route),
+                "stop": cmd.stop, "detail": cmd.detail or cmd.held or cmd.slowed, "waypoint": min(self.index + 1, len(self.route)), "of": len(self.route),
                 "goal": None if goal is None else [round(goal.x, 3), round(goal.y, 3), number(goal.yaw)],
                 "distance_m": number(cmd.distance_m), "yaw_error_deg": number(cmd.yaw_error_deg), "zone_points": cmd.zone_points}

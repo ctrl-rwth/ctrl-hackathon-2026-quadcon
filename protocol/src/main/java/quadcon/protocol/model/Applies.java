@@ -14,5 +14,11 @@ public enum Applies {
     /** 6.1: ladders with accessories only. */
     ACCESSORIES_ONLY,
     /** S1: ladders that lean against something, where the angle matters. */
-    LEANING_TYPES
+    LEANING_TYPES,
+    /**
+     * Z4 (lock tag): counts only when the detection reports it. No report means "nothing was reported",
+     * not "checked and fine", so the row does not apply and opens nothing. A reported DEFECT still wins
+     * (ItemEvaluator). Added on branch oguz/nav, 29 Nov. CONFIRM with Paul and Mara.
+     */
+    REPORTED_ONLY
 }
