@@ -18,13 +18,13 @@ that and say "skipped"; what was run afterwards is under "After 01:28" further d
 | 1 | Label test set with ground truth (`data/label_truth.json`) | done |
 | 2 | Find, crop and straighten the label (`ssp/label_crop.py`) | done |
 | 3 | Label reading accuracy, crops against uncropped photos | done on 8 photos (24 paid requests); see "After 01:28" |
-| 4 | PDF filled from the images; L4 overdue, "DO NOT USE" block | **partly**: adapter fixed and tested; reading from the image and the DO NOT USE case not shown |
+| 4 | PDF filled from the images; L4 overdue, "DO NOT USE" block | adapter fixed; L4 overdue shown; DO NOT USE shown (free, own row Z4). Forms for L3 and L4 with fields READ FROM THE IMAGE by the paid reader: **not made** (the key was invalidated first) |
 | 5 | Dirty is not defective: the question sent to the visual checker | done: measured before/after on 8 photos (24 paid requests); the first version made a real defect milder and was corrected |
-| 6 | Walk-by on the real bags again | two faults fixed; old bags re-run dry; new bag with labels: running paid |
-| 7 | Full patrol in simulation, one command | not started |
+| 6 | Walk-by on the real bags again | done on three bags; three more faults found on the third bag, fixed in code at 03:01, **not yet re-run on the bag** |
+| 7 | Full patrol in simulation, one command | command and report tool written (`tools/full_patrol_sim.sh`), **not run** |
 | 8 | Robot handover: `env_robot.sh`, `env_sensors.sh`, `record.sh`, HANDOVER.md | done (taken before item 4, see log) |
-| 9 | README for jury and teammates; `tools/click_to_go_sim.sh` | not started |
-| 10 | Simulator realism, `docs/SIM_PROMPT.md` Tier 1 (only if 1–9 are done) | not started |
+| 9 | README for jury and teammates; `tools/click_to_go_sim.sh` | README done; the RViz check of `click_to_go_sim.sh` **not run**, the script and its test change are still uncommitted |
+| 10 | Simulator realism, `docs/SIM_PROMPT.md` Tier 1 (only if 1–9 are done) | not started: 7 and 9 are not done |
 
 ## Log
 
@@ -616,3 +616,74 @@ What this run shows, plainly:
 - Reading distance: 179 px at 0.95 m (measured here) fits a label about 0.26 m long
   (179 x 0.95 / 645.6). For the 400 px that the month grid needs (fix 2) and the 370 px from which the paid
   reader got the month right on the phone photos, the camera has to be about 0.42 to 0.45 m from the label.
+
+### Item 6, after the walk-by — three faults of the third bag, changed in code (03:02), NOT yet verified on the bag
+
+Committed 03:01 (`30b5182`), unit tests pass (`tests/test_walkby.py` 13, `tests/test_ladder_kind.py` 11):
+1. **A label seen from close goes to the ladder that stands in that direction** (`_ladder_in_direction`): the
+   label's column in the image gives its bearing; an open ladder within 15 degrees of it and within 2.5 m
+   gets the crop. Before, a crop needed a detector box in the same frame or the robot within 1.0 m.
+2. **A track that carries an inspection label of 150 px or more is a ladder**, even if every view says
+   "vertical and narrow" (`Tracker.known_ladders`): a column carries no label.
+3. **Merge rule 2 ("one box where two were expected") now also joins two tracks of kind "unknown"**; before,
+   one of them had to be "step".
+- `tools/walk_by.py --replay-boxes <dino_boxes.csv>` runs the walk-by again on the logged detector boxes
+  without the GPU (dry only, nobody is pixelated). **To verify the three changes:**
+  `python tools/walk_by.py --folder out/bag/all_20261128_214907 --out out/walkby/all_v2 --date 2026-11-29 --every 2 --replay-boxes out/walkby/all_v1/dino_boxes.csv`
+  **This was not run.** A diagnostic replay to find out which ladder the dropped track 3 is ran for 13 minutes
+  and was stopped by me at 03:01 to save the battery; it had printed nothing yet. So "track 3 is the HACA
+  ladder L6" is still my guess, and whether the three changes give L6 its record and its label is not known.
+
+## Power at 03:01: on battery again, 10 %
+
+AC went offline some time after 01:54 (then 91 %, charging). At 03:01: discharging, 10 %, about 13 minutes
+at 37 W. I stopped the one running job. Everything is committed and pushed (`origin oguz/nav`), nothing
+is running. Left to do after power is back, in this order:
+1. the verification run above (CPU only, about 15 minutes);
+2. the whole Python suite: `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests`. **Its last complete run
+   was at 00:5x (403 passed, 1 failed in my own new test, fixed since).** After that only the test files of
+   the modules I touched were run, each time green: test_walkby, test_tag_check, test_label_crop,
+   test_label_grid, test_site_prompt, test_ladder_kind, test_java_protocol, test_pipeline, test_checklist;
+3. item 7: `tools/full_patrol_sim.sh s1` (never run; the report tool was tried on an old run's files);
+4. item 9: run `tools/click_to_go_sim.sh` once and look at the map display in RViz; commit the script;
+5. with a new key in `.env`: forms for L3 and L4 from the images
+   (`python tools/photos_to_pdf.py --full <p08> --label <p07> --out out/examples/L4_read --paid --max-calls 3`),
+   the walk-by on the third bag with `--paid`, 28 requests are left of the 80.
+
+## Summary (03:02)
+
+**Works on real data (phone photos of the course ladders, three bags recorded by the robot):**
+- Finding the orange label, cutting it out upright: 16 of 18 phone photos; on the robot bag a candidate in
+  1153 of 2677 frames (longest 283 px).
+- The team's label reader on our crop: on 8 phone photos a little better than on the whole photo and half
+  the cost; the month that the whole photo got wrong (p08) is right from the crop.
+- The DO NOT USE block by colour and shape: 51 true boxes, 1 false, 2 missed on 73 phone photos; the ladder
+  becomes NOT_OK on a form row of its own, with the tag photo upright.
+- Month of the next inspection from the position of the marked box: right on the phone photos from about
+  400 px label length (5 right, 0 wrong, 7 not found).
+- The rules and the German form from real inputs: L4 overdue since 08/2024 -> NOT_OK; empty grid -> NOT_OK;
+  block -> NOT_OK. Type and material ticked from the visual checker's answer.
+- "Dirty is not defective": 5 false contamination defects on 8 photos became 0.
+- One record per ladder on the two older bags (2 records each, 3 before).
+
+**Works only in simulation:** walking a route, localising while walking, stopping at a ladder, going to
+0.5 m in front of a label. Nothing of this ran tonight; the earlier simulated runs are in `NAV_REPORT.md`
+and `NIGHT_REPORT.md`. The one-command run of item 7 is written and was not started.
+
+**Failed, or not shown:**
+- **No label field was read from the robot's own frames.** The label is at most 283 px long there; the
+  reader and the grid need about 370 to 400. The camera has to stand about 0.45 m in front of the label.
+- On the third bag: one step ladder twice, the lying wooden ladder not at all, a track of 35 sightings
+  dropped as a "vertical structure", and the big label crops given to no ladder. Three of these are changed
+  in code and **not re-run**.
+- The first version of our question to the visual checker turned a real defect (taped feet of L6) from
+  NOT_OK into PLEASE_CHECK; corrected, measured again on the same 8 photos, which is not an independent test.
+- The visual checker's own "DO NOT USE" answer was wrong on one of 8 photos (it called an orange sleeve a
+  tag); it is now only a doubt. It called an aluminium ladder "wood" on a small crop.
+- DO NOT USE block: d39 still missed; a red jacket behind a ladder still counted.
+- The year from the round sticker without a model: 1 of 9 crops.
+- Forms for L3 and L4 with fields read from the image: not made. The committed L3 and L4 forms have their
+  label fields typed in from the photos (`out/examples/README.md`).
+- The lock-tag row needed a change in the team's Java code; their Java tests were not run (no gradle here).
+- The OpenAI key was invalidated during the night; 52 of 80 paid requests were used.
+- Items 7, 9 (RViz part) and 10: not done.
