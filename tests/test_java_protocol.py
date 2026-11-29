@@ -188,3 +188,15 @@ def test_the_course_id_is_taken_from_the_transcription_only_when_it_is_the_only_
     assert course_id("HACA L6 | ... | L2") is None            # two ids: none is used
     assert course_id("LE534306 | 1-teilig | Layher") is None   # a serial number is not the box
     assert course_id(None) is None and course_id("") is None
+
+
+def test_what_the_reader_wrote_down_from_a_label_it_calls_unreadable_does_not_reach_the_form():
+    """Bag all_20261128_214907, 29 Nov: readable false, confidence 0.45, manufacturer "Munk" on a HACA label."""
+    label = {"present": True, "readable": False, "confidence": 0.45, "manufacturer": "Munk", "ladder_type": "STEPLADDER",
+             "rungs": 8, "inspection_grid_empty": True, "ladder_id": "X1"}
+    r = J.label_json_to_reading(label, "/tmp/l.jpg")
+    assert r.sticker.found is True and r.sticker.readable is False and r.sticker.confidence == 0.45
+    assert (r.manufacturer, r.ladder_type, r.rung_count, r.inventory_number, r.sticker.grid_empty) == (None, None, None, None, None)
+    assert J.label_json_to_reading({**label, "ladder_id_barcode": "LE999999"}, "/tmp/l.jpg").inventory_number == "LE999999"
+    readable = J.label_json_to_reading({**label, "readable": True}, "/tmp/l.jpg")
+    assert readable.manufacturer == "Munk" and readable.rung_count == 8 and readable.sticker.grid_empty is True
