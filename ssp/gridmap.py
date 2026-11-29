@@ -139,9 +139,12 @@ def build(scans: list[np.ndarray], poses: list[tuple[float, float, float]], lida
     return from_obstacles(world, origins, cell_m, margin_m, ray_step)
 
 
-def plan(grid: GridMap, blocked: np.ndarray, start: tuple[float, float], goal: tuple[float, float]) -> list[tuple[float, float]] | None:
+def plan(grid: GridMap, blocked: np.ndarray, start: tuple[float, float], goal: tuple[float, float],
+         penalty: np.ndarray | None = None) -> list[tuple[float, float]] | None:
     """8-connected A* from start to goal over the cells that are not blocked. The start cell may
-    be blocked (the robot stands where it stands); the goal may not. Returns waypoints or None."""
+    be blocked (the robot stands where it stands); the goal may not. Returns waypoints or None.
+    penalty: extra cost per cell length of entering a cell (e.g. for being near an obstacle);
+    it only adds, so the heuristic stays admissible."""
     s, g = grid.index(*start), grid.index(*goal)
     nx, ny = blocked.shape
     inside = lambda c: 0 <= c[0] < nx and 0 <= c[1] < ny
@@ -160,7 +163,8 @@ def plan(grid: GridMap, blocked: np.ndarray, start: tuple[float, float], goal: t
             for dj in (-1, 0, 1):
                 n = (cur[0] + di, cur[1] + dj)
                 if (di or dj) and inside(n) and not blocked[n]:
-                    cost = best[cur] + math.hypot(di, dj)
+                    step = math.hypot(di, dj)
+                    cost = best[cur] + step * (1.0 + (penalty[n] if penalty is not None else 0.0))
                     if cost < best.get(n, 1e18):
                         best[n], parent[n] = cost, cur
                         heapq.heappush(heap, (cost + h(n), n))
@@ -176,12 +180,32 @@ def line_free(grid: GridMap, blocked: np.ndarray, a: tuple[float, float], b: tup
     return True
 
 
-def shorten(grid: GridMap, blocked: np.ndarray, path: list[tuple[float, float]]) -> list[tuple[float, float]]:
-    """Drop waypoints that a straight free line can skip."""
+def line_penalty(grid: GridMap, penalty: np.ndarray, a: tuple[float, float], b: tuple[float, float]) -> float:
+    """The highest penalty on the straight line from a to b."""
+    n = max(2, int(math.hypot(b[0] - a[0], b[1] - a[1]) / (grid.cell_m / 2)))
+    worst = 0.0
+    for k in range(n + 1):
+        i, j = grid.index(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)
+        if 0 <= i < penalty.shape[0] and 0 <= j < penalty.shape[1]:
+            worst = max(worst, float(penalty[i, j]))
+    return worst
+
+
+def shorten(grid: GridMap, blocked: np.ndarray, path: list[tuple[float, float]],
+            penalty: np.ndarray | None = None) -> list[tuple[float, float]]:
+    """Drop waypoints that a straight free line can skip. With a penalty, only where the straight
+    line comes no nearer to an obstacle than the path it replaces (its penalty is not higher)."""
     out, i = [path[0]], 0
     while i < len(path) - 1:
         j = len(path) - 1
-        while j > i + 1 and not line_free(grid, blocked, path[i], path[j]):
+        def ok(i, j):
+            if not line_free(grid, blocked, path[i], path[j]):
+                return False
+            if penalty is None:
+                return True
+            along = max(line_penalty(grid, penalty, path[k], path[k + 1]) for k in range(i, j))
+            return line_penalty(grid, penalty, path[i], path[j]) <= along + 1e-9
+        while j > i + 1 and not ok(i, j):
             j -= 1
         out.append(path[j])
         i = j

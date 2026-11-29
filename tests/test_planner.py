@@ -104,3 +104,21 @@ def test_start_or_goal_outside_the_map_is_said():
 def test_start_equal_to_goal_is_a_plan_of_no_length():
     plan = Planner(room()).plan((2.0, 2.0), (2.0, 2.0))
     assert plan.ok and plan.length_m == 0.0 and plan.waypoints[-1] == (2.0, 2.0)
+
+
+def test_a_path_past_a_post_keeps_room_to_turn_where_there_is_room():
+    import numpy as np
+    from ssp import gridmap
+    from ssp.planner import Planner, PlannerConfig
+    cells = np.full((60, 40), gridmap.FREE, np.uint8)
+    cells[29:31, 19:21] = gridmap.OCCUPIED                           # a post in the middle of a 6 x 4 m room
+    g = gridmap.GridMap((0.0, 0.0), cells, 0.1)
+    near = Planner(g, PlannerConfig(robot_half_width_m=0.23, margin_m=0.2, prefer_clearance_m=0.0))
+    wide = Planner(g, PlannerConfig(robot_half_width_m=0.23, margin_m=0.2))
+    a, b = (1.0, 1.7), (5.0, 2.3)                                    # the straight line passes 0.3 m beside the post
+
+    def clear(plan):                                                 # least distance from the path to the post
+        return min(wide.clearance_m(x, y) for p, q in zip(plan.waypoints, plan.waypoints[1:]) for x, y in np.linspace(p, q, 40))
+
+    assert clear(near.plan(a, b)) < 0.5 <= clear(wide.plan(a, b)) - 0.1
+    assert wide.plan(a, b).length_m < near.plan(a, b).length_m * 1.3   # a detour, not a tour

@@ -45,6 +45,11 @@ class PlannerConfig:
     margin_m: float = 0.20
     goal_snap_m: float = 0.5             # a blocked goal or start may be moved this far (the owner's number)
     unknown_blocks: bool = True          # the robot does not plan through places the mapping drive never saw
+    # Room to turn: a path keeps this far from obstacles where it can (the B2's corners sweep 0.59 m
+    # round its centre when it turns at a corner of the path). Nearer is allowed, at a cost: each
+    # metre walked at distance d < prefer_clearance_m counts 1 + clearance_weight * (prefer - d) / prefer. CONFIRM
+    prefer_clearance_m: float = 0.75
+    clearance_weight: float = 4.0
 
     @property
     def inflate_m(self) -> float:
@@ -65,10 +70,38 @@ class Plan:
         return not self.why and len(self.waypoints) >= 1
 
 
+def clearance_penalty(grid: gridmap.GridMap, prefer_m: float, weight: float) -> np.ndarray | None:
+    """Per cell: weight * (prefer_m - d) / prefer_m where d (distance to the nearest occupied cell)
+    is below prefer_m, else 0."""
+    if prefer_m <= 0.0 or weight <= 0.0:
+        return None
+    occ = grid.cells == gridmap.OCCUPIED
+    if not occ.any():
+        return np.zeros(occ.shape, float)
+    try:
+        import cv2
+        d = cv2.distanceTransform((~occ).astype(np.uint8), cv2.DIST_L2, 5) * grid.cell_m
+    except ImportError:                                   # no OpenCV on the robot: the same by shifting, up to prefer_m
+        r = int(math.ceil(prefer_m / grid.cell_m))
+        d = np.full(occ.shape, prefer_m)
+        for di in range(-r, r + 1):
+            for dj in range(-r, r + 1):
+                dist = math.hypot(di, dj) * grid.cell_m
+                if dist >= prefer_m:
+                    continue
+                shifted = np.zeros_like(occ)
+                a0, a1 = max(0, di), occ.shape[0] + min(0, di)
+                b0, b1 = max(0, dj), occ.shape[1] + min(0, dj)
+                shifted[a0:a1, b0:b1] = occ[a0 - di:a1 - di, b0 - dj:b1 - dj]
+                d = np.where(shifted, np.minimum(d, dist), d)
+    return weight * np.clip(prefer_m - d, 0.0, None) / prefer_m
+
+
 class Planner:
     def __init__(self, grid: gridmap.GridMap, config: PlannerConfig | None = None):
         self.grid, self.config = grid, config or PlannerConfig()
         self.blocked = grid.blocked(self.config.inflate_m, self.config.unknown_blocks)
+        self.penalty = clearance_penalty(grid, self.config.prefer_clearance_m, self.config.clearance_weight)
 
     def inside(self, x: float, y: float) -> bool:
         i, j = self.grid.index(x, y)
@@ -113,12 +146,12 @@ class Planner:
         s = self.nearest_free(*start)
         if s is None:
             return Plan(why=f"the start is blocked and no free cell lies within {snap:.1f} m of it")
-        cells = gridmap.plan(self.grid, self.blocked, s, g)
+        cells = gridmap.plan(self.grid, self.blocked, s, g, self.penalty)
         if cells is None:
             return Plan(goal=g, goal_moved_m=math.dist(g, goal), why="no free connection between start and goal on the map")
         # A* returns cell centres: put the exact end points back, then drop what a straight line can skip.
         path = [s] + cells[1:-1] + [g] if len(cells) > 1 else [s, g]
-        path = gridmap.shorten(self.grid, self.blocked, path) if len(path) > 2 else path
+        path = gridmap.shorten(self.grid, self.blocked, path, self.penalty) if len(path) > 2 else path
         if s != start:
             path = [start] + path
         if len(path) >= 2 and math.dist(path[0], path[1]) < 1e-9:
