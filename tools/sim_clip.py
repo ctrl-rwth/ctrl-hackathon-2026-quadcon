@@ -30,6 +30,7 @@ import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
 
 from sim import generate, scene  # noqa: E402
+from sim import sensors as S  # noqa: E402
 from sim.robot import SimRobot  # noqa: E402
 
 COLOUR = {"OK": (0.15, 0.75, 0.25, 0.9), "PLEASE_CHECK": (1.0, 0.6, 0.05, 0.9), "NOT_OK": (0.9, 0.12, 0.1, 0.9)}
@@ -67,6 +68,7 @@ def add_segment(scn, a, b, radius, rgba) -> None:
 
 
 _VIGNETTE: dict = {}
+GAIT_HZ = 1.6                    # leg cycles per second of video. CONFIRM (looks like a walk)
 HOLD_S = 0.3                     # a detector box stays this long after its last detection (no flicker)
 
 
@@ -176,7 +178,9 @@ def main() -> int:
                 return float(np.clip(min(v - v0, v1 - v) / 0.3, 0.0, 1.0))
         return 0.0
     site = generate.get_site(a.site)
-    robot = SimRobot(site=site, build_dir=ROOT / "out" / "sim" / f"clip_build_{a.site}")
+    # The noise-free camera: the simulated D457's pixel noise and exposure changes are new in every
+    # frame, which a video shows as flicker. (The patrol itself ran with them.)
+    robot = SimRobot(site=site, sensors=S.ideal(S.BAG), build_dir=ROOT / "out" / "sim" / f"clip_build_{a.site}")
     ren = mujoco.Renderer(robot.model, H, W, max_geom=20000)
     det = None
     if not a.no_detector:
@@ -201,7 +205,7 @@ def main() -> int:
         i = int(np.searchsorted(traj[:, 0], tk).clip(1, len(traj) - 1))
         x, y, th = centre[i, 0], centre[i, 1], yaw[i]
         moving = np.linalg.norm(centre[i] - centre[max(0, i - 3)]) > 0.02 or abs(yaw[i] - yaw[max(0, i - 3)]) > 0.05
-        robot._phase = tk * 6.0
+        robot._phase = k / a.fps * 2 * math.pi * GAIT_HZ      # an even gait in the video, whatever the speed-up
         robot.set_pose(float(x), float(y), float(th), stepping=1.0 if moving else 0.0)
         if not trail_pts or np.hypot(*(centre[i] - trail_pts[-1])) > 0.12:
             trail_pts.append(centre[i].copy())
@@ -232,6 +236,7 @@ def main() -> int:
         raw = cv2.cvtColor(ren.render(), cv2.COLOR_RGB2BGR)
         # The robot's own camera, with the detector's boxes (every frame while it is full screen).
         if k % 2 == 0 or alpha > 0.0:
+            robot.set_pose(float(x), float(y), float(th), stepping=0.0)      # the camera without the gait's sway
             cap = cv2.cvtColor(robot.capture().rgb, cv2.COLOR_RGB2BGR)
             now = k / a.fps
             fresh = [d for d in det.detect(cap[:, :, ::-1]) if d.conf >= 0.25] if det is not None else []
