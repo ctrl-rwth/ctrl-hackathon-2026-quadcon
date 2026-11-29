@@ -149,7 +149,7 @@ What was run (29 Nov):
 |---|---|
 | Tests | 11 with a fake transport, no Telegram needed (`tests/test_telegram_review.py`): the button flow, the override record, a foreign chat id ignored, the form's text from the real Java jar. The whole test suite was not run again on this branch |
 | Override and form on a real record | on a copy of tour4's record L3: override written, form regenerated, its result still the robot's (PLEASE CHECK) |
-| Goals to the simulated robot, without Telegram | the approach poses of tour4's ladder records: reached in 7 to 14 s; a goal in an obstacle and one 29 m away refused with the planner's reason |
+| Goals to the simulated robot, without Telegram | the approach poses of tour4's three ladder records: each reached, in 6 to 14 s; a goal in an obstacle and one 29 m away refused with the planner's reason |
 | On the phone | the bot ran on tour4's records with `--sim`. The follower's log shows the goal of the third record arriving from a press of "Send robot there" at 11:21; it was refused ("no valid pose to plan from") because two simulators were running at once and the localiser had lost its pose. That is the case the script now refuses. No `override.json` exists from the phone: "OK" / "NOT OK" has not been pressed there |
 | On the real robot | nothing, and nothing can be: the tool has no connection to it |
 
