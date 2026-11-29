@@ -170,11 +170,61 @@ def surface_images() -> dict[str, np.ndarray]:
 
 
 
+def construction_images() -> dict[str, np.ndarray]:
+    """Textures of the construction-site style (BGR): screed floor, fair-faced concrete with
+    formwork joints and tie holes, big-bag weave, plywood. All generated; no photo is used."""
+    rng = np.random.default_rng(7)
+    floor = _noise_surface(rng, 1024, (112, 116, 120), 6, 12)
+    stains = np.zeros((1024, 1024), np.float32)
+    for _ in range(18):                                    # damp patches and cement slurry: grey, soft-edged
+        c = (int(rng.uniform(0, 1024)), int(rng.uniform(0, 1024)))
+        cv2.ellipse(stains, c, (int(rng.uniform(20, 90)), int(rng.uniform(12, 50))), float(rng.uniform(0, 180)), 0, 360,
+                    float(rng.choice([-28.0, -16.0, 18.0])), -1)
+    stains = cv2.GaussianBlur(stains, (0, 0), 14)
+    floor = np.clip(floor.astype(np.float32) + stains[..., None], 0, 255).astype(np.uint8)
+    for _ in range(12):                                    # hairline cracks
+        pts = np.cumsum(rng.normal(0, 9, (25, 2)), axis=0) + rng.uniform(0, 1024, 2)
+        cv2.polylines(floor, [pts.astype(np.int32)], False, (78, 80, 82), 1, cv2.LINE_AA)
+    floor = cv2.GaussianBlur(floor, (0, 0), 1.0)
+
+    concrete = _noise_surface(rng, 512, (150, 152, 154), 7, 10)
+    for x in range(0, 512, 256):                          # formwork panel joints and tie holes
+        cv2.line(concrete, (x, 0), (x, 511), (118, 120, 122), 3)
+    for y in range(0, 512, 128):
+        cv2.line(concrete, (0, y), (511, y), (132, 134, 136), 2)
+    for x in range(64, 512, 128):
+        for y in range(64, 512, 128):
+            cv2.circle(concrete, (x, y), 5, (85, 86, 88), -1)
+    for _ in range(25):                                   # runs and stains
+        x0 = int(rng.uniform(0, 512))
+        cv2.line(concrete, (x0, int(rng.uniform(0, 200))), (x0 + int(rng.normal(0, 6)), int(rng.uniform(250, 512))),
+                 (135, 137, 139), int(rng.uniform(2, 7)))
+    concrete = cv2.GaussianBlur(concrete, (0, 0), 0.8)
+
+    weave = np.full((256, 256, 3), (226, 230, 230), np.uint8)
+    for k in range(0, 256, 6):
+        cv2.line(weave, (k, 0), (k, 255), (204, 208, 208), 2)
+        cv2.line(weave, (0, k), (255, k), (212, 216, 216), 1)
+    for x in (40, 216):                                   # lifting straps
+        cv2.rectangle(weave, (x - 10, 0), (x + 10, 255), (60, 120, 200), -1)
+    weave = np.clip(weave.astype(np.int16) + rng.normal(0, 4, weave.shape).astype(np.int16), 0, 255).astype(np.uint8)
+
+    ply = np.zeros((512, 512, 3), np.uint8)
+    rows = np.arange(512)[:, None] + 18 * np.sin(np.arange(512)[None, :] / 37.0) + rng.normal(0, 2, (512, 512))
+    grain = 0.5 + 0.5 * np.sin(rows / 4.5)
+    for ch, (lo, hi) in enumerate(((70, 110), (125, 165), (170, 215))):   # B, G, R of a light softwood
+        ply[..., ch] = (lo + (hi - lo) * grain).astype(np.uint8)
+    return {"site_floor": floor, "concrete": concrete, "weave": weave, "plywood": cv2.GaussianBlur(ply, (0, 0), 0.8)}
+
+
 def write_all(site: L.Site, out_dir: Path) -> dict[str, Path]:
     """Write every texture the scene needs. Returns name -> file."""
     out_dir.mkdir(parents=True, exist_ok=True)
     files: dict[str, Path] = {}
-    for name, img in surface_images().items():
+    images = surface_images()
+    if getattr(site, "style", "") == "construction":
+        images.update(construction_images())
+    for name, img in images.items():
         files[name] = out_dir / f"{name}.png"
         cv2.imwrite(str(files[name]), img)
     files["pictogram"] = out_dir / "pictogram.png"

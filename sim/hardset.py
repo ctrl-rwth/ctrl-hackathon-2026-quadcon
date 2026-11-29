@@ -270,9 +270,13 @@ def h10() -> HardSite:
     return HardSite("H10", "building_staircase_next_to_ladder", "building staircases detected as ladders (0.67-0.86) by DINO", s, passes)
 
 
+# The distractor kinds of H11 as measured on 28 Nov (the newer construction-site objects are in sim/construction.py).
+H11_KINDS = ("shelf", "scaffold", "railing", "mesh_fence", "trestle", "pallet_on_edge", "radiator", "slatted_chair")
+
+
 def h11() -> HardSite:
     """Every distractor kind alone, in two rows facing the middle of the room."""
-    kinds = [k for k in D.KINDS if k != "staircase"]
+    kinds = list(H11_KINDS)
     things, passes = [], []
     for i, kind in enumerate(kinds):
         depth, width = D.front_size(kind)

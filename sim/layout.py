@@ -250,7 +250,8 @@ class Site:
 
     distractors: tuple = ()                     # Box-like things that look a little like ladders
     fixtures: tuple = ()                        # sim.fixtures.Fixture: extinguishers, exit signs, first-aid kit ...
-    lighting: str = "normal"                    # sim/scene.LIGHTING: normal | backlight | low_light
+    lighting: str = "normal"                    # sim/scene.LIGHTING: normal | backlight | low_light | site
+    style: str = ""                             # "construction": textured concrete, brick, plywood (sim/construction.py)
 
     def ladder(self, ladder_id: str) -> Ladder:
         return next(l for l in self.ladders if l.ladder_id == ladder_id)

@@ -133,14 +133,14 @@ def test_the_old_evaluation_counts_ok_against_a_please_check_truth_as_false_ok()
 
 def test_every_distractor_kind_builds_and_is_not_a_ladder(tmp_path):
     hs = hardset.get("H11")
-    assert {d.kind for d in hs.site.distractors} == set(D.KINDS)
+    assert {d.kind for d in hs.site.distractors} == set(hardset.H11_KINDS) | {"staircase"}
     files = textures.write_all(hs.site, tmp_path / "tex")
     m = mujoco.MjModel.from_xml_string(scene.site_xml(hs.site, files))
     names = [m.geom(i).name for i in range(m.ngeom)]
     for d in hs.site.distractors:
         assert any(n.startswith(d.name + "/") for n in names), d.kind
     rows = truth.object_rows(hs.site)
-    assert {r["class"] for r in rows} >= set(D.KINDS) and not any(r["is_ladder"] for r in rows)
+    assert {r["class"] for r in rows} >= set(hardset.H11_KINDS) and not any(r["is_ladder"] for r in rows)
 
 
 def test_distractors_stand_at_the_stated_gap_beside_their_ladder():
@@ -215,7 +215,7 @@ def test_lighting_presets_stay_within_eight_lights(preset, tmp_path):
     shadows = int(m.light_castshadow.sum())
     assert shadows == (3 if preset == "normal" else 1)
     window = m.material("window").id
-    assert (m.mat_emission[window] > 0.5) == (preset == "backlight")
+    assert (m.mat_emission[window] > 0.5) == (preset in ("backlight", "site"))
 
 
 def test_normal_lighting_is_what_every_site_had_before(tmp_path):

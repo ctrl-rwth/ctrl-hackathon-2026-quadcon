@@ -322,6 +322,9 @@ def get_site(name: str) -> L.Site:
         return generate_site(PRESET_SEEDS[name])
     if name.startswith("seed:"):
         return generate_site(int(name.split(":", 1)[1]))
+    if name == "construction":
+        from .construction import construction_site
+        return construction_site()
     from . import hardset                                   # here, not at the top: hardset imports this module
     if name.split()[0].upper() in hardset.NAMES:
         return hardset.get(name).site                       # its people (H18) come with --disturb people only
