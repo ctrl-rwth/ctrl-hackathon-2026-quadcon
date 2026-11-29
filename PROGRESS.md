@@ -760,10 +760,10 @@ If this file is found filled in after a switch-off: continue with the first row 
 | 0d | L3 and L4 forms read from the images (paid) | done 04:09, 4 paid requests |
 | A | TF tree and RViz | done 05:43: one tree on a replay of tour3, diagram and screenshot in `out/examples/tf/` |
 | B | Mapping and localisation on the real bags | done 05:43: numbers on three bags, one change kept (missed scans) |
-| C | Navigation in the simulator (click-to-go, taught-route patrol, stopping zone) | not started |
+| C | Navigation in the simulator (click-to-go, taught-route patrol, stopping zone) | click-to-go run 06:45; `full_patrol_sim.sh s1` running since 05:47 |
 | D | Ladders, labels, forms on the real bags | done (the live-mode replay of the two earlier fixes: see the end of D) |
-| E | Demo package (DEMO.md, ros/snap.py, snap_and_report.sh, make_demo_video.sh, examples) | not started |
-| F | README | not started |
+| E | Demo package (DEMO.md, ros/snap.py, snap_and_report.sh, make_demo_video.sh, examples) | DEMO.md, snap, launch file and examples done; `make_demo_video.sh` not run yet (waits for the GPU) |
+| F | README | written 06:16 (the patrol's numbers still to be put in) |
 | Z | Full test suite green at the end | not started |
 
 Carried over from the list of 03:13 and folded into the items above: `click_to_go_sim.sh` and
@@ -1059,3 +1059,52 @@ for good before; 143 of 151 after. All 17 tests of `tests/test_localize.py` pass
 Not changed, and why: no filter for floor ghosts or far points (the numbers show none); the rear sector
 and the 0.6 m ring are what the sensor gives. Not measured: the Jetson's time per scan. If it is slower
 than these two cores, the localiser there runs on every 2nd to 5th scan, which the table above covers.
+
+### C — navigation in the simulator (part 1, written 06:16)
+
+**`tools/click_to_go_sim.sh`, run once with RViz** (ROS 2 Jazzy, domain 87, laptop only; simulated point
+robot in the synthetic 8 x 6 m room of the tests, speed limits of `config/nav.b2.yaml`: 0.3 m/s, 0.5 rad/s):
+- the map showed in RViz (`out/examples/click_to_go/rviz_sim.png`: map, scan, robot outline at the goal,
+  planned path; "Camera" says "No Image", this simulated robot has none);
+- a goal sent the way RViz's "2D Goal Pose" sends it, at (2.50, 0.80): "accepted: 1 waypoint(s), 2.95 m",
+  commanded 0.3 m/s, "the goal is reached" within 10.3 s (the follower's log line comes every 2 s);
+- a goal inside a box, (0.50, 2.02): "refused: not in a free map cell: an obstacle. No goal: the robot stands";
+- the localiser: 994 of 994 scans valid.
+- What failed and was fixed: on Ctrl-C the script waited for RViz for ever (RViz does not end on that
+  signal); it now ends it after 3 s. Run a second time to check: the script ends by itself, no RViz left.
+- `tests/test_ros_core.py` with ROS sourced (the same nodes with a scripted operator): 15 passed.
+I did not log contacts or the closest distance to an obstacle in this run: the synthetic room's two boxes
+were not near the path, and the follower's log of the run was overwritten by the second start.
+
+**Hard-set sites:** they live on the branch `sim/hardset` (`sim/hardset.py`), which is not merged into
+`oguz/nav`; I did not merge it tonight. A ladder on the 14.4 cm pallet is in the sites of this branch:
+L8 of `default`, L11 of `s1`.
+
+### E — demo package (part 1, written 06:16)
+
+`DEMO.md`: four scenarios, every command marked [LAPTOP], [ROBOT] or [SENSOR], with "right when" and "if it
+fails"; brought up to date with what the bags showed (stand still about 0.6 m from the ladder for the label;
+second records; the nudge's distance and turn are computed, not measured).
+
+**`ros/snap.py` and `tools/snap_and_report.sh`** (laptop; not run against the robot):
+- `ros/snap.py --seconds 2` with the system's `python3` (rclpy and numpy only, ROS 2 Jazzy) against the colour
+  topic played from the bag tour4_paul_model: 12 frames written as `.ppm` with `frames.json` (stamp, size,
+  encoding `rgb8`, frame id), exit code 0. `tests/test_snap.py` (4 tests): rgb8, bgr8 and padded rows come
+  back unchanged through OpenCV; an unknown encoding is not guessed.
+- `SNAP_FROM=<those frames> tools/snap_and_report.sh` (free): the sharpest of the 12 frames kept (sharpness
+  69 to 230), the team's detector found the ladder (1 box, 0.90), no DO NOT USE block, form written
+  (`out/snap/20261129_060103/report/pdf/01_UNIDENTIFIED-1.pdf`), verdict PLEASE_CHECK, nothing sent.
+  The first two steps of the script (ssh to the robot, copy back) have NOT run: there was no robot.
+- `ros2 launch ros/click_to_go.launch.py map:=out/bag/tour3/map tf_topic:=/ssp/tf tf_static_topic:=/ssp/tf_static
+  rviz:=false` on the laptop with the bag tour3 playing: the four nodes start; the bridge says `SHADOW MODE`
+  (it needs no Unitree package for that) and at the end "0 Move and 3 StopMove requests decided, none
+  sent"; the follower refused the goal with "no valid pose to plan from". No valid pose in that try: the
+  bag was already 4 s into the drive when the localiser's first scan came, 1.46 m from the map's start,
+  and a first fix further than 0.5 m from the given start pose is refused by design (on the robot: "2D
+  Pose Estimate"). With the nodes started before the bag (`tools/tf_tree_check.sh`, item A): 143 of 151 valid.
+  Found and fixed in that try: the frames node printed a traceback when ros2 launch ended it.
+
+Examples committed under `out/examples/` (index: `out/examples/README.md`): the form of ladder L3 read from
+the robot's frames (tour4), the paid walk-by's form with its `ladder.json` (sensors_28nov_night), the two
+forms read from phone photos (L3, L4), the DO NOT USE form, the TF tree and two RViz pictures.
+Still to do in E: `tools/make_demo_video.sh` (not run), the map pictures with path and ladders.
