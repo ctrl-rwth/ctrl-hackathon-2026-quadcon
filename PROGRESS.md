@@ -749,7 +749,7 @@ re-run on the bag:**
 
 Tag `demo-safe-0336` = commit `93ed4af`: the state that worked on the robot (bridge, nudge, camera frame ->
 detector -> German form -> Telegram). Stop starting new items at 08:30; the tree is left green.
-**Paid calls of job 2: 0 of 40** (ledger `out/openai_calls.json`: 52 before this job, limit now 92).
+**Paid calls of job 2: 4 of 40** (updated below as they are made) (ledger `out/openai_calls.json`: 52 before this job, limit now 92).
 If this file is found filled in after a switch-off: continue with the first row that is not `done`.
 
 | # | Item | State |
@@ -757,7 +757,7 @@ If this file is found filled in after a switch-off: continue with the first row 
 | 0a | Operating speed in `config/nav.b2.yaml`: 0.3 m/s, 0.5 rad/s; hard cap 1.0 unchanged | done 03:40 (`1f38c18`) |
 | 0b | Maps and free walk-by of tour3, tour4_paul_model, sensors_28nov_night | running |
 | 0c | Paid walk-by on the best of the three | not started |
-| 0d | L3 and L4 forms read from the images (paid) | not started |
+| 0d | L3 and L4 forms read from the images (paid) | done 04:09, 4 paid requests |
 | A | TF tree and RViz | not started |
 | B | Mapping and localisation on the real bags | not started |
 | C | Navigation in the simulator (click-to-go, taught-route patrol, stopping zone) | not started |
@@ -775,3 +775,23 @@ Carried over from the list of 03:13 and folded into the items above: `click_to_g
 for 21 minutes, since 03:19). The hard cap in `ros/unitree_adapter.py` stays at 1.0 m/s and 1.0 rad/s. At
 0.3 m/s the follower's stop zone is the old 0.70 m (by construction of `stopping_distance`). The bridge's
 code was not touched. Tests: `test_unitree_bridge.py`, `test_navconfig.py`, `test_follow.py`: 32 passed.
+
+### 0d — L3 and L4 forms read from the images (04:09, 4 paid requests; job 2 total 4 of 40)
+
+The new key works. `python tools/photos_to_pdf.py --full <whole ladder> --label <label photo> --out
+out/examples/<L>_read --today 2026-11-29 --paid --max-calls 2`, once per ladder.
+
+| | L4 (full view p08, label p07) | L3 (full view d45, label p17) |
+|---|---|---|
+| Team detector on the full view | 1 box, 0.91 | 1 box, 0.92 |
+| Label crop -> team's reader (1 request) | id **L4** (course box, taken from the reader's transcription), next inspection **2024 / 08**, Tritt, Aluminium, Stufen | id **L3**, **Layher**, **1062.008**, 8 steps, 2 m, **grid empty**, Stehleiter, Stufen |
+| Against `data/label_truth.json` | every field right | every field right |
+| Visual checker, our question (1 request) | 13 OK, 7 UNCLEAR, 0 DEFECT; no out-of-use tag | 11 OK, 8 UNCLEAR, 0 DEFECT; no out-of-use tag |
+| DO NOT USE block (colour, free) | not found | not found |
+| Verdict (Java rules) | **NOT_OK**: "Prüfung überfällig seit 08/2024 (0,98)" | **NOT_OK**: "Prüfraster leer, keine gültige Prüfung eingetragen (0,97)" |
+| Label fields in the PDF's text | 6 of 6 | 8 of 8 |
+
+PDFs: `out/examples/L4_read/pdf/01_L4.pdf`, `out/examples/L3_read/pdf/01_L3.pdf`, committed with their
+`check.md`. Caveats: phone photos, not robot frames; for L3 the full view is photo d45 of the two-sided
+Layher ladder, and that this is the ladder carrying label L3 is my reading of the photos (orange Layher
+print and green marks on the rails), not something a list confirms.

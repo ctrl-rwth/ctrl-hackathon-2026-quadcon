@@ -35,3 +35,18 @@ had stopped working), so the checklist rows are open, type and material are not 
 carries the note "the visual checker failed ... HTTP 401". Row Z4 exists only in a jar built from this
 branch (`tools/rebuild_protocol_jar.sh` or `gradle -p protocol jar`); with the team's jar the same hit is
 reported on Z1. CONFIRM the row with Paul and Mara.
+
+## L3 and L4 read from the images (29 Nov, 04:09)
+
+`L4_read/pdf/01_L4.pdf` and `L3_read/pdf/01_L3.pdf`: made with `tools/photos_to_pdf.py --full <whole ladder>
+--label <label photo> --paid --max-calls 2`. Here every label field was READ by the team's reader from our
+upright crop of the label photo, and the checklist rows were judged by the visual checker from the full
+view (2 paid requests per ladder). `check.md` beside each PDF lists the fields and whether each is in the
+PDF's text.
+
+| Form | Photos | Read from the label | Checklist | Verdict (Java rules) |
+|---|---|---|---|---|
+| L4 | full view p08, label p07 | id L4 (the course box, from the reader's transcription), next inspection 08/2024, Tritt, Aluminium, Stufen | 13 OK, 7 UNCLEAR | NOT_OK: "Prüfung überfällig seit 08/2024" |
+| L3 | full view d45 (the two-sided Layher ladder; that it is the ladder of label L3 is my reading of the photos), label p17 | id L3, Layher, 1062.008, 8 steps, 2 m, grid empty, Stehleiter, Stufen | 11 OK, 8 UNCLEAR | NOT_OK: "Prüfraster leer, keine gültige Prüfung eingetragen" |
+
+The older `L3/` and `L4/` folders hold the forms whose label fields were typed in by hand (see the top).
