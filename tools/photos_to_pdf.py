@@ -32,7 +32,6 @@ import argparse
 import datetime as dt
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -45,13 +44,7 @@ from ssp import java_protocol, label_crop, outputs, site_prompt, tag_check, visu
 from ssp.record import LadderRecord  # noqa: E402
 from tools.label_to_pdf import pdf_check  # noqa: E402
 
-COURSE_ID = re.compile(r"\bL\s?(\d{1,2})\b")
-
-
-def course_id(text: str | None) -> str | None:
-    """The course's ladder id ("L3") in the reader's transcription, if exactly one is there."""
-    found = {f"L{m}" for m in COURSE_ID.findall(text or "")}
-    return found.pop() if len(found) == 1 else None
+course_id = java_protocol.course_id      # the box "L3" from the reader's transcription
 
 
 def java_label(photo: Path, out_dir: Path, locate: bool) -> dict:

@@ -429,19 +429,22 @@ class WalkBy:
             part["called"] = True
             try:
                 if key == "label_reader":
-                    label = (self._label_reader or self._java_label)(photos / image, photos.parent / "label_read", locate=not is_crop)
+                    label = dict((self._label_reader or self._java_label)(photos / image, photos.parent / "label_read", locate=not is_crop))
+                    # The protocol's ladder id is the box "L3" on the course label; the reader's id is the
+                    # serial or internal number. The box is taken from the reader's transcription if it is there.
+                    box_id = java_protocol.course_id(label.pop("_label_text", None))
                     label_extra.update({k: v for k, v in label.items() if v is not None})
                     reading = java_protocol.label_json_to_reading(label, image)
                     record.sticker = reading.sticker
                     record.sticker.evidence = [image]
-                    if reading.inventory_number:
-                        record.inventory_number = record.ladder_id = reading.inventory_number
+                    if box_id or reading.inventory_number:
+                        record.inventory_number = record.ladder_id = box_id or reading.inventory_number
                     for name in ("manufacturer", "article_number", "material", "rung_count", "length_m"):
                         if getattr(reading, name) is not None:
                             setattr(record, name, getattr(reading, name))
                     if reading.ladder_type and record.ladder_type == "unknown":
                         record.ladder_type = reading.ladder_type
-                    part["label"] = {"id": reading.inventory_number, "year": reading.sticker.next_year, "month": reading.sticker.next_month,
+                    part["label"] = {"id": reading.inventory_number, "course_id": box_id, "year": reading.sticker.next_year, "month": reading.sticker.next_month,
                                      "readable": reading.sticker.readable, "found": reading.sticker.found,
                                      "fields": sorted(k for k, v in label.items() if v is not None and k != "photo"),
                                      "range_m": (entry.get("label_crop") if is_crop else entry.get("label_close_up") or {}).get("range_m")}
@@ -486,4 +489,5 @@ class WalkBy:
         files = sorted(p for p in out_dir.glob("*.json") if p.name != "learned_ladders.json")
         if not files:
             raise RuntimeError(f"the label command wrote no result (exit {proc.returncode}), see {out_dir / 'label_java.log'}")
-        return json.loads(files[0].read_text(encoding="utf-8")).get("label", {})
+        doc = json.loads(files[0].read_text(encoding="utf-8"))
+        return {**doc.get("label", {}), "_label_text": doc.get("label_reading", {}).get("label_text")}

@@ -220,7 +220,8 @@ def test_the_label_crop_goes_to_the_reader_upright_unpixelated_and_its_fields_re
 
     def label_reader(photo, out_dir, locate=True):
         seen.update(photo=photo.name, locate=locate, shape=cv2.imread(str(photo)).shape)
-        return {"present": True, "readable": True, "confidence": 0.95, "ladder_id": "L4", "ladder_type": "STEP_STOOL",
+        return {"present": True, "readable": True, "confidence": 0.95, "ladder_id": "123", "ladder_type": "STEP_STOOL",
+                "_label_text": "Plattformtritt L4 | Alu-Tritt mit Plattform | 123",
                 "material": "ALUMINIUM", "tread_type": "STEPS", "inspection_grid_empty": False,
                 "next_inspection_year": 2024, "next_inspection_month": 8, "master_data_confidence": 0.95}
 

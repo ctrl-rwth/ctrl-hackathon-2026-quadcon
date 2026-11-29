@@ -257,6 +257,22 @@ def verdicts(records: list[LadderRecord], workdir: Path, today: dt.date) -> list
 
 # ---------------------------------------------------------------------------- label reader
 
+COURSE_ID = re.compile(r"\bL\s?(\d{1,2})\b")
+
+
+def course_id(label_text: Optional[str]) -> Optional[str]:
+    """The course's ladder id (the box "L3" at the top right of the course label) in the Java
+    reader's own transcription (label_reading.label_text), if exactly one such id is in it.
+
+    The reader has no field for the box: its ladder_id is the serial or internal number. Its
+    prompt is not changed; the transcription it already returns is searched. Measured on eight
+    phone photos (29 Nov): right on 4 of 8 upright crops and 3 of 8 whole photos, never wrong,
+    otherwise empty. Fails when: the header is not transcribed (label far away), or the text
+    holds another "L<number>" (then two ids are found and none is used)."""
+    found = {f"L{m}" for m in COURSE_ID.findall(label_text or "")}
+    return found.pop() if len(found) == 1 else None
+
+
 def label_json_to_reading(label: dict, photo: str):
     """The "label" block written by the Java label command -> the patrol's LabelReading."""
     from .patrol import LabelReading
