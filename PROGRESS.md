@@ -290,8 +290,8 @@ Tests: `tests/test_tag_check.py`, three tests in `tests/test_walkby.py` (the rea
 
    | Bag | Frames | Records before | Records now | What they are |
    |---|---|---|---|---|
-   | `conferenceRoomNew` | 372 | 3 | **2** | the Layher step ladder (second pass: "the same ladder as number 1, already reported"), the step stool |
-   | `ladderWithSticker` | 165 | 3 | **2** | the tower at 2.8 m, the two-sided ladder (tracks 1 and 2 merged) |
+   | `conferenceRoomNew` | 372 | 3 | **2** | the Layher step ladder (second pass: "the same ladder as number 1, already reported"), the step stool. I judged from the pictures that these are the two ladders of the room; there is no list to check against |
+   | `ladderWithSticker` | 165 | 3 | **2** | a scaffold tower at 2.8 m (not a ladder: the detector takes it for one), the two-sided ladder (tracks 1 and 2 merged) |
 
    Still weak: a ladder is reported 3 s after it was last seen; what a later pass sees of it is thrown away.
    In `conferenceRoomNew` the record of the Layher ladder is from its first 12 sightings (type unknown, no

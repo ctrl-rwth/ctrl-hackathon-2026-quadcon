@@ -68,7 +68,7 @@ ladders or bags recorded by the robot; nothing here was run on the robot itself.
 | Reading the label (the team's reader, gpt-5.5) | 8 phone photos, whole photo against our crop: table in `PROGRESS.md` (crop: month 2 of 2 right, whole photo 1 of 2; type 7 against 5 of 8). On the robot's frames: see `PROGRESS.md`, item 6 | stand-in reader that reads the simulator's truth with injected errors |
 | The "DO NOT USE" block (`ssp/tag_check.py`) | 73 phone photos: flagged 47 of 53 with the block, 0 of 20 without | |
 | Ladder detector (the team's Grounding DINO, "a ladder.") | 27 images: every ladder that is the subject of an image is found at 0.25; a stool or lying ladder small in the background is missed (report in `PROGRESS.md`, item 5) | |
-| One record per ladder (tracker) | 2 bags replayed: 2 records each for 2 ladders each, after two fixes | 6 simulated sites (`NIGHT_REPORT.md`) |
+| One record per ladder (tracker) | 2 bags: 2 records each after two fixes (3 each before). What stands in each room was judged from the pictures; one of the four records is a scaffold tower the detector takes for a ladder | 6 simulated sites (`NIGHT_REPORT.md`) |
 | Checklist items from a picture (visual checker) | before/after of our question on 8 photos: `PROGRESS.md`, item 5 | stand-in inspector |
 | Verdict and German form | the team's Java rules on the cases above: L4 overdue -> NOT OK; block -> NOT OK; empty grid -> NOT OK | all simulated sites |
 | Map, localisation | maps built from the recorded drives (`BAG_REPORT.md`, `NAV_REPORT.md`) | closed loop: localise, plan, follow |
