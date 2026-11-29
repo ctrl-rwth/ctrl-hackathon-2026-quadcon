@@ -2,6 +2,42 @@
 
 CTRL Construction Robotics Hackathon 2026, challenge **Site Safety Patrol** (partner nesseler, robot Unitree B2).
 
+**A Unitree B2 walks the site, finds every ladder, reads its inspection sticker, checks it against
+nesseler's checklist and sends the site manager nesseler's own filled-in German inspection form,
+with photo evidence, by Telegram. A wrong "OK" is the worst error, so anything unclear is never OK.**
+
+> **Demo video (2 min, real robot):** _link to be added before hand-in_
+> Slides / pitch: _link to be added_
+
+## Results at a glance
+
+Measured on 28–29 Nov; the full table with every number is in ["What is measured, and where"](#what-is-measured-and-where),
+every command behind a number is in `PROGRESS.md`.
+
+| | Result |
+|---|---|
+| On the real B2 | Camera frame → ladder detector → nesseler's German form → Telegram, done once on the robot, step by step. Our driving bridge moved the robot (0.2 m/s nudge, answered after 0.098 s, stops on command) |
+| Safety of the verdict | No unsafe ladder called OK: not on the robot's frames, not on phone photos, not in the simulated patrol (12 ladders). Empty inspection grid → NOT OK 3 of 3 times from robot frames; overdue label → NOT OK |
+| "DO NOT USE" tag (free, colour + shape) | 73 phone photos: 51 tags found, 2 missed, 1 false alarm |
+| Label finding | orange label found and cut out upright in 15 of 18 phone photos, 0 wrong crops |
+| Localisation on recorded bags | three drives, 886 of 927 scans localised, median error 1–2 cm |
+| Code quality | 257 Java tests (decision rules, label reader, PDF, Telegram) and 551 Python tests, all passing |
+
+What it does **not** do yet is said plainly in ["Known limits"](#known-limits): the robot has not yet walked
+the patrol under our own navigation (only in simulation), and labels are read only from about 0.6 m, standing still.
+
+## Quick start
+
+```bash
+gradle -p protocol jar                                  # Java protocol (decision rules, PDF, Telegram)
+python3 -m venv .venv && .venv/bin/pip install -r requirements-sim.txt
+tools/walk_by_bag.sh <bag folder>                       # recorded robot bag -> one filled form (PDF) per ladder
+tools/full_patrol_sim.sh s1                             # or: the whole patrol in simulation, start to end
+```
+
+Add `--paid` (needs `OPENAI_API_KEY`) for the label reader and the visual checker, `--send` for Telegram
+(`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`; never in code or git). The demo, command by command: [`DEMO.md`](DEMO.md).
+
 ## What the system does
 
 1. A quadruped (Unitree B2 with a LiDAR and a colour-and-depth camera) is walked once around the site by a person.
@@ -62,7 +98,7 @@ Set-up once is under "Set up once" below. `PY` stands for `.venv/bin/python`.
 | On the robot PC: record a run | `source ros/env_sensors.sh && ros/record.sh` | see `HANDOVER.md` |
 | One ladder from photos: every check, then the form | `$PY tools/photos_to_pdf.py --full ladder.jpg --label label.jpg --out out/x` (add `--paid --max-calls 3`) | key for `--paid` |
 | Java jar without gradle | `tools/rebuild_protocol_jar.sh` | a JDK and an older jar |
-| Tests | `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 $PY -m pytest -q tests` and `gradle -p protocol test` | |
+| Tests | `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 $PY -m pytest -q` and `gradle -p protocol test` | the jar |
 
 Example forms and pictures: `out/examples/` (read `out/examples/README.md` first: it says for every form
 which fields were read by the system and which were typed in). The demo, command by command: `DEMO.md`.
@@ -130,11 +166,11 @@ Examples: `out/examples/` (forms from the robot's frames and from photos, the TF
 | Patrol: detector, angle, pallet, tracking, simulation; decides through `protocol/` | `ssp/`, `sim/`, `tools/` | below |
 | Motion safety: speed limits, obstacle stop, tilt/battery/e-stop, only bridge to the robot | `ros2_ws/src/motion_guard/` | [motion_guard/README.md](ros2_ws/src/motion_guard/README.md) |
 | How the parts talk to each other (topics) | `docs/` | [docs/INTERFACES.md](docs/INTERFACES.md) |
+| Leitstand: web dashboard for the site manager (3D site map, ladder status, PDF downloads, e-stop), Spring Boot + React | `leitstand/` | [leitstand/docs/DEMO.md](leitstand/docs/DEMO.md) (`./leitstand/start-demo.sh`, Docker) |
+| Ladder detector + visual checklist model (Grounding DINO + GPT-4.1), trained ladder/tag model | `DinoVLM/`, `ssp/visual_model.py` | [docs/VISUAL_MODEL.md](docs/VISUAL_MODEL.md) |
 | How we use Git | | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
 ## Patrol and protocol: one pipeline
-
-Ladder inspection for the CTRL Construction Robotics Hackathon 2026 (challenge: Site Safety Patrol, Unitree B2).
 
 Two parts, one pipeline:
 
@@ -162,9 +198,11 @@ python3 -m venv .venv
 ## Tests
 
 ```bash
-gradle -p protocol test                                        # Java: rules, label reader, catalog, PDF, Telegram
-PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q # Python: perception, simulation, bridge (needs the jar)
+gradle -p protocol test                                        # Java: rules, label reader, catalog, PDF, Telegram (257 tests)
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q # Python: perception, navigation, simulation, motion guard core (551 tests, needs the jar)
 ```
+
+`pytest.ini` points pytest at `tests/` and the motion guard's pure-Python tests; no ROS needed.
 
 Navigation (mapping, localisation, planning, following, the patrol in closed loop, the hand-over
 for the real robot): what runs, what was measured and what is weak is in `NAV_REPORT.md`.
@@ -414,7 +452,9 @@ The jury's first criterion is "no unsafe ladder marked safe", so the two errors 
 the same: a wrong `OK` is the worst outcome, a `PLEASE_CHECK` on a good ladder costs a person
 one look.
 
-## To confirm with nesseler (Saturday 13:30)
+## Open questions for nesseler
+
+Our assumptions where nesseler's material does not decide; each one is a setting, marked `CONFIRM` in the code.
 
 1. May the robot write "in Ordnung" from photos at all? A defect that both looks miss is still
    marked fine (`NIGHT_REPORT.md`, 2.2). Today almost nothing becomes `OK`: function and
@@ -429,6 +469,8 @@ one look.
 
 ## Not verified yet
 
-- Nothing here has run on real data. The geometry tests use synthetic points with 1 cm noise.
-- `angle_sigma_deg` adds a fixed 1.5 deg for gravity/extrinsic error. Measure it on a ladder of known angle in the first slot.
-- The label reader is measured on nesseler's 10 label photos (`protocol/README.md`), not yet on the robot's camera.
+- The leaning angle and the pallet height have not been measured on a real ladder of known angle or height;
+  their tests use synthetic points with 1 cm noise.
+- `angle_sigma_deg` adds a fixed 1.5 deg for gravity/extrinsic error, a guess. Measure it on a ladder of known angle.
+- The label reader is measured on nesseler's 10 label photos (`protocol/README.md`) and on three readings from
+  the robot's camera (table above), not yet on a label with a filled inspection grid seen by the robot.
