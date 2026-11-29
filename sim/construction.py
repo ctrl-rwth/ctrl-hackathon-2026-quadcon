@@ -26,6 +26,7 @@ Simulation results are not evidence for the real robot.
 from __future__ import annotations
 
 import dataclasses
+import math
 
 from . import distractors as D
 from . import hardset as H
