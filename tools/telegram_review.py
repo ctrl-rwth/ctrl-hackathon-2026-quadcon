@@ -37,6 +37,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 import uuid
 from dataclasses import dataclass, field
@@ -50,6 +51,7 @@ APPROACH_M = 1.5            # the robot stops this far from the ladder (the task
 GOAL_ANSWER_S = 5.0         # the follower answers a goal at once; longer than this: it is not running. CONFIRM
 ARRIVE_TIMEOUT_S = 120.0    # CONFIRM
 SIM_DOMAIN = "87"           # tools/click_to_go_sim.sh
+CAPTION_MAX = 1000          # Telegram cuts a photo's caption at 1024 characters
 VERDICT_DE = {"OK": "OK", "NOT_OK": "Nicht OK", "PLEASE_CHECK": "Bitte prüfen"}
 VERDICT_EN = {"OK": "OK", "NOT_OK": "NOT OK", "PLEASE_CHECK": "PLEASE CHECK"}
 
@@ -60,7 +62,7 @@ class Telegram:
     """The few calls of the Bot API that are needed. The token never appears in a message or an error."""
 
     def __init__(self, token: str, poll_s: int = 25):
-        self._base, self._poll = f"https://api.telegram.org/bot{token}/", poll_s
+        self._token, self._base, self._poll = token, f"https://api.telegram.org/bot{token}/", poll_s
 
     def __repr__(self) -> str:
         return "Telegram(token=***)"
@@ -82,18 +84,28 @@ class Telegram:
                 req = urllib.request.Request(self._base + method, data=b"".join(parts),
                                              headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
             return json.loads(urllib.request.urlopen(req, timeout=timeout).read()).get("result")
-        except Exception as e:                      # the URL contains the token: it must not get into a message
+        except urllib.error.HTTPError as e:         # the URL contains the token: only the code and Telegram's own words go on
+            try:
+                said = str(json.loads(e.read()).get("description") or "").replace(self._token, "***")
+            except Exception:
+                said = ""
+            hint = (". Another program reads this bot's updates: only one telegram_review.py per token may run"
+                    if e.code == 409 else "")
+            raise RuntimeError(f"Telegram {method} failed (HTTP {e.code}{': ' + said if said else ''}){hint}") from None
+        except Exception as e:
             raise RuntimeError(f"Telegram {method} failed ({type(e).__name__})") from None
 
     @staticmethod
     def _markup(buttons) -> dict:
         return {"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in row] for row in buttons]}
 
-    def get_updates(self, offset: int | None) -> list[dict]:
-        fields = {"timeout": self._poll, "allowed_updates": ["message", "callback_query"]}
+    def get_updates(self, offset: int | None, wait_s: int | None = None) -> list[dict]:
+        """Long polling: waits up to wait_s (default: poll_s) for an update. wait_s=0 answers at once."""
+        wait = self._poll if wait_s is None else wait_s
+        fields = {"timeout": wait, "allowed_updates": ["message", "callback_query"]}
         if offset is not None:
             fields["offset"] = offset
-        return self._call("getUpdates", fields, timeout=self._poll + 10) or []
+        return self._call("getUpdates", fields, timeout=wait + 10) or []
 
     def send_message(self, chat, text: str, buttons=None) -> None:
         fields = {"chat_id": chat, "text": text[:4000]}
@@ -214,7 +226,7 @@ def write_override(ladder: Ladder, manager_verdict: str, who: str, when: dt.date
             continue
         doc = json.loads(path.read_text(encoding="utf-8"))
         for rec in (doc if isinstance(doc, list) else [doc]):
-            rec.setdefault("remarks", []).append(override_remark(o))
+            rec["remarks"] = list(rec.get("remarks") or []) + [override_remark(o)]
         path.write_text(json.dumps(doc, indent=2, ensure_ascii=False), encoding="utf-8")
     return o
 
@@ -330,8 +342,11 @@ class Bot:
         text = f"Ladder {x.ladder_id} (record {x.number})\nVerdict: {x.verdict_line}\n"
         text += ("Reasons:\n" + "\n".join("- " + r for r in x.reasons)) if x.reasons else "No reasons given."
         buttons = [[("Send robot there", f"go:{x.number}")], [("OK", f"ok:{x.number}"), ("NOT OK", f"nok:{x.number}")], [("Back", "list")]]
-        if x.photo is not None:
+        if x.photo is not None and len(text) <= CAPTION_MAX:
             self.tg.send_photo(self.chat, x.photo, text, buttons)
+        elif x.photo is not None:                   # too long for a caption: nothing is cut, the reasons follow with the buttons
+            self.tg.send_photo(self.chat, x.photo, f"Ladder {x.ladder_id} (record {x.number}): {x.verdict_line}")
+            self.tg.send_message(self.chat, text, buttons)
         else:
             self.tg.send_message(self.chat, text + "\n(no evidence photo in the record)", buttons)
 
@@ -371,7 +386,10 @@ class Bot:
             else:
                 self.tg.send_message(self.chat, "Site Safety Patrol review.", [[("Inspection", "list")]])
             return
-        self.tg.answer_callback(callback["id"])
+        try:
+            self.tg.answer_callback(callback["id"])
+        except RuntimeError as e:                   # Telegram refuses to answer an old press; what was pressed is still done
+            print(e, flush=True)
         action, _, number = (callback.get("data") or "").partition(":")
         if action == "list":
             self.show_list()
@@ -399,20 +417,35 @@ def main() -> int:
         return 2
     ladders = load_ladders(Path(a.records))
     telegram = Telegram(env["TELEGRAM_BOT_TOKEN"])
-    bot = Bot(telegram, env["TELEGRAM_CHAT_ID"], Path(a.records), SimMover() if a.sim else NoMotion())
-    last = telegram.get_updates(-1)                 # what was pressed before the start is not acted on
+    try:
+        mover = SimMover() if a.sim else NoMotion()
+    except ImportError as e:
+        print(f"--sim needs ROS 2 in this shell (source /opt/ros/jazzy/setup.bash) and a Python that finds rclpy: {e}")
+        return 2
+    bot = Bot(telegram, env["TELEGRAM_CHAT_ID"], Path(a.records), mover)
+    try:
+        last = telegram.get_updates(-1, wait_s=0)   # what was pressed before the start is not acted on
+    except RuntimeError as e:
+        print(e)
+        return 1
     offset = last[-1]["update_id"] + 1 if last else None
     print(f"{len(ladders)} ladder records from {a.records}. Robot motion: "
           f"{'SIMULATION only (ROS_DOMAIN_ID ' + SIM_DOMAIN + ', this computer)' if a.sim else 'disabled'}. "
           "Send /start to the bot. Ctrl-C ends.", flush=True)
+    trouble = ""
     try:
         while True:
             try:
                 updates = telegram.get_updates(offset)
             except RuntimeError as e:
-                print(e, flush=True)
+                if str(e) != trouble:               # said once, not every three seconds
+                    trouble = str(e)
+                    print(f"{trouble}. Trying again every 3 s.", flush=True)
                 time.sleep(3)
                 continue
+            if trouble:
+                trouble = ""
+                print("Telegram answers again.", flush=True)
             for u in updates:
                 offset = u["update_id"] + 1
                 try:

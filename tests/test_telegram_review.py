@@ -17,7 +17,7 @@ TODAY = dt.date(2026, 11, 29)
 
 class FakeTelegram:
     def __init__(self):
-        self.sent = []
+        self.sent, self.callback_fails = [], False
 
     def send_message(self, chat, text, buttons=None):
         self.sent.append(("message", str(chat), text, buttons))
@@ -29,7 +29,8 @@ class FakeTelegram:
         self.sent.append(("document", str(chat), caption, None, document))
 
     def answer_callback(self, callback_id):
-        pass
+        if self.callback_fails:
+            raise RuntimeError("Telegram answerCallbackQuery failed (HTTP 400: query is too old)")
 
 
 class FakeMover:
@@ -176,3 +177,41 @@ def test_the_regenerated_form_carries_both_verdicts(tmp_path):
     assert f"Manuell gesetzt: OK | Roboter: {tr.VERDICT_DE[robot]}" in text
     assert load_records(str(folder / "records.json"))[0].verdict == robot          # still loads, still the robot's verdict
     assert json.loads((folder / "review" / "results.json").read_text())["ladders"][0]["verdict"] == robot
+
+
+def test_a_long_list_of_reasons_is_not_cut_the_photo_comes_first_and_the_text_with_the_buttons_after(tmp_path):
+    run = run_folder(tmp_path)
+    results = {"ladders": [{"reasons": [{"text": f"reason {i} " + "x" * 150} for i in range(8)], "issues": [], "open_items": []}]}
+    (run / "ladder_01" / "results.json").write_text(json.dumps(results))
+    bot, tg = bot_for(run)
+    bot.handle(press("lad:1"))
+    (kind1, _, caption, buttons1, _), (kind2, _, text, buttons2) = tg.sent[-2:]
+    assert kind1 == "photo" and buttons1 is None and len(caption) < 100 and "PLEASE CHECK" in caption
+    assert kind2 == "message" and "reason 7" in text and len(text) > tr.CAPTION_MAX
+    assert [t for row in buttons2 for t, _ in row] == ["Send robot there", "OK", "NOT OK", "Back"]
+
+
+def test_a_press_telegram_will_not_acknowledge_any_more_is_still_done(tmp_path, capsys):
+    run = run_folder(tmp_path)
+    bot, tg = bot_for(run)
+    tg.callback_fails = True
+    bot.handle(press("nok:1"))
+    assert json.loads((run / "ladder_01" / "override.json").read_text())[0]["manager_verdict"] == "NOT_OK"
+    assert "query is too old" in capsys.readouterr().out
+
+
+def test_an_http_error_names_the_code_and_telegrams_words_but_never_the_token(monkeypatch):
+    import io
+    import urllib.error
+
+    def refuse(request, timeout=None):
+        body = io.BytesIO(json.dumps({"ok": False, "description": "Conflict: terminated by other getUpdates request"}).encode())
+        raise urllib.error.HTTPError(request.full_url, 409, "Conflict", {}, body)
+
+    monkeypatch.setattr(tr.urllib.request, "urlopen", refuse)
+    with pytest.raises(RuntimeError) as e:
+        tr.Telegram("123:SECRET").get_updates(None, wait_s=0)
+    said = str(e.value)
+    assert "HTTP 409" in said and "terminated by other getUpdates request" in said and "only one telegram_review.py" in said
+    assert "SECRET" not in said and "api.telegram.org" not in said
+    assert e.value.__cause__ is None and e.value.__suppress_context__          # the traceback does not show the URL either

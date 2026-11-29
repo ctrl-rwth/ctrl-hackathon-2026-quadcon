@@ -28,6 +28,13 @@ for arg in "$@"; do
         *) sed -n 2,18p "$0"; exit 2 ;;
     esac
 done
+# Two of these at once put two simulated robots on one ROS domain: their scans mix and the localiser
+# loses its pose for good (seen 29 Nov: every goal refused with "no valid pose to plan from").
+other="$(pgrep -f "tests.click_to_go_sim --sim-only" | head -1)"
+if [ -n "$other" ]; then
+    echo "a simulated robot is already running (pid $other): end that tools/click_to_go_sim.sh first (Ctrl-C in its terminal)"
+    exit 1
+fi
 export ROS_DOMAIN_ID=87 ROS_LOCALHOST_ONLY=1 OMP_NUM_THREADS="${OMP_NUM_THREADS:-2}" PYTHONUNBUFFERED=1
 O=out/click_sim
 mkdir -p "$O"
