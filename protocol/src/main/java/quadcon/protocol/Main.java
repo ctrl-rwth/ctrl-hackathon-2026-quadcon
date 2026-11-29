@@ -104,7 +104,7 @@ public final class Main {
 
         int exit = EXIT_OK;
 
-        // Telegram: prepared before the PDFs, so every ladder is sent as soon as its PDF exists.
+        // Telegram: prepared here, but nothing is sent before every file of the run is written (below).
         TelegramNotifier notifier = null;
         boolean telegramFailed = false;
         if (o.telegram) {
@@ -138,11 +138,6 @@ public final class Main {
                     exit = EXIT_PDF;
                 }
             }
-            // Here the final result, the PDF and the photo paths of this ladder are complete:
-            // hand them to Telegram. Returns at once, sending runs in the background.
-            if (notifier != null) {
-                notifier.notifyLadderAsync(result, pdf, o.location);
-            }
             pdfs.add(pdf);
         }
         if (o.pdf) {
@@ -159,8 +154,13 @@ public final class Main {
 
         printSummary(results, out);
 
-        // 3. Telegram: the command line run must not end before the messages are out.
+        // 3. Telegram, only now: CSV, every PDF and results.json are complete on disk, so nobody
+        //    gets a message whose protocol is still being written (team decision 29 Nov).
+        //    The command line run must not end before the messages are out.
         if (notifier != null) {
+            for (int i = 0; i < results.size(); i++) {
+                notifier.notifyLadderAsync(results.get(i), pdfs.get(i), o.location);
+            }
             if (results.size() > 1) {
                 notifier.notifySummaryAsync(results, o.today);
             }
