@@ -8,14 +8,9 @@ CTRL Construction Robotics Hackathon 2026, challenge **Site Safety Patrol** (par
 against nesseler's checklist and sends the site manager nesseler's own filled-in inspection form, with
 photo evidence, straight to their phone.**
 
-
-final version movie :
-
-https://drive.google.com/file/d/1rytaZYH50U-LzzlfD3MtdkHuw8Y6uwgR/view?usp=drive_link
-
-final demo version : 
-
-https://drive.google.com/file/d/1LOkDjGY8oP6yY-hnrNE8D8Dd1vZSKMnb/view?usp=sharing
+> **Demo video (2 min, real robot):** [final version](https://drive.google.com/file/d/1rytaZYH50U-LzzlfD3MtdkHuw8Y6uwgR/view?usp=drive_link)
+>
+> **Demo of the full system:** [final demo version](https://drive.google.com/file/d/1LOkDjGY8oP6yY-hnrNE8D8Dd1vZSKMnb/view?usp=sharing)
 
 ## Highlights
 
@@ -30,8 +25,9 @@ https://drive.google.com/file/d/1LOkDjGY8oP6yY-hnrNE8D8Dd1vZSKMnb/view?usp=shari
 | **Label finding** | **0 wrong crops**: the orange label is found, cut out and turned upright |
 | **Localisation** | **95.6 %** of scans localised on the robot's recordings, **100 %** on two of three drives, median error **1.1–1.6 cm** |
 | **Autonomous patrol** | Full autonomous patrol in our MuJoCo construction site: position accurate to **2 cm**, never lost |
+| **Review on the phone** | Telegram bot with buttons: the site manager sees every ladder with photo, verdict and reasons, can override the verdict (recorded, form regenerated) and send the robot to a ladder (in simulation) |
 | **Site manager dashboard** | Web Leitstand with 3D site map, ladder status and PDF downloads: **https://ladder-guardian.vercel.app** |
-| **Engineering** | **808 automated tests** (257 Java, 551 Python), all passing; one rule set decides every verdict |
+| **Engineering** | **819 automated tests** (257 Java, 562 Python), all passing; one rule set decides every verdict |
 
 ## How it works
 
@@ -60,7 +56,9 @@ https://drive.google.com/file/d/1LOkDjGY8oP6yY-hnrNE8D8Dd1vZSKMnb/view?usp=shari
 5. **Decide:** one Java rule set, following nesseler's BGI 694 checklist, gives **OK**, **PLEASE CHECK**
    or **NOT OK**. Anything unclear goes to a person, never to OK.
 6. **Report:** nesseler's own form is filled in per ladder with photo evidence and sent by Telegram.
-7. **Move safely:** the motion guard (ROS 2) limits speed, stops for obstacles and people, watches tilt,
+7. **Review:** on the phone, the site manager can confirm or override each verdict; the robot's own verdict
+   is always kept next to it.
+8. **Move safely:** the motion guard (ROS 2) limits speed, stops for obstacles and people, watches tilt,
    battery and e-stop, and is the only path to the robot.
 
 ## Quick start
@@ -71,6 +69,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-sim.txt -r requir
 tools/walk_by_bag.sh <bag folder>                       # recorded robot tour -> one filled form (PDF) per ladder
 python tools/sim.py patrol --watch                      # autonomous patrol in the simulated construction site
 ./leitstand/start-demo.sh                               # site manager dashboard on http://127.0.0.1:8090 (Docker)
+python tools/telegram_review.py --records out/walkby/<run>   # site manager review on the phone (Telegram)
 ```
 
 Add `--paid` for the label reader and the visual inspector (`OPENAI_API_KEY`) and `--send` for Telegram
