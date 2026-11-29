@@ -268,6 +268,11 @@ public final class PdfFormWriter {
         f.gap(6);
         f.verdictBox(r.verdict());
         f.gap(4);
+        if (r.verdict() == Verdict.OK && !r.hints().isEmpty()) {
+            f.paragraph(bold, 9, INK, "Sichtprüfung ohne erkennbaren Mangel. " + r.hints().size()
+                    + " Punkte waren auf den Fotos nicht einsehbar (siehe Hinweise); sie sind kein Grund gegen OK.");
+            f.gap(4);
+        }
         if (r.outOfService()) {
             f.paragraph(bold, 9, RED, "Leiter ist bereits mit einem „Nicht benutzen“-Schild gekennzeichnet "
                     + "(Prüfpunkt A1). Sie ist außer Betrieb; die Schadensprüfung (1–7, Z1, Z2) entfällt.");
@@ -305,6 +310,13 @@ public final class PdfFormWriter {
         }
         for (String issue : r.issues()) {
             f.bullet(ORANGE, "Hinweis: " + issue);
+        }
+
+        if (!r.hints().isEmpty()) {
+            f.heading("Hinweise: nicht einsehbar, kein Grund gegen OK (Stufe Praxis)");
+            for (ItemResult i : r.hints()) {
+                f.bullet(GREY, Texts.describe(i));
+            }
         }
 
         if (!r.personItems().isEmpty()) {

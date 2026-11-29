@@ -246,9 +246,15 @@ def _merge_item(item_id: str, entries: list, runs: int) -> dict:
         return {"id": item_id, "finding": "DEFECT", "confidence": min(confs) if confs else None,
                 "remark": f"{remark} ({len(defects)}/{runs} Abfragen)".strip()}
     if defects:
+        # A minority saw a defect: sent as a DEFECT whose confidence is scaled by the share of runs
+        # (0.9 seen by 1 of 2 -> 0.45). It stays below the protocol's threshold, so the protocol
+        # reports "Mangel vermutet": PLEASE_CHECK in both levels, never NOT_OK and never OK.
+        confs = [c for c in (_conf(e.get("confidence")) for e in defects) if c is not None]
         remark = next((e["remark"] for e in defects if e.get("remark")), "")
-        return {"id": item_id, "finding": "UNCLEAR", "confidence": _lowest(entries),
-                "requested_view": f"nur {len(defects)} von {runs} Abfragen sahen einen Mangel: {remark}".strip()}
+        share = len(defects) / runs
+        return {"id": item_id, "finding": "DEFECT",
+                "confidence": round((min(confs) if confs else 0.5) * share, 3),
+                "remark": f"{remark} (nur {len(defects)}/{runs} Abfragen)".strip()}
     findings = {e.get("finding") for e in entries if e}
     if complete and findings == {"OK"}:
         return {"id": item_id, "finding": "OK",

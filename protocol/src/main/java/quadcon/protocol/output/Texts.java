@@ -35,6 +35,15 @@ public final class Texts {
         };
     }
 
+    /** OK with points the camera could not see is a visual screening without findings, not more. */
+    public static String verdict(LadderResult r) {
+        if (r.verdict() == Verdict.OK && !r.hints().isEmpty()) {
+            return "Leiter i. O. und verwendungsfähig (Sichtprüfung ohne erkennbaren Mangel, "
+                    + r.hints().size() + " Punkte nicht einsehbar)";
+        }
+        return verdict(r.verdict());
+    }
+
     /** Short status for the narrow form column. */
     public static String statusShort(Status s) {
         return switch (s) {
@@ -74,6 +83,9 @@ public final class Texts {
         }
         for (String issue : r.issues()) {
             lines.add("HINWEIS " + issue);
+        }
+        for (ItemResult i : r.hints()) {
+            lines.add("NICHT EINSEHBAR " + describe(i));
         }
         return lines;
     }

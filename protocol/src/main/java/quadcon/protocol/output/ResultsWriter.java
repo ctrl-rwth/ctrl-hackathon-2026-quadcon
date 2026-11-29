@@ -28,7 +28,8 @@ public final class ResultsWriter {
             o.addProperty("input_file", r.sourceFile().getFileName().toString());
             o.addProperty("ladder_id", r.ladderId());
             o.addProperty("verdict", r.verdict().name());
-            o.addProperty("verdict_text", Texts.verdict(r.verdict()));
+            o.addProperty("verdict_text", Texts.verdict(r));
+            o.add("hints", lines(r.hints()));
             o.addProperty("out_of_service", r.outOfService());
             o.addProperty("next_inspection", r.nextInspection());
             o.add("reasons", lines(r.reasons()));

@@ -58,7 +58,7 @@ public final class Inspector {
             items.add(r);
         }
 
-        Decision.Outcome outcome = Decision.decide(items, issues, outOfService);
+        Decision.Outcome outcome = Decision.decide(items, issues, outOfService, config.stufe());
         return new LadderResult(
                 ladderId,
                 in.sourceFile(),

@@ -23,7 +23,8 @@ import quadcon.protocol.model.TreadType;
 final class TestData {
 
     static final LocalDate TODAY = LocalDate.of(2026, 11, 28);
-    static final Config CONFIG = Config.defaults(TODAY);
+    /** The rule tests check the strict level; PraxisTest checks the default. */
+    static final Config CONFIG = Config.defaults(TODAY).withStufe(Config.Stufe.STRENG);
     static final Path PHOTO = Path.of("/photos/evidence.jpg");
     /** The tag detector looked and found nothing. */
     static final quadcon.protocol.input.TagData NO_TAG = new quadcon.protocol.input.TagData(0.0, PHOTO);

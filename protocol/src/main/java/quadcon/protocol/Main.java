@@ -89,7 +89,7 @@ public final class Main {
             out.println("Keine Leitern in " + o.input + ": leeres Protokoll.");
         }
 
-        Config config = new Config(o.minConfidence, Config.DEFAULT_MAX_YEARS_AHEAD, o.today);
+        Config config = new Config(o.minConfidence, Config.DEFAULT_MAX_YEARS_AHEAD, o.today, o.stufe);
         List<LadderResult> results = new ProtocolRun(config).run(files);
 
         // 1. CSV first: this is the protocol of record.
@@ -217,6 +217,8 @@ public final class Main {
                   --output DIR          Zielordner für protocol.csv und pdf/
                   --today YYYY-MM-DD    Stichtag für die Prüffrist (Standard: heute)
                   --min-confidence X    Konfidenz-Schwelle 0..1 (Standard: 0.8)
+                  --stufe praxis|streng praxis (Standard): nur Mangel, Mangelverdacht und fehlende/unlesbare
+                                        Plakette verhindern OK; streng: jeder nicht sicher geprüfte Punkt
                   --location TEXT       Standort/Abteilung für das Formular
                   --no-pdf              keine PDFs erzeugen
                   --allow-empty         ein Ordner ohne .json-Dateien ist kein Fehler: leeres Protokoll
@@ -228,6 +230,7 @@ public final class Main {
         Path output;
         LocalDate today = LocalDate.now();
         double minConfidence = Config.DEFAULT_MIN_CONFIDENCE;
+        Config.Stufe stufe = Config.DEFAULT_STUFE;
         String location;
         boolean pdf = true;
         boolean telegram;
@@ -258,6 +261,14 @@ public final class Main {
                         }
                         if (!(o.minConfidence > 0 && o.minConfidence <= 1)) {
                             throw new IllegalArgumentException("--min-confidence muss in (0, 1] liegen");
+                        }
+                    }
+                    case "--stufe" -> {
+                        String v = value(args, ++i, a);
+                        try {
+                            o.stufe = Config.Stufe.valueOf(v.strip().toUpperCase(java.util.Locale.ROOT));
+                        } catch (IllegalArgumentException e) {
+                            throw new IllegalArgumentException("--stufe erwartet praxis oder streng, nicht " + v);
                         }
                     }
                     case "--location" -> o.location = value(args, ++i, a);

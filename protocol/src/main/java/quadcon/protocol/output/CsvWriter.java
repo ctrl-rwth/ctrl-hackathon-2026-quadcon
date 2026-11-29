@@ -56,7 +56,7 @@ public final class CsvWriter {
             for (String issue : r.issues()) {
                 line(sb, row(r, "ALLG", "Allgemein", "Eingabe/Identifikation", "", "NOT_CHECKED", "", issue, ""));
             }
-            line(sb, row(r, "K8", "Kontrollergebnis", Texts.verdict(r.verdict()), "", "", "",
+            line(sb, row(r, "K8", "Kontrollergebnis", Texts.verdict(r), "", "", "",
                     summary(r), r.overviewPhoto() == null ? "" : r.overviewPhoto().toString()));
         }
         return sb.toString();
