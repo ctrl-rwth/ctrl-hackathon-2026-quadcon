@@ -85,6 +85,7 @@ simulation. An empty cell means: not done there.
 | Reading the label (the team's reader, paid) | | from the robot's frames: read when the label was 345, 363 and 370 px long, not at 226 to 275 px. On those three: maker 3 of 3, number of steps 3 of 3, empty inspection grid 3 of 3, sticker year 2 of 3, course id 1 of 3, article number 0 of 3. From phone photos: two forms (L3, L4) with every label field right | |
 | The "DO NOT USE" block (colour and shape, free) | | 73 phone photos: 51 true, 1 false, 2 missed. 2538 ladder boxes of the four bags: 0 true, 5 false, 3 of them on a person's red pullover (no longer counted), 2 on the end of a label | |
 | Verdict and nesseler's form | sent to Telegram once | robot frames: NOT OK for the ladder with the empty grid, 3 of 3 times (right). Phone photos: overdue since 08/2024 -> NOT OK (right); DO NOT USE block -> NOT OK on its own row | all simulated sites |
+| Review on the phone (Telegram): ladders, override, "send robot there" | **nothing** (the tool cannot reach the robot) | the records of one bag's walk-by; override and regenerated form on a copy of one record | goals from the phone's buttons to the simulated robot: reached or refused with the planner's reason |
 | Walking to a clicked goal, walking a taught route, stopping for obstacles and people | **nothing** | without motion: localiser, follower (dry) and RViz on a replayed bag | click-to-go (`tools/click_to_go_sim.sh`, synthetic room): a goal 2.95 m away reached in about 10 s at 0.3 m/s, a goal inside a box refused, the localiser valid on 994 of 994 scans. Whole patrol (`tools/full_patrol_sim.sh s1`, 12 ladders, 50 minutes): position right to 0.02 m (rms) and never lost, 9 of 12 ladders found, no unsafe ladder called OK. Not good: 488 of 804 taught waypoints reached, 43 contacts with three ladders on the extra legs around a ladder, 8 records that are no ladder, 0 labels read |
 
 ## Known limits
@@ -136,8 +137,23 @@ each with its evidence photo, verdict and reasons, and four buttons: "Send robot
   the robot's verdict and the manager's into `override.json` of the ladder and into the record's remarks,
   has the Java protocol write the form again (its result is still the robot's; the line
   "Standort/Abteilung" says `Manuell gesetzt: ... | Roboter: ...`) and sends that one PDF.
-- Measured: 8 tests with a fake transport (`tests/test_telegram_review.py`); the goals of one bag's ladders
-  sent to the simulated robot without Telegram. Commands and what to press: `DEMO.md`, section 5.
+- One simulator and one bot at a time. `tools/click_to_go_sim.sh` refuses to start a second simulated
+  robot; a second bot on the same token is refused by Telegram and says so (HTTP 409).
+- Limits: which side of a ladder is its front is not in the record, so the goal is put on the side of the
+  map's origin (`CONFIRM`). The simulated room is not the room of the bag. The form's line holds about 49
+  characters, so the name and the time of the override are in `override.json` and the remarks, not on the form.
+
+What was run (29 Nov):
+
+| | |
+|---|---|
+| Tests | 11 with a fake transport, no Telegram needed (`tests/test_telegram_review.py`): the button flow, the override record, a foreign chat id ignored, the form's text from the real Java jar. The whole test suite was not run again on this branch |
+| Override and form on a real record | on a copy of tour4's record L3: override written, form regenerated, its result still the robot's (PLEASE CHECK) |
+| Goals to the simulated robot, without Telegram | the approach poses of tour4's ladder records: reached in 7 to 14 s; a goal in an obstacle and one 29 m away refused with the planner's reason |
+| On the phone | the bot ran on tour4's records with `--sim`. The follower's log shows the goal of the third record arriving from a press of "Send robot there" at 11:21; it was refused ("no valid pose to plan from") because two simulators were running at once and the localiser had lost its pose. That is the case the script now refuses. No `override.json` exists from the phone: "OK" / "NOT OK" has not been pressed there |
+| On the real robot | nothing, and nothing can be: the tool has no connection to it |
+
+Commands and what to press: `DEMO.md`, section 5.
 
 ## Parts of the repository
 

@@ -95,6 +95,12 @@ and reasons -> "Send robot there" (answers "on the way", then "arrived" or the p
   the form written again by the Java protocol under `<ladder folder>/review/pdf/`. The form's result line
   is still the robot's; its line "Standort/Abteilung" reads `Manuell gesetzt: <verdict> | Roboter: <verdict>`.
   The name and the time do not fit into that field: they are in `override.json` and in the remarks.
+- **One simulator and one bot at a time.** A second `tools/click_to_go_sim.sh` is refused by the script (two
+  simulated robots on one ROS domain mix their scans). A second bot on the same token is refused by Telegram:
+  the bot then prints "HTTP 409 ... only one telegram_review.py per token may run" and keeps trying.
+- If "Send robot there" answers `refused ... no valid pose to plan from`: the localiser has lost its pose.
+  End the simulator with Ctrl-C and start it again, or set the pose with "2D Pose Estimate" in RViz.
+- `--sim` needs ROS 2 in the bot's shell (`source /opt/ros/jazzy/setup.bash`); without it the bot says so and ends.
 - The goal is 1.5 m from the ladder's map position, on the side of the map's origin, facing the ladder.
   The simulated room is not the room of the bag: the goal's numbers are the bag's, the walls are not.
   Tried 29 Nov without Telegram: two of tour4's goals reached, a goal in an obstacle and one 29 m away refused.
