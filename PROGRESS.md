@@ -755,8 +755,8 @@ If this file is found filled in after a switch-off: continue with the first row 
 | # | Item | State |
 |---|---|---|
 | 0a | Operating speed in `config/nav.b2.yaml`: 0.3 m/s, 0.5 rad/s; hard cap 1.0 unchanged | done 03:40 (`1f38c18`) |
-| 0b | Maps and free walk-by of tour3, tour4_paul_model, sensors_28nov_night | running |
-| 0c | Paid walk-by on the best of the three | not started |
+| 0b | Maps and free walk-by of tour3, tour4_paul_model, sensors_28nov_night | done 04:18 |
+| 0c | Paid walk-by on the best of the three | running: sensors_28nov_night |
 | 0d | L3 and L4 forms read from the images (paid) | done 04:09, 4 paid requests |
 | A | TF tree and RViz | not started |
 | B | Mapping and localisation on the real bags | not started |
@@ -795,3 +795,51 @@ PDFs: `out/examples/L4_read/pdf/01_L4.pdf`, `out/examples/L3_read/pdf/01_L3.pdf`
 `check.md`. Caveats: phone photos, not robot frames; for L3 the full view is photo d45 of the two-sided
 Layher ladder, and that this is the ladder carrying label L3 is my reading of the photos (orange Layher
 print and green marks on the rails), not something a list confirms.
+
+### 0b — the three bags of 28 Nov night: maps and free walk-by (04:18)
+
+All three are uncompressed `.db3` (9.2, 7.2, 5.4 GB), sensors only (`/sportmodestate` is not in them: domain 1).
+Per bag: `tools/extract_frames.py --every 3`, `tools/run_odometry.py`, `tools/build_map.py` (map and
+`top_view.png` in `out/bag/<name>/map/`, the three side by side in `out/bag_raw/top_views.jpg`), then
+`tools/walk_by.py` free (no paid call, no Telegram). Batch: `out/run_new_bags.sh`.
+
+| Bag | Length | Colour frames used | LiDAR scans | Driven path | Start to end | LiDAR height seen | Walk-by: boxes, records, time |
+|---|---|---|---|---|---|---|---|
+| tour3 | 79.4 s | 773 | 781 | 22.7 m | 7.5 m | 0.720 m | 417 boxes, 3 records, 746 s |
+| tour4_paul_model | 64.9 s | 608 | 616 | 17.1 m | 0.9 m | 0.720 m | 505 boxes, 4 records, 664 s |
+| sensors_28nov_night | 48.0 s | 455 | 458 | 10.8 m | 1.7 m | 0.715 m | 407 boxes, 5 records, 512 s |
+
+The maps (I looked at the three pictures): one room of about 10 x 13 m with closed walls in each; white
+rays leave the room through the door and the glass front (the LiDAR sees through glass).
+
+**A fault found here and fixed: the two longest "label crops" were not labels.** tour3 had a crop of 384 px
+and tour4 one of 554 px. Looking at them: the robot stood so close that the label was cut by the image
+border; the crop tool filled the missing part by repeating the border pixels (long smeared stripes) and
+counted it as label length, and the walk-by prefers the longest crop. Fix in `ssp/label_crop.py`
+(`844c6b9`): a label whose rectangle leaves the picture by more than 2 % of its length is not returned,
+and outside the picture is flat grey. On the 20 phone photos this changes: found 15 of 18 (was 16; p12,
+whose label runs out of the picture, is no longer returned), wrong crops 0 (was 1: p14).
+tour3 and tour4 were then run again from their logged boxes (`--replay-boxes`, no GPU):
+
+| Bag | Record | Sightings, nearest | Whole views from 1.5 to 2.5 m | Largest complete label crop | Is it readable? (my look) |
+|---|---|---|---|---|---|
+| tour3 | 1 (tracks 1+2 merged) | 53, 2.65 m | none | none | |
+| tour3 | 2 | 10, 3.91 m | none | none | |
+| tour3 | 3 | 2, 2.18 m | none | none | |
+| tour4_paul_model | 1 | 62, 0.42 m | none | 107 px at 1.01 m | too small |
+| tour4_paul_model | 2 | 10, 4.22 m | none | none | |
+| tour4_paul_model | 3 | 4, 1.17 m | none | 237 px at 2.22 m | too small |
+| tour4_paul_model | 4 | 395, 0.29 m | 12 (1.60 to 1.79 m) | 410 px at 0.56 m, sharpness 83 | **no: smeared by motion** |
+| sensors_28nov_night | 1 | 7, 4.43 m | none | none | |
+| sensors_28nov_night | 2 | 72, 0.95 m | none | 87 px at 1.82 m | too small |
+| sensors_28nov_night | 3 | 156, 0.42 m | **56 (1.81 to 1.99 m)** | **370 px at 0.56 m, sharpness 394** | **yes: "Layher L3", "2023 Endkontrolle LE534306", "1062.008", the table row "2,00 8 19,3 1,40" are legible** |
+| sensors_28nov_night | 4 | 2, 3.20 m | none | none | |
+| sensors_28nov_night | 5 | 10, 1.15 m | none | 67 px at 1.30 m | too small |
+
+No DO NOT USE block was found on any record of the three bags. All records are PLEASE_CHECK (free run).
+**Best of the three: sensors_28nov_night**: the only bag with a sharp, complete label of a size the reader
+handled on the phone photos (370 px), and with whole views of that ladder from 1.8 to 2.0 m. The paid
+walk-by runs on it. What the three bags do not have: a full view AND a readable label for more than one
+ladder; in tour3 the robot never comes near a label at all.
+Open in these runs (looked at in item D): in sensors_28nov_night records 2 and 3 show the same Layher
+ladder (two records for one ladder), and records 1 and 4 are the far ladder at the wall seen twice.
