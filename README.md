@@ -1,7 +1,105 @@
-# Team-QuadCon
+# Site Safety Patrol — Team QuadCon
 
-CTRL Hackathon 2026, challenge **Site Safety Patrol** (nesseler): a Unitree B2 checks every ladder
-on the site and delivers the inspection protocol as live data.
+CTRL Construction Robotics Hackathon 2026, challenge **Site Safety Patrol** (partner nesseler, robot Unitree B2).
+
+## What the system does
+
+1. A quadruped (Unitree B2 with a LiDAR and a colour-and-depth camera) is walked once around the site by a person.
+2. From that walk it builds a map of the site and can then find its own position in it.
+3. It walks the same route again and looks for ladders in the camera image.
+4. Every ladder it sees several times becomes one ladder track with a position on the map.
+5. Per ladder it keeps the best pictures: one of the whole ladder, one of the inspection label.
+6. The orange inspection label is found in the picture, cut out and turned upright.
+7. Two checkers look at the pictures: one reads the label (who made the ladder, when the next inspection
+   is due), one goes through the points of nesseler's checklist (rails, steps, spreader, feet).
+8. Fixed rules, written by the team in Java and nowhere else, turn that into a verdict:
+   OK, PLEASE CHECK or NOT OK. When anything is missing or unclear the verdict is never OK.
+9. nesseler's own German form is filled in per ladder, with the photos as evidence, as a PDF.
+10. The PDF goes to the site manager's phone by Telegram.
+
+```
+ LiDAR + IMU ──► map and pose ───────────────┐          ssp/mapping.py, ssp/localize.py
+                                             ▼
+ camera ──► ladder detector ──► ladder track (one per ladder, on the map)     ssp/detector.py, ssp/tracker.py
+                                             │
+                                             ▼
+                          best images: full view + label close-up             ssp/walkby.py
+                                             │
+                 ┌───────────────────────────┴───────────────┐
+                 ▼                                           ▼
+      label crop, upright                          full view, people pixelated
+      ssp/label_crop.py                            ssp/privacy.py, ssp/tag_check.py
+                 │                                           │
+                 ▼                                           ▼
+      checker 1: label reader                      checker 2: checklist items
+      protocol/ (Java, OpenAI, barcodes)           ssp/visual_model.py + ssp/site_prompt.py (OpenAI)
+                 └───────────────────────────┬───────────────┘
+                                             ▼
+                        rules ──► German PDF (nesseler's form) ──► Telegram   protocol/ (Java)
+```
+
+## Run each part with one command
+
+Set-up once is under "Set up once" below. `PY` stands for `.venv/bin/python`.
+
+| Part | Command | Needs |
+|---|---|---|
+| Recorded bag -> one PDF per ladder | `tools/walk_by_bag.sh <bag folder>` (add `--paid` for the two checkers, `--send` for Telegram) | a bag; `OPENAI_API_KEY` only with `--paid` |
+| Whole patrol in simulation, start to end | `tools/full_patrol_sim.sh s1` | nothing else |
+| Click a goal and watch the robot walk (simulated, RViz) | `tools/click_to_go_sim.sh` | ROS 2 sourced |
+| Label photo -> upright label crop | `$PY -m ssp.label_crop <photos> --out out/crops` | nothing else |
+| Label reading accuracy, crops against whole photos | `$PY tools/label_accuracy.py` (free: barcodes) / `--paid --max-calls 24 ...` | key for `--paid` |
+| One label reading -> filled form, PDF checked against the JSON | `$PY tools/label_to_pdf.py --label L.json --overview full.jpg --label-photo crop.jpg --out out/x` | Java |
+| Map from a recorded drive | `$PY tools/build_map.py out/bag/<name>` | an extracted bag |
+| On the robot PC: record a run | `source ros/env_sensors.sh && ros/record.sh` | see `HANDOVER.md` |
+| Tests | `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 $PY -m pytest -q tests` and `gradle -p protocol test` | |
+
+Example forms: `out/examples/L3/pdf/01_L3.pdf`, `out/examples/L4/pdf/01_L4.pdf` (read `out/examples/README.md` first:
+their label fields were typed in from the photos, not read by the reader).
+
+## What is measured on real data, and what only in simulation
+
+Numbers of 29 Nov; every one with its command is in `PROGRESS.md`. "Real" means phone photos of the course
+ladders or bags recorded by the robot; nothing here was run on the robot itself.
+
+| What | On real data | Only in simulation |
+|---|---|---|
+| Finding the label and turning it upright (`ssp/label_crop.py`) | 20 phone photos: found in 16 of 18 with a visible label, 1 wrong crop. Robot bag `all_20261128_214907`: a label candidate in 1153 of 2677 frames, at most 283 px long | |
+| Reading the label (the team's reader, gpt-5.5) | 8 phone photos, whole photo against our crop: table in `PROGRESS.md` (crop: month 2 of 2 right, whole photo 1 of 2; type 7 against 5 of 8). On the robot's frames: see `PROGRESS.md`, item 6 | stand-in reader that reads the simulator's truth with injected errors |
+| The "DO NOT USE" block (`ssp/tag_check.py`) | 73 phone photos: flagged 47 of 53 with the block, 0 of 20 without | |
+| Ladder detector (the team's Grounding DINO, "a ladder.") | 27 images: every ladder that is the subject of an image is found at 0.25; a stool or lying ladder small in the background is missed (report in `PROGRESS.md`, item 5) | |
+| One record per ladder (tracker) | 2 bags replayed: 2 records each for 2 ladders each, after two fixes | 6 simulated sites (`NIGHT_REPORT.md`) |
+| Checklist items from a picture (visual checker) | before/after of our question on 8 photos: `PROGRESS.md`, item 5 | stand-in inspector |
+| Verdict and German form | the team's Java rules on the cases above: L4 overdue -> NOT OK; block -> NOT OK; empty grid -> NOT OK | all simulated sites |
+| Map, localisation | maps built from the recorded drives (`BAG_REPORT.md`, `NAV_REPORT.md`) | closed loop: localise, plan, follow |
+| Walking a route, stopping at ladders, label close-up at 0.5 m | **nothing** | `tools/full_patrol_sim.sh` |
+| Telegram | sent once on 28 Nov from a bag run (the forms were empty, see `PROGRESS.md`, item 4); not sent since | |
+
+## Known limits
+
+- **Nothing has walked.** The robot was driven by a person for every recording; our following code has only
+  moved a simulated robot. On the robot PC the sensors and the robot's own topics are on two ROS domains
+  (`HANDOVER.md`); until they are on one, our navigation cannot run there.
+- **The label is small in the robot's camera.** At most 283 px for a label about 30 cm long, under 1 px per
+  millimetre: the header and the round sticker can be read, the month boxes mostly not. The robot has to
+  come closer, or stand still in front of the label.
+- **A wrong OK is the worst error, so the verdict is strict.** Anything not seen, not read or unclear makes
+  PLEASE CHECK. Most ladders therefore come out PLEASE CHECK; that is intended.
+- **The "DO NOT USE" block is found by colour and shape, not by reading it.** Something else red and
+  block-shaped on the ladder gives a false NOT OK. It is reported on row Z1 of the form, a borrowed row.
+- **Our question to the visual checker ("dirty is not defective") makes OK easier for four checklist rows.**
+  Whether a real structural defect can slip through has not been shown; see `PROGRESS.md`, item 5.
+- **People in photos:** pixelated outside the ladder's box; inside it only head and shoulders. A missed
+  person is not pixelated. Photos need a look before they leave the team.
+- **The laptop is not the robot's computer.** Everything was run on an x86 laptop with a GPU; nothing was
+  built or timed on the Jetson.
+- Every threshold that is a guess is marked `CONFIRM` in the code.
+
+Where to read on: `PROGRESS.md` (the last night's work, item by item, with every number and every
+skipped step), `HANDOVER.md` (running it on the robot), `NAV_REPORT.md` (navigation), `BAG_REPORT.md`
+(what the bags contain), `protocol/README.md` (rules, label reader, form).
+
+## Parts of the repository
 
 | Part | Folder | README |
 |---|---|---|
