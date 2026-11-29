@@ -187,8 +187,7 @@ still stand where the recording started, facing the same way within 20 degrees a
 (`localisation.start_pose: map-start` in `config/nav.b2.yaml`). If it ended the turn facing
 elsewhere and was not moved, write `map-end` there instead.
 
-How long: on our laptop the extraction took 15 s for a 36 s bag with every third camera frame
-(BAG_REPORT.md) and the map 7 s for 351 scans, 37 s of driving (`meta.json` of that map): about
+How long: on our laptop the extraction took 15 s for a 36 s bag with every third camera frame and the map 7 s for 351 scans, 37 s of driving (`meta.json` of that map): about
 20 s for a 30 s recording. On the robot's computer neither was measured. Not tried at all: a
 map from a recording in which the robot only turns and does not walk; every map we built is of
 a walked drive.
@@ -307,7 +306,7 @@ and by hand one camera frame -> ladder detector -> German form -> Telegram.
 - `ros2 launch ros/click_to_go.launch.py ... rviz:=false` as a whole, shadow mode: the four processes start
   and end cleanly; the bridge needs no Unitree package for shadow mode;
 - `ros/snap.py` with the system's Python against a camera topic played from a bag: 12 frames in 2 s.
-- The localiser no longer loses the pose for good when scans are missed (`PROGRESS.md`, item B): on two
+- The localiser no longer loses the pose for good when scans are missed: on two
   laptop cores it needs 83 to 114 ms per scan (median), the LiDAR sends one every 100 ms.
 
 **Not tried:** click-to-go or a taught route on the robot (the two ROS domains, top of this file); a speed
