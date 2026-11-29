@@ -47,7 +47,6 @@ sys.path.insert(0, str(ROOT))
 from ssp import java_protocol  # noqa: E402
 
 APPROACH_M = 1.5            # the robot stops this far from the ladder (the task's number)
-ARRIVED_M = 0.35            # "arrived": the localised pose is this close to the goal. CONFIRM
 GOAL_ANSWER_S = 5.0         # the follower answers a goal at once; longer than this: it is not running. CONFIRM
 ARRIVE_TIMEOUT_S = 120.0    # CONFIRM
 SIM_DOMAIN = "87"           # tools/click_to_go_sim.sh
@@ -300,9 +299,13 @@ class SimMover:
                 say(f"refused by the planner: {answer.get('why')}")
                 return
             say("on the way (simulated robot)")
-            near = lambda: self.pose is not None and math.hypot(self.pose[0] - x, self.pose[1] - y) < ARRIVED_M  # noqa: E731
-            if self._spin_until(lambda: near() and self.follow.get("detail") == "the goal is reached", ARRIVE_TIMEOUT_S):
-                say("arrived (simulated robot)")
+            # "Arrived" is the follower's own word, from a message newer than its answer to this goal. Seen
+            # 29 Nov: it calls a goal 0.47 m away reached after turning on the spot, so a distance test of
+            # our own would contradict it; the distance is reported instead.
+            reached = lambda: self.follow.get("detail") == "the goal is reached" and self.follow.get("t", 0.0) > answer.get("t", 0.0)  # noqa: E731
+            if self._spin_until(reached, ARRIVE_TIMEOUT_S):
+                off = f"; the LiDAR is {math.hypot(self.pose[0] - x, self.pose[1] - y):.2f} m from the goal point" if self.pose else ""
+                say(f"arrived (simulated robot): the follower reports the goal reached{off}")
             else:
                 say(f"not arrived after {ARRIVE_TIMEOUT_S:.0f} s. The follower's last word: {self.follow.get('detail') or 'nothing'}")
         finally:
