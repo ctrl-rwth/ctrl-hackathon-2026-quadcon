@@ -288,8 +288,10 @@ def test_pixelation_leaves_the_ladder_box_sharp():
     rgb = picture(3)
     person, ladder = (100.0, 50.0, 300.0, 300.0), (200.0, 40.0, 440.0, 330.0)
     out = blur_regions(rgb, [person], keep=[ladder])
-    assert (out[60:290, 205:300] == rgb[60:290, 205:300]).all()        # where person and ladder overlap: untouched
+    assert (out[140:290, 205:300] == rgb[140:290, 205:300]).all()      # person inside the ladder's box, below the head: untouched
+    assert (out[60:110, 205:300] != rgb[60:110, 205:300]).any()        # head and shoulders: pixelated even inside the box
     assert (out[100:250, 110:190] != rgb[100:250, 110:190]).any()      # the person outside the ladder: pixelated
+    assert (blur_regions(rgb, [], keep=[ladder]) == rgb).all()         # nobody there: nothing touched
 
 
 def test_of_the_longest_label_crops_the_sharpest_goes_to_the_reader():

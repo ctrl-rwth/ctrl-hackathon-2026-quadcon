@@ -178,6 +178,7 @@ class Patrol:
         self.min_sightings = min_sightings
         self.map_points: np.ndarray | None = None   # the LiDAR map (ssp.maptype.scan_map), if there is one: for the kind of ladder
         self.merged_notes: dict[int, str] = {}      # record number -> which tracks became one (not a doubt: for the run's report)
+        self.photos_person_in_ladder_box: set[str] = set()   # evidence photos where a person overlaps a ladder's box (only the head is pixelated there)
 
     # ------------------------------------------------------------------ observing
     def save_photo(self, obs: Observation, suffix: str = "", keep: list | None = None) -> str:
@@ -187,6 +188,8 @@ class Patrol:
         image = obs.colour
         if self.anonymiser is not None:
             image, seen = self.anonymiser.anonymise(image, keep=keep) if keep else self.anonymiser.anonymise(image)
+            if keep and getattr(self.anonymiser, "last_person_in_kept_box", False):
+                self.photos_person_in_ladder_box.add(name)
             self.photos_with_people += int(seen)
         cv2.imwrite(str(self.photo_dir / name), cv2.cvtColor(image, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 88])
         return name

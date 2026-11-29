@@ -25,9 +25,10 @@ Costs and what leaves the laptop:
     paid=True     at most two checker calls per ladder (label, full view) and CHECKER_CALLS_PER_RUN per run
     send=True     the Java protocol sends each ladder to Telegram
 Every full frame that is saved, sent to OpenAI or to Telegram has people pixelated first
-(ssp.privacy.PersonDetector); paid or send without an anonymiser is refused. Two things are
-never pixelated: the inside of the ladder's box, and the label crop (a few centimetres of rail).
-A person box that overlapped the ladder used to blur a patch of the rail.
+(ssp.privacy.PersonDetector); paid or send without an anonymiser is refused. The label crop (a
+few centimetres of rail) is never pixelated. Inside the ladder's box nothing is pixelated
+except the head and shoulders of a person who stands in it: a person box that overlapped the
+ladder used to blur a patch of the rail.
 
 One checker call is one call of the team's program, not one HTTP request: the label reader
 asks OpenAI once to find the label and once per run to read it (2 requests with 1 run), and
@@ -72,6 +73,10 @@ LABEL_CROPS_KEPT = 12            # per ladder, the largest label crops are kept 
 MIN_LABEL_READ_PX = 150          # a label crop shorter than this in the frame is kept as evidence but not sent
                                  # to the reader: the smallest label of the 20 phone photos was 202 px. CONFIRM
 LABEL_RUNS = 1                   # VLM runs per label read (the team's default is 3: three times the cost). CONFIRM
+
+
+PERSON_IN_BOX = ("a person overlaps the ladder's box in the full view: inside the box only head and shoulders are pixelated "
+                 "(ssp.privacy.HEAD_FRACTION_IN_KEPT_BOX); look at the photo before it leaves the team")
 
 
 @dataclass
@@ -271,8 +276,7 @@ class WalkBy:
             full_name, box = f"{full.frame}_full.jpg", full.box
             self._save(full.rgb, photos / full_name, keep=[full.box])
             if getattr(self.patrol.anonymiser, "last_person_in_kept_box", False):
-                entry["person_inside_ladder_box"] = ("a person overlaps the ladder's box in the full view and is NOT pixelated there "
-                                                     "(ladder boxes are never pixelated): look at the photo before it leaves the team")
+                entry["person_inside_ladder_box"] = PERSON_IN_BOX
             entry["full_view"] = {"photo": full_name, "range_m": round(full.range_m, 2), "detector_confidence": round(full.conf, 2),
                                   "sharpness": round(full.sharpness, 1)}
         else:
@@ -281,6 +285,8 @@ class WalkBy:
             if source.is_file():
                 full_name, box = f"{best.frame}_full.jpg", best.box
                 shutil.copyfile(source, photos / full_name)     # saved by the patrol: pixelated already
+                if source.name in getattr(self.patrol, "photos_person_in_ladder_box", ()):
+                    entry["person_inside_ladder_box"] = PERSON_IN_BOX
             entry["full_view"] = {"photo": full_name, "range_m": None if best.range_m is None else round(best.range_m, 2),
                                   "note": f"no whole view from {FULL_VIEW_RANGE_M[0]} to {FULL_VIEW_RANGE_M[1]} m: the patrol's evidence photo"}
             notes.append(f"no whole view of the ladder from {FULL_VIEW_RANGE_M[0]} to {FULL_VIEW_RANGE_M[1]} m")
