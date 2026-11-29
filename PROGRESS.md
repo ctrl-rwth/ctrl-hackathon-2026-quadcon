@@ -19,7 +19,7 @@ that and say "skipped"; what was run afterwards is under "After 01:28" further d
 | 2 | Find, crop and straighten the label (`ssp/label_crop.py`) | done |
 | 3 | Label reading accuracy, crops against uncropped photos | done on 8 photos (24 paid requests); see "After 01:28" |
 | 4 | PDF filled from the images; L4 overdue, "DO NOT USE" block | **partly**: adapter fixed and tested; reading from the image and the DO NOT USE case not shown |
-| 5 | Dirty is not defective: the question sent to the visual checker | **partly**: question changed, detector report done; before/after NOT measured (paid) |
+| 5 | Dirty is not defective: the question sent to the visual checker | done: measured before/after on 8 photos (24 paid requests); the first version made a real defect milder and was corrected |
 | 6 | Walk-by on the real bags again | two faults fixed; old bags re-run dry; new bag with labels: running paid |
 | 7 | Full patrol in simulation, one command | not started |
 | 8 | Robot handover: `env_robot.sh`, `env_sensors.sh`, `record.sh`, HANDOVER.md | done (taken before item 4, see log) |
@@ -371,3 +371,65 @@ label (`label_reading.label_text`) when exactly one id of the form L<number> is 
 (`tools/photos_to_pdf.course_id`): **3 of 8 on whole photos, 4 of 8 on crops, none wrong**; the rest stay
 empty (the header was not transcribed on the far photos). No extra request. This is in
 `tools/photos_to_pdf.py`; the walk-by (`ssp/walkby.py`) still uses the reader's id.
+
+### Item 5, paid part — the question to the visual checker, measured (01:51; 24 paid requests)
+
+`tools/prompt_compare.py` on eight full-view phone photos without people (`out/prompt_compare/in/`: the L4
+stool twice, the lying wooden ladder L2, the L6 extension ladder, a multi-purpose ladder, two two-sided
+ladders, a painted stool). The team's prompt and ours, one request each per photo (16), then our corrected
+version again on the same photos (8; the team's answers were reused). Files: `out/prompt_compare/`
+(`prompt_compare_v2.md`, `prompt_compare.md` = version 3, `answers*.json`, `remarks.json`).
+
+Per checklist item, OK / DEFECT / UNCLEAR over the 8 photos (rows where nothing changed are left out:
+`RAILS_NO_PATCH` 8/0/0, `RUNGS_DAMAGE` 8/0/0, `RUNGS_DEFORMATION` 8/0/0 and the fine-detail rows that are 8
+times UNCLEAR in all three columns: `RAILS_SHARP_EDGES`, `RUNGS_SHARP_EDGES`, `RUNGS_RAIL_JOINT`, `FITTINGS_WEAR`):
+
+| Item | Team's prompt | Ours, version 2 | Ours, version 3 (in use) |
+|---|---|---|---|
+| NO_CONTAMINATION (soft) | 3 / **5** / 0 | 8 / 0 / 0 | 8 / 0 / 0 |
+| RAILS_DAMAGE (hard) | 7 / 1 / 0 | 8 / 0 / 0 | 8 / 0 / 0 |
+| RAILS_DEFORMATION (hard) | 7 / 1 / 0 | 8 / 0 / 0 | 8 / 0 / 0 |
+| FEET_COMPLETE (hard) | 7 / 0 / 1 | 7 / 0 / 1 | 5 / **2** / 1 |
+| FEET_WEAR_DAMAGE (soft) | 2 / 1 / 5 | 0 / 1 / 7 | 0 / 1 / 7 |
+| SPREADER_COMPLETE (hard) | 5 / 1 / 1 | 5 / 0 / 3 | 6 / 0 / 2 |
+| SPREADER_DAMAGE (hard) | 5 / 0 / 1 | 4 / 0 / 4 | 2 / 0 / 6 |
+| FITTINGS_COMPLETE (hard) | 4 / 0 / 4 | 4 / 0 / 4 | 6 / 0 / 2 |
+| FITTINGS_DAMAGE_CORROSION (hard) | 2 / 0 / 6 | 0 / 0 / 8 | 0 / 0 / 8 |
+| RAILS_WEAR (soft) | 2 / 0 / 6 | 0 / 0 / 8 | 0 / 0 / 8 |
+| RUNGS_WEAR (soft) | 1 / 0 / 7 | 0 / 0 / 8 | 0 / 0 / 8 |
+| ACCESSORIES_COMPLETE (soft) | 2 / 0 / 4 | 4 / 0 / 4 | 5 / 0 / 2 |
+| MARKING_INSTRUCTIONS (soft) | 3 / 0 / 5 | 3 / 0 / 5 | 4 / 0 / 4 |
+| OUT_OF_USE_TAG (ours) | not asked | 7 / 1 / 0 | 7 / 1 / 0 |
+
+What the numbers say:
+- **Paint and dirt are no longer defects.** `NO_CONTAMINATION`: 5 DEFECT of 8 with the team's prompt (the
+  two stools, a two-sided ladder, the wooden ladder: paint and dust), 0 with ours.
+- **Version 2 made a real defect milder. This is the thing the task said must not happen, and it happened.**
+  The L6 ladder (photo p01) has two feet wrapped in grey duct tape instead of foot caps
+  (`out/prompt_compare/look_p01_feet.jpg`). The team's prompt gave it three DEFECTs: `RAILS_DEFORMATION` and
+  `RAILS_DAMAGE` (hard rows, NOT_OK) and `FEET_WEAR_DAMAGE` (soft). Version 2 kept only the soft one: the
+  ladder would have gone from NOT_OK to PLEASE_CHECK. On the multi-purpose ladder d13 the team's
+  `SPREADER_COMPLETE` DEFECT became UNCLEAR.
+- **Version 3** adds: tape wrapped around a foot or a rail end is a missing cap (`FEET_COMPLETE` DEFECT) and
+  a makeshift repair, and "this section takes surface findings away and nothing else". Measured on the same
+  photos: p01 now has the hard DEFECT `FEET_COMPLETE` ("right front foot cap visibly mangled/damaged"), d13
+  has `FEET_COMPLETE` DEFECT ("front left and rear right feet have no visible foot caps"). So on both photos
+  where the team's prompt reported a hard defect, version 3 reports one too, on the row that names the
+  fault. The rails of p01 are OK in version 3; looking at the photo, the rails are straight and the fault is
+  at the feet.
+- **Not hiding behind UNCLEAR:** for the four whole-part rows there was little to gain; `RAILS_DEFORMATION`
+  and `RUNGS_DEFORMATION` were answered on all 8 photos before and after, `FEET_COMPLETE` 7 of 8 both.
+  Where the count moved, it moved to UNCLEAR on fine-detail rows (wear, corrosion: 5 OK from an overview with
+  the team's prompt, 0 with ours), which is what the team's own rule asks for.
+- **The model's own "DO NOT USE" answer is not reliable alone:** on the wooden ladder (p14) it reported an
+  out-of-use tag, remark "Orange/black out of use tag labeled 'Javer'": that is the orange Layher sleeve at
+  the end of the rail. None of the 8 photos has the block. So a tag reported by the model only is now a doubt
+  on the form (PLEASE_CHECK); NOT_OK needs the colour check (`ssp/tag_check.py`), and when both agree the
+  model's words are added to the remark.
+
+**Can I show that nothing makes OK easier for a ladder with a real defect? No.** What is shown: on the two
+photos with a visible fault, version 3 keeps a hard defect where version 2 lost it. What is not shown:
+anything beyond these 8 photos; every photo was asked once, and the same question can be answered
+differently the next time; the wording of version 3 was written after seeing p01, so p01 is not an
+independent test of it; `RAILS_NO_PATCH` stayed OK on the taped feet in every version. The switch back to
+the team's prompt is one argument: `WalkBy(..., visual_checker=ssp.visual_model.analyze_ladder)`.
