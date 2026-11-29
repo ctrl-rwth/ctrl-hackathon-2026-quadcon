@@ -113,7 +113,9 @@ def test_two_images_are_kept_and_the_ladder_is_closed_once_three_seconds_after_i
     assert f.full.frame == "f2" and f.label.frame == "near_sharp" and not f.closed and not w.ladders
     w.observe(obs("later", 17.4))                                            # 2.9 s after it was last in view: still open
     assert not f.closed
-    w.observe(obs("gone", 17.6))                                             # 3.1 s
+    w.observe(obs("still_near", 17.6))                                       # 3.1 s, but the robot is 2 m from it: the label may still come
+    assert not f.closed
+    w.observe(obs("gone", 17.7, pose=(-1.0, 0.0, 0.0)))                      # 3 m away and not seen for 3.2 s: finished
     assert f.closed and len(w.ladders) == 1
     entry = w.ladders[0]
     assert entry["full_view"]["photo"] == "f2_full.jpg" and entry["full_view"]["range_m"] == 1.8
@@ -199,7 +201,7 @@ def test_a_glimpse_does_not_finish_a_ladder(tmp_path):
     for k in range(5):                                     # the real pass
         patrol.see(f"p{k}", 1, (2.0, 0.0), 1.6, conf=0.9, sharp=300.0)
         w.observe(obs(f"p{k}", 26.0 + 0.1 * k))
-    w.observe(obs("gone", 30.0))
+    w.observe(obs("gone", 30.0, pose=(-1.0, 0.0, 0.0)))    # walked on: 3 m away
     assert w.files[1].closed and len(w.ladders) == 1 and w.ladders[0]["sightings"] == 7
     assert w.ladders[0]["full_view"]["photo"].startswith("p")       # taken from the real pass
 
@@ -337,3 +339,23 @@ def test_a_label_seen_from_close_goes_to_the_ladder_that_stands_in_that_directio
     assert [k.frame for k in f.crops] == ["close"] and f.crop.label_px[0] >= 190
     (entry,) = w.finish()
     assert entry["label_crop"]["photo"] == "close_labelcrop.jpg" and entry["label_crop"]["range_m"] == 1.4
+
+
+def test_a_ladder_whose_tracks_were_merged_after_its_report_is_not_reported_again(tmp_path):
+    """The first report is filed under one track; later the tracker joins that track into another
+    one, whose number is different. It is still the same ladder."""
+    patrol, w, said = walk(tmp_path, label_reader=never, visual_checker=never)
+    for k in range(6):
+        patrol.see(f"a{k}", 2, (2.0, 0.0), 1.8)
+        w.observe(obs(f"a{k}", 10.0 + 0.1 * k))
+    w.observe(obs("left", 20.0, pose=(-3.0, 0.0, 0.0)))                      # reported as ladder 1, under track 2
+    assert len(w.ladders) == 1 and w.reported[2] == 1
+    for k in range(8):
+        patrol.see(f"b{k}", 1, (2.3, 0.4), 1.8)                              # a second track of the same ladder, the larger one
+        w.observe(obs(f"b{k}", 30.0 + 0.1 * k))
+    joined = Track(1, patrol.tracker.tracks[1].sightings + patrol.tracker.tracks[0].sightings)
+    joined.merged_from = [2]
+    patrol.tracks = lambda: [joined]                                         # what ssp.tracker.merge_two_sided hands back
+    patrol.records = lambda location="": [LadderRecord("UNIDENTIFIED-1", position_map=(2.3, 0.4))]
+    assert w.finish() == w.ladders and len(w.ladders) == 1
+    assert "the same ladder as number 1" in w.files[1].result["why"]

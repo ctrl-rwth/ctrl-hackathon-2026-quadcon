@@ -720,3 +720,27 @@ walk-by of (2) and all of (3) wait for a new key; I check the file again when I 
   (0.4, 0.6, 0.8, 1.0 m/s by nudge, each with free way ahead, CONFIRM with the challenge lead).
 - Tests run: `test_follow.py` (16, one new for 1.0 m/s), `test_unitree_bridge.py`, `test_navconfig.py`,
   `test_mission.py`: 52 passed. Not run on the robot, and not in the closed-loop simulation at 1.0 m/s.
+
+### List item 1 — replay check of the three fixes on the third bag (03:30)
+
+`python tools/walk_by.py --folder out/bag/all_20261128_214907 --out out/walkby/all_v2 --date 2026-11-29
+--every 2 --replay-boxes out/walkby/all_v1/dino_boxes.csv`: the same 1339 frames and the same 1209 detector
+boxes as the paid run, no model, 910 s, dry (nobody pixelated, nothing leaves the laptop).
+
+| Fix of 03:01 | On the bag |
+|---|---|
+| A labelled track is a ladder even if "vertical and narrow" | **Works.** Track 3 (35 sightings) is now a record. It is the HACA ladder L6, standing folded and almost upright against the wall (full view `001776` from 2.23 m shows the whole ladder; I looked at it). My guess of 03:01 was right. |
+| A label goes to the ladder in that direction | **Partly.** L6 got a crop (150 x 47 px from 1.5 m, header "HACA" visible) and the crop of the stool L4 grew from 179 to 199 px (0.99 m). **The largest crops are still given to nobody**: L6's 200 to 283 px and L3's 239 to 281 px come 20 s and more after the ladder's file was closed, or before its track exists. |
+| Merge rule for two "unknown" tracks | **Works in the tracker, and showed a second fault.** Tracks 1 and 2 of the step ladder are now merged, but the ladder was still reported twice: the first report was filed under track 2, and the merged track carries number 1. |
+
+Records in this replay: 6 (the step ladder twice, L6, L4, and the two 2-sighting records of L6 and L3
+seen from very near). So one more than at 01:42 (L6 is found), the duplicate not yet gone.
+
+**Two follow-up changes, made after this replay, unit-tested (`tests/test_walkby.py`, 14 pass), NOT yet
+re-run on the bag:**
+1. A ladder that was reported under one track and later merged into another is recognised as reported
+   (`WalkBy.close` looks at the merged track's own number, the numbers it was merged from and every file
+   whose first sighting is part of it).
+2. A ladder is not finished while the robot is still within 2.5 m of it (`LABEL_ASSIGN_MAX_M`): the full
+   view comes first, the walk to the label afterwards. Before, it was reported 3 s after its last box,
+   and the close-up label views came too late. The three new bags below are run with these two changes.

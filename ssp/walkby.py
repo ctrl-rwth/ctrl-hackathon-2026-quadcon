@@ -61,7 +61,8 @@ from .tracker import EVIDENCE_SAME_SIZE, Track
 FULL_VIEW_RANGE_M = (1.0, 2.5)   # the full view is taken from this far. CONFIRM
 LABEL_MAX_RANGE_M = 1.0          # a label close-up is a frame from nearer than this. CONFIRM
 LABEL_VIEW_HALF_DEG = 45.0       # ... with the ladder this far from straight ahead at most. CONFIRM
-CLOSE_AFTER_S = 3.0              # a ladder not seen for this long is finished. CONFIRM
+CLOSE_AFTER_S = 3.0              # a ladder not seen for this long is finished, once the robot is further than
+                                 # LABEL_ASSIGN_MAX_M from it. CONFIRM
 # ... if it was seen at least this often. A glimpse does not finish a ladder: on the bag
 # ladderWithSticker the two-sided ladder is seen in 2 frames, then not for 11 s, then in 47 more;
 # closed after the glimpse, it was reported from those 2 frames and the real pass was thrown
@@ -193,6 +194,11 @@ class WalkBy:
             if not f.closed and obs.stamp - f.last_seen > CLOSE_AFTER_S:
                 track = self._track_of(f)
                 if track is not None and len(track.sightings) >= CLOSE_MIN_SIGHTINGS:
+                    # Not while the robot is still near it: the walk to the label comes after the full view.
+                    # On all_20261128_214907 the HACA ladder was seen whole from 2.2 m, reported 3 s later,
+                    # and its label was in view from under 1 m only 23 s after that: too late.
+                    if obs.pose is not None and math.hypot(track.position[0] - obs.pose[0], track.position[1] - obs.pose[1]) <= LABEL_ASSIGN_MAX_M:
+                        continue
                     self.close(f, f"not seen for {obs.stamp - f.last_seen:.1f} s")
 
     def _keep_label_crops(self, obs: Observation, in_frame, near) -> None:
@@ -285,12 +291,22 @@ class WalkBy:
             self.say(f"track {f.track_id} closed ({why}): {f.result['why']}", flush=True)
             return
         track = merged[index]
-        if track.track_id in self.reported:
-            f.result = {"record": False, "why": f"the same ladder as number {self.reported[track.track_id]}, already reported"}
+        # Reported already, under its own number or under that of a track it has been merged with since
+        # (found on the replay of all_20261128_214907: tracks 1 and 2 were merged, and the ladder was still
+        # reported twice, because the first report was filed under track 2 and the merged track is number 1).
+        ids = [track.track_id, *getattr(track, "merged_from", [])] + [g.track_id for g in self.files.values()
+                                                                      if any(s is g.first for s in track.sightings)]
+        earlier = next((self.reported[i] for i in ids if i in self.reported), None)
+        if earlier is not None:
+            self.reported[track.track_id] = earlier
+            f.result = {"record": False, "why": f"the same ladder as number {earlier}, already reported"}
             self.say(f"track {f.track_id} closed ({why}): {f.result['why']}", flush=True)
             return
         number = len(self.ladders) + 1
         self.reported[track.track_id] = number
+        for g in self.files.values():                       # ... and under the number of every track that is part of it
+            if any(s is g.first for s in track.sightings):
+                self.reported[g.track_id] = number
         # The two images of every track that is part of this ladder: the best of each kind.
         parts = [g for g in self.files.values() if g is f or any(s is g.first for s in track.sightings)]
         full = max((g.full for g in parts if g.full is not None), key=lambda k: k.score, default=None)
