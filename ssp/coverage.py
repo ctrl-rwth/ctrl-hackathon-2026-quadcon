@@ -42,6 +42,11 @@ HEADING_STEP_DEG = 30.0
 # a frame every look_after_deg while turning anyway. Below 180 so that the turn goes the right way.
 SWEEP_GOAL_DEG = 150.0
 RAYS = 360
+# While scanning, frames are taken more often than on the taught route (mission.MissionConfig:
+# 1 s and 20 deg): turning at 0.5 rad/s, a ladder stays 3 s in the 90 deg wide image, and the
+# tracker needs 3 sightings. It costs computing, not robot time. CONFIRM on the Jetson's frame rate.
+SCAN_LOOK_EVERY_S = 0.33
+SCAN_LOOK_AFTER_DEG = 10.0
 # A stop is where the robot turns on the spot. Its corners then sweep a circle of half its diagonal:
 # the B2 is 1.098 x 0.450 m (Unitree's data sheet), so 0.593 m. Plus 0.10 m that nothing may come
 # nearer. Measured from the centre of the nearest occupied cell of the map. CONFIRM

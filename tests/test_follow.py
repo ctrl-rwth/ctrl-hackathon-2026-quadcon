@@ -233,3 +233,27 @@ def test_a_pallet_ahead_stops_the_robot_and_the_floor_does_not():
     assert F.points_in_stop_zone(np.vstack([floor, pallet]) @ tilt.T, ahead, 0.70, cfg, 0.72)[0] >= 50
     # No floor in the scan (only the pallet's points): heights from the LiDAR's own height, as before.
     assert F.points_in_stop_zone(pallet, ahead, 0.70, cfg, 0.72)[0] >= 50
+
+
+def test_a_turn_that_would_sweep_the_body_over_something_is_withheld():
+    follower = F.Follower(lidar_height_m=LIDAR_Z)
+    c = follower.config
+    # A post 0.15 m beside the body's front corner (LiDAR frame: the corner is 0.21 m ahead, 0.225 m to the left).
+    post = cloud(0.15, 0.225 + 0.15)
+    cmd = follower.step(0.0, (0.0, 0.0, 0.0), 0.0, True, F.Goal(0.0, 0.0, math.radians(90)), post, 0.0)
+    assert cmd.stop == F.HELD and cmd.detail.startswith("turning would sweep") and cmd.zero
+    # The same post 1 m ahead is out of the corners' reach: the turn is made.
+    far = cloud(1.0, 0.0)
+    cmd = follower.step(0.0, (0.0, 0.0, 0.0), 0.0, True, F.Goal(0.0, 0.0, math.radians(90)), far, 0.0)
+    assert cmd.wz > 0 and not cmd.stop
+    n, _ = F.turn_sweep_hits(far, math.radians(90), c, LIDAR_Z)
+    assert n == 0 and math.hypot(c.body_length_m / 2, c.body_width_m / 2) < 0.6
+
+
+def test_backing_off_goes_straight_back_slowly_and_ignores_the_blind_side():
+    follower = F.Follower(lidar_height_m=LIDAR_Z)
+    behind = cloud(-0.6, 0.0)                                  # something behind: the LiDAR may not see it at all
+    cmd = follower.step(0.0, (0.0, 0.0, 0.0), 0.0, True, F.Goal(-0.35, 0.0, None, 0.05, backing=True), behind, 0.0)
+    assert cmd.vx < 0 and abs(cmd.vx) <= follower.config.back_speed_mps + 1e-9 and cmd.wz == 0.0 and not cmd.stop
+    cmd = follower.step(0.0, (-0.34, 0.0, 0.0), 0.0, True, F.Goal(-0.35, 0.0, None, 0.05, backing=True), behind, 0.0)
+    assert cmd.arrived

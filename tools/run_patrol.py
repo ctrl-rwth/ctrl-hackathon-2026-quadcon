@@ -33,6 +33,7 @@ needs TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID. Build the Java protocol first:
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import datetime as dt
 import json
 import math
@@ -179,6 +180,9 @@ def run_sim(a, out: Path) -> dict:
         reader = CountedLabelReader(JavaLabelReader(reader, out / "label_reads", runs=a.label_runs, max_reads=reads),
                                     label_read_cost(a.label_runs))
     observer = fixtures.MockSiteObserver(a.seed) if site.fixtures else None
+    if a.route == "scan":                                  # more frames while scanning: a turn passes a ladder quickly
+        from ssp import coverage
+        mission_cfg = dataclasses.replace(mission_cfg, look_every_s=coverage.SCAN_LOOK_EVERY_S, look_after_deg=coverage.SCAN_LOOK_AFTER_DEG)
     m = mission.Mission(io, localizer, imu, planner, follower, patrol, reader, inspector, geometry, mission_cfg, observer, site.date)
     taught = mission.centre_path(built.path, geometry)
     scan_stops = []
