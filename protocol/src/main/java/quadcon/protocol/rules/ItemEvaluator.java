@@ -41,6 +41,13 @@ public final class ItemEvaluator {
         if (applicability == Applicability.NOT_APPLICABLE) {
             return ItemResult.notApplicable(item, "trifft auf diesen Leitertyp nicht zu");
         }
+        // A suspected defect is not hidden behind "type unknown": otherwise an unknown type could
+        // turn a suspicion into a mere hint (found 29 Nov on ladder 123, fittings 0.65).
+        for (ItemResult r : single) {
+            if (r.suspected()) {
+                return r;
+            }
+        }
         if (applicability == Applicability.UNKNOWN) {
             return ItemResult.notChecked(item, "unklar, ob zutreffend (Leitertyp/Ausstattung unbekannt)");
         }

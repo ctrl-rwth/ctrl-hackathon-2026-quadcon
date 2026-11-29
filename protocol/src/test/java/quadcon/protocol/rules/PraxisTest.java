@@ -84,6 +84,15 @@ class PraxisTest {
     }
 
     @Test
+    void suspicionIsNotHiddenByAnUnknownType() {
+        var unknown = new quadcon.protocol.model.LadderProfile(null, null, null, null, null);
+        ItemResult r = ItemEvaluator.evaluate(CheckItem.FITTINGS_DAMAGE_CORROSION,
+                List.of(TestData.obs(CheckItem.FITTINGS_DAMAGE_CORROSION, Finding.DEFECT, 0.65)),
+                ApplicabilityRules.of(CheckItem.FITTINGS_DAMAGE_CORROSION, unknown), PRAXIS);
+        assertTrue(r.suspected(), r.toString());
+    }
+
+    @Test
     void confidentHardDefectIsNotOk() {
         List<Observation> obs = List.of(TestData.obs(CheckItem.SPREADER_COMPLETE, Finding.DEFECT, 0.9));
         assertEquals(Verdict.NOT_OK, run(TestData.perfectStepladder(), obs, List.of()).verdict());

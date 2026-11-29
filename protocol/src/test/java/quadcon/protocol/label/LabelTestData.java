@@ -65,6 +65,7 @@ final class LabelTestData {
         a.addProperty("length_m", 2.5);
         a.addProperty("article_number", "1043.010");
         a.addProperty("ladder_id", "LE734255");
+        a.add("purchase_date", com.google.gson.JsonNull.INSTANCE);
         a.addProperty("inspection_grid_empty", false);
         JsonArray marked = new JsonArray();
         marked.add(4);

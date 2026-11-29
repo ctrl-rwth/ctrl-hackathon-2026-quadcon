@@ -385,6 +385,32 @@ class LabelReaderTest {
         assertTrue(!protocol(ladder).labelDataTrusted());
     }
 
+    @Test
+    void labelWithoutArticleNumberIsTrustedWhenAllReadingsAgree() throws IOException {
+        JsonObject a = LabelTestData.answer();
+        a.add("article_number", com.google.gson.JsonNull.INSTANCE);
+        a.add("manufacturer", com.google.gson.JsonNull.INSTANCE);
+        a.addProperty("purchase_date", "2023-03-15");
+        var client = new LabelTestData.FakeClient().add(resp(a)).add(resp(a));
+        // no catalog: a label it does not know (like the team's printed "Plattformtritt" labels)
+        var reader = new LabelReader(new BarcodeScanner(), new LabelVlm(client, "m"), 2, CLOCK, false, null);
+        JsonObject label = reader.read(photo).ladderJson().getAsJsonObject("label");
+        assertEquals("label", label.get("master_data_source").getAsString());
+        assertEquals(LabelReader.LABEL_AGREED_CONFIDENCE, label.get("master_data_confidence").getAsDouble());
+        assertEquals("2023-03-15", label.get("purchase_date").getAsString());
+    }
+
+    @Test
+    void disagreeingReadingsAreNotTrusted() throws IOException {
+        JsonObject a = LabelTestData.answer();
+        a.add("article_number", com.google.gson.JsonNull.INSTANCE);
+        JsonObject b = a.deepCopy();
+        b.addProperty("ladder_type", "PLATFORM_LADDER");
+        var client = new LabelTestData.FakeClient().add(resp(a)).add(resp(b));
+        var reader = new LabelReader(new BarcodeScanner(), new LabelVlm(client, "m"), 2, CLOCK, false, null);
+        assertTrue(!reader.read(photo).ladderJson().getAsJsonObject("label").has("master_data_confidence"));
+    }
+
     private static JsonObject marked(JsonObject a, int year, Integer month, int... months) {
         a.addProperty("next_inspection_year", year);
         if (month == null) {

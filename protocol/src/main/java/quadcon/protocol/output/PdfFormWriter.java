@@ -176,21 +176,36 @@ public final class PdfFormWriter {
             }
             var l = r.labelDataTrusted() ? r.label() : null;
             String missing = r.label() == null ? "nicht erfasst (keine Prüfplakette gelesen)" : "nicht erkannt";
+            // read from the label only (every reading agreed, no catalog entry): say so
+            String src = l != null && "label".equals(l.masterDataSource()) ? "  (lt. Plakette)" : "";
             String rungs = l == null || l.rungs() == null ? null
-                    : l.rungs() + (r.profile().tread() == null ? "" : " " + r.profile().tread().german());
+                    : l.rungs() + (r.profile().tread() == null ? "" : " " + r.profile().tread().german()) + src;
             value(cs, h - FormLayout.P1_RUNGS_Y, rungs, missing);
-            value(cs, h - FormLayout.P1_LENGTH_Y, l == null || l.lengthM() == null ? null : Fmt.num(l.lengthM()) + " m", missing);
-            value(cs, h - FormLayout.P1_MANUFACTURER_Y, l == null ? null : l.manufacturer(), missing);
-            value(cs, h - FormLayout.P1_ARTICLE_Y, l == null ? null : l.articleNumber(), missing);
+            value(cs, h - FormLayout.P1_LENGTH_Y,
+                    l == null || l.lengthM() == null ? null : Fmt.num(l.lengthM()) + " m" + src, missing);
+            value(cs, h - FormLayout.P1_MANUFACTURER_Y, l == null || l.manufacturer() == null ? null : l.manufacturer() + src, missing);
+            value(cs, h - FormLayout.P1_ARTICLE_Y, l == null || l.articleNumber() == null ? null : l.articleNumber() + src, missing);
             String next = labelText(r, labelTrusted);
             text(cs, bold, 8, INK, FormLayout.P1_NEXT_INSPECTION_X, h - FormLayout.P1_NEXT_INSPECTION_Y, next);
             text(cs, bold, 8, INK, FormLayout.P1_NEXT_INSPECTION_LEFT_X, h - FormLayout.P1_NEXT_INSPECTION_Y,
                     nextInspectionAfterScreening(r));
-            text(cs, regular, 6.5f, GREY, FormLayout.P1_VALUE_X, h - FormLayout.P1_PURCHASE_Y, "nicht erfasst");
+            value(cs, h - FormLayout.P1_PURCHASE_Y, purchaseDate(r.label()), "nicht erfasst");
             text(cs, regular, 6.5f, GREY, FormLayout.P1_VALUE_X, h - FormLayout.P1_RETIREMENT_Y, "nicht erfasst");
             text(cs, regular, 6.5f, GREY, FormLayout.P1_VALUE_X, h - FormLayout.P1_INSPECTOR_Y,
                     "nicht eingetragen (Roboter-Screening)");
             banner(cs, r, 104f, h - FormLayout.P1_BANNER_Y, 345f);
+        }
+    }
+
+    /** "15.03.2023  (lt. Plakette)" from the label's YYYY-MM-DD, or null. */
+    static String purchaseDate(quadcon.protocol.input.LabelData l) {
+        if (l == null || l.purchaseDate() == null) {
+            return null;
+        }
+        try {
+            return DATE.format(LocalDate.parse(l.purchaseDate().strip())) + "  (lt. Plakette)";
+        } catch (java.time.format.DateTimeParseException e) {
+            return null;                       // not a full date: better nothing than a guess
         }
     }
 
@@ -289,8 +304,9 @@ public final class PdfFormWriter {
         f.keyValue("Leitertyp", Texts.german(r.profile().type()));
         f.keyValue("Werkstoff", Texts.german(r.profile().material()));
         f.keyValue("Stufen/Sprossen", Texts.german(r.profile().tread()));
-        f.keyValue("Hersteller", l == null || l.manufacturer() == null ? "" : l.manufacturer());
-        f.keyValue("Artikel-/Typ-Nummer", l == null || l.articleNumber() == null ? "" : l.articleNumber());
+        f.keyValue("Kaufdatum", purchaseDate(l) == null ? "nicht erfasst" : purchaseDate(l));
+        f.keyValue("Hersteller", l == null || l.manufacturer() == null ? "nicht erkannt" : l.manufacturer());
+        f.keyValue("Artikel-/Typ-Nummer", l == null || l.articleNumber() == null ? "nicht erkannt" : l.articleNumber());
         f.keyValue("Nächste Prüfung (Plakette)", r.nextInspection() == null ? "nicht lesbar" : r.nextInspection());
 
         f.heading("Mängel (führen zu NICHT OK)");
