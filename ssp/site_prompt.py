@@ -92,7 +92,9 @@ their whole length and carry none. UNCLEAR otherwise. A red object that is not o
 (a sign on the wall, a fire extinguisher) is not a tag.
 """.strip()
 
-_ANCHOR = "Return a JSON object with"
+# The site section goes right before the list of item ids. (The team's prompt v5 no longer has the
+# line "Return a JSON object with", which was the anchor before.)
+_ANCHOR = "Item ids:"
 if _ANCHOR not in visual_model.INSPECTION_PROMPT:      # the team changed their prompt: do not send a broken one
     raise RuntimeError("ssp/site_prompt.py: the team's prompt no longer has the line the site section is put before")
 SITE_PROMPT = visual_model.INSPECTION_PROMPT.replace(_ANCHOR, SITE_SECTION + "\n\n" + _ANCHOR, 1)

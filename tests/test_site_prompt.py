@@ -5,7 +5,8 @@ from ssp import site_prompt, visual_model
 def test_the_teams_prompt_is_kept_and_the_section_is_added_once():
     team = visual_model.INSPECTION_PROMPT
     assert site_prompt.SITE_PROMPT.replace(site_prompt.SITE_SECTION + "\n\n", "", 1) == team
-    assert "An overview alone cannot establish OK for" in site_prompt.SITE_PROMPT      # the fine-detail rule stays
+    # the team's fine-detail rule stays (wording of prompt v5)
+    assert "An overview alone\n  never shows sharp edges, wear, fine cracks, joints or small fittings" in site_prompt.SITE_PROMPT
     for word in ("dried paint", "dust", "scratches", "Tape wrapped around a foot", "bent", "cracked", "foot cap", "spreader strap"):
         assert word in site_prompt.SITE_SECTION
 
