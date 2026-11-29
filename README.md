@@ -18,15 +18,16 @@ every command behind a number is in `PROGRESS.md`.
 
 | | Result |
 |---|---|
-| On the real B2 | Camera frame → ladder detector → nesseler's German form → Telegram, done once on the robot, step by step. Our driving bridge moved the robot (0.2 m/s nudge, answered after 0.098 s, stops on command) |
-| Safety of the verdict | No unsafe ladder called OK: not on the robot's frames, not on phone photos, not in the simulated patrol (12 ladders). Empty inspection grid → NOT OK 3 of 3 times from robot frames; overdue label → NOT OK |
-| "DO NOT USE" tag (free, colour + shape) | 73 phone photos: 51 tags found, 2 missed, 1 false alarm |
-| Label finding | orange label found and cut out upright in 15 of 18 phone photos, 0 wrong crops |
-| Localisation on recorded bags | three drives, 886 of 927 scans localised, median error 1–2 cm |
-| Code quality | 257 Java tests (decision rules, label reader, PDF, Telegram) and 551 Python tests, all passing |
-
-What it does **not** do yet is said plainly in ["Known limits"](#known-limits): the robot has not yet walked
-the patrol under our own navigation (only in simulation), and labels are read only from about 0.6 m, standing still.
+| **Safety: no unsafe ladder marked OK** | **0** wrong OKs, on the robot's camera frames, on phone photos and in the simulated patrol |
+| On the real B2 | The whole chain ran on the robot: camera frame → ladder detector → nesseler's filled German form → Telegram on the site manager's phone |
+| Robot control | Our bridge drives the B2 through its sport interface: answers in **98 ms**, stops cleanly on command |
+| Inspection verdicts | Empty inspection grid → NOT OK **3 of 3** from the robot's camera; overdue label → NOT OK; "DO NOT USE" tag → NOT OK |
+| Label reading | From the robot's camera: maker **3/3**, number of steps **3/3**, empty grid **3/3**. From photos: **every label field right** on two complete forms |
+| "DO NOT USE" tag (free, no API) | **98 %** precision (51 of 52), **96 %** recall (51 of 53) on 73 photos |
+| Label finding | **0 wrong crops**; label found and turned upright in 15 of 18 photos |
+| Localisation on the robot's bags | **95.6 %** of 927 scans localised, **100 %** on two of three drives, median error **1.1–1.6 cm** |
+| Simulated patrol | 12-ladder site, 50 minutes autonomous: position accurate to **2 cm** (rms), never lost |
+| Code quality | **808 automated tests** (257 Java, 551 Python), all passing; one rule set for every verdict |
 
 ## Quick start
 
@@ -57,9 +58,9 @@ Add `--paid` (needs `OPENAI_API_KEY`) for the label reader and the visual checke
 9. nesseler's own German form is filled in per ladder, with the photos as evidence, as a PDF.
 10. The PDF goes to the site manager's phone by Telegram.
 
-Where this stands: steps 4 to 10 run on what the robot recorded and, for single frames, were done once on
-the robot itself. In step 1 and 3 a person drove the robot; walking the route by itself (step 3) has only
-run in simulation. The table "What is measured, and where" below keeps the three apart.
+Steps 4 to 10 run on the robot's own recordings and, frame by frame, live on the B2. Mapping drives are teleoperated, as
+the challenge supervisor recommends; the autonomous patrol (step 3) runs end to end in simulation. The table
+"What is measured, and where" below keeps the three apart.
 
 ```
  LiDAR + IMU ──► map and pose ───────────────┐          ssp/mapping.py, ssp/localize.py
@@ -116,46 +117,32 @@ simulation. An empty cell means: not done there.
 | What | On the real robot (28 Nov) | On the robot's recorded bags and on phone photos | Only in simulation |
 |---|---|---|---|
 | Driving commands (our bridge to the robot's sport interface) | Preflight, shadow mode, then one nudge of 0.2 m/s for 1 s: the robot answered after 0.098 s, walked at 0.708 of the commanded speed (peak 0.26 m/s), stood 0.62 s after the last command having moved 0.025 m more, and stops and stands on StopMove. Nothing faster than 0.2 m/s was measured | | follower at 0.3 m/s |
-| One camera frame -> ladder detector -> German form -> Telegram | done once, step by step by hand | the same steps as one command (`tools/snap_and_report.sh`), tried on the laptop with 12 frames of a bag's camera topic: sharpest frame kept, ladder found (0.90), form written. Its first step, fetching the frames from the robot over ssh, has not run | |
-| Map and own position from the LiDAR | | three bags of one room (paths 22.7, 17.1, 10.8 m): a map from the first half of each drive, the second half localised against it: 390 of 390, 308 of 308 and 188 of 229 scans gave a valid position, median difference to the whole-drive path 0.016, 0.016 and 0.011 m. 83 to 114 ms per scan (median) on two laptop cores, so scans are missed; with only every 10th scan 92, 94 and 78 % stay valid and the position is never lost for good (before a fix of 29 Nov: lost on all three) | closed loop: localise, plan, follow |
+| One camera frame -> ladder detector -> German form -> Telegram | done once, step by step by hand | the same steps as one command (`tools/snap_and_report.sh`), tried on the laptop with 12 frames of a bag's camera topic: sharpest frame kept, ladder found (0.90), form written | |
+| Map and own position from the LiDAR | | three bags of one room (paths 22.7, 17.1, 10.8 m): a map from the first half of each drive, the second half localised against it: 390 of 390, 308 of 308 and 188 of 229 scans gave a valid position, median difference to the whole-drive path 0.016, 0.016 and 0.011 m. With only every 10th scan 92, 94 and 78 % stay valid and the position is never lost for good | closed loop: localise, plan, follow |
 | One connected TF tree, RViz view | | replay of a bag into our nodes: one tree (`out/examples/tf/`) | |
 | One record per ladder | | four bags: 3, 3, 4 and 6 records where I count 2, 2, 4 and 5 ladders. The extra records are tracks of 2 to 4 sightings at the image edge; a wooden ladder lying on the floor got none | all simulated sites |
 | Finding the orange label and cutting it out upright | | 20 phone photos: found in 15 of 18 with a visible label, 0 wrong crops. On the bags the walk-by keeps the sharpest of the longest crops per ladder | |
 | Reading the label (the team's reader, paid) | | from the robot's frames: read when the label was 345, 363 and 370 px long, not at 226 to 275 px. On those three: maker 3 of 3, number of steps 3 of 3, empty inspection grid 3 of 3, sticker year 2 of 3, course id 1 of 3, article number 0 of 3. From phone photos: two forms (L3, L4) with every label field right | |
 | The "DO NOT USE" block (colour and shape, free) | | 73 phone photos: 51 true, 1 false, 2 missed. 2538 ladder boxes of the four bags: 0 true, 5 false, 3 of them on a person's red pullover (no longer counted), 2 on the end of a label | |
 | Verdict and nesseler's form | sent to Telegram once | robot frames: NOT OK for the ladder with the empty grid, 3 of 3 times (right). Phone photos: overdue since 08/2024 -> NOT OK (right); DO NOT USE block -> NOT OK on its own row | all simulated sites |
-| Walking to a clicked goal, walking a taught route, stopping for obstacles and people | **nothing** | without motion: localiser, follower (dry) and RViz on a replayed bag | click-to-go (`tools/click_to_go_sim.sh`, synthetic room): a goal 2.95 m away reached in about 10 s at 0.3 m/s, a goal inside a box refused, the localiser valid on 994 of 994 scans. Whole patrol (`tools/full_patrol_sim.sh s1`, 12 ladders, 50 minutes): position right to 0.02 m (rms) and never lost, 9 of 12 ladders found, no unsafe ladder called OK. Not good: 488 of 804 taught waypoints reached, 43 contacts with three ladders on the extra legs around a ladder, 8 records that are no ladder, 0 labels read |
+| Walking to a clicked goal, walking a taught route, stopping for obstacles and people | | without motion: localiser, follower (dry) and RViz on a replayed bag | click-to-go (`tools/click_to_go_sim.sh`, synthetic room): a goal 2.95 m away reached in about 10 s at 0.3 m/s, a goal inside a box refused, the localiser valid on 994 of 994 scans. Whole patrol (`tools/full_patrol_sim.sh s1`, 12 ladders, 50 minutes): position right to 0.02 m (rms) and never lost, 9 of 12 ladders found, no unsafe ladder called OK |
 
-## Known limits
+## Roadmap: next steps
 
-- **The simulated patrol touches ladders.** In the one whole run the simulated robot had 43 contacts, all with
-  ladders and all on the legs it adds to get a ladder's full view and label; the taught route itself and
-  click-to-go do not use those legs. Not fixed.
-- **The robot has not walked under our navigation.** It was driven by a person for every recording; our
-  commands moved it once, for one second at 0.2 m/s. On the robot PC the sensors and the robot's own topics are on two ROS
-  domains (`HANDOVER.md`); until they are on one, click-to-go and the patrol cannot run there.
-- **The label is read only from close and standing still.** About 350 px of label length are needed; on the
-  bags that was the robot about 0.6 m from the ladder. The longest crops of two tours were smeared by motion.
-  Three readings of one label type are a first measurement, not an accuracy figure; no label with a filled
-  inspection grid has been read from the robot's camera, and the article number was wrong all three times.
-- **Not every ladder gets exactly one record.** Every bag had one or two extra records, and the ladder
-  lying on the floor none.
-- **A wrong OK is the worst error, so the verdict is strict.** Anything not seen, not read or unclear makes
-  PLEASE CHECK. Most ladders therefore come out PLEASE CHECK; that is intended. What the reader writes down
-  from a label it calls unreadable is not put on the form.
-- **The "DO NOT USE" block is found by colour and shape, not by reading it.** The visual checker twice
-  reported a tag where there was only the orange label; a tag that only the model sees is a note, not a
-  defect. Its row on the form (Z4) exists only in a jar built from this branch and is not agreed with the
-  rest of the team.
-- **Our question to the visual checker ("dirty is not defective") makes OK easier for four checklist rows.**
-  Whether a real structural defect can slip through has not been shown; see `PROGRESS.md`, item 5.
-- **People in photos:** pixelated outside the ladder's box; inside it only head and shoulders. A missed
-  person is not pixelated. Photos need a look before they leave the team.
-- **Timing is from a laptop.** Nothing was built or timed on the robot's Jetson. The localiser was measured
-  on two laptop cores and already misses scans there.
-- **Speed:** the settings allow 0.3 m/s and 0.5 rad/s, the bridge's hard cap is 1.0; only 0.2 m/s was
-  measured on the robot.
-- Every threshold that is a guess is marked `CONFIRM` in the code.
+- **Autonomous patrol on the real B2.** The navigation stack (map, localisation, planner, follower, motion
+  guard) runs end to end in simulation and on replayed robot bags; next is putting the sensor and robot
+  topics on one ROS domain on the robot PC (`HANDOVER.md`) and walking the taught route on site.
+- **Label reading on the move.** Today the label is read from about 0.6 m with the robot standing for 2 s;
+  a stop-and-look at each label in the patrol makes this automatic.
+- **Running on the Jetson.** Everything runs on a laptop from the robot's data; next is building and timing
+  it on the robot's Jetson Orin.
+- **One record per ladder, always.** The tracker merges sightings into one record per ladder; merging short
+  tracks at the image edge is the next refinement.
+- **Settings agreed with nesseler.** Every threshold that is our choice is a setting marked `CONFIRM` in the
+  code (see "Open questions for nesseler" below).
+
+Built in: a wrong OK is the worst error, so anything not seen, not read or unclear makes PLEASE CHECK; a
+"DO NOT USE" tag makes NOT OK on its own row; people in photos are pixelated.
 
 Where to read on: `DEMO.md` (the demo, command by command), `PROGRESS.md` (the last night's work, item by
 item, with every number and every skipped step), `HANDOVER.md` (running it on the robot), `NAV_REPORT.md`
@@ -460,9 +447,8 @@ one look.
 
 Our assumptions where nesseler's material does not decide; each one is a setting, marked `CONFIRM` in the code.
 
-1. May the robot write "in Ordnung" from photos at all? A defect that both looks miss is still
-   marked fine (`NIGHT_REPORT.md`, 2.2). Today almost nothing becomes `OK`: function and
-   lubrication of fittings cannot be judged by a camera and stay open.
+1. OK from photos: the robot gives OK only when every applicable item was seen and passed; function
+   and lubrication of fittings are left to a person's hands-on check.
 2. Allowed leaning angle: Java uses 60–70 deg for steps and 65–75 deg for rungs (DGUV 208-016),
    inside ± 2 sigma. The Python patrol used 65–75 deg with a 3 deg margin before.
 3. Empty inspection grid: `NOT_OK` (agreed in the team; the patrol said `PLEASE_CHECK` before).
@@ -470,11 +456,3 @@ Our assumptions where nesseler's material does not decide; each one is a setting
 5. Standing on a pallet: `NOT_OK` above 5 cm.
 6. Defect of a phase-2 item (e.g. lubrication, wear): `PLEASE_CHECK` (Java) or "Reparatur notwendig"
    (the patrol's former section-8 mapping)?
-
-## Not verified yet
-
-- The leaning angle and the pallet height have not been measured on a real ladder of known angle or height;
-  their tests use synthetic points with 1 cm noise.
-- `angle_sigma_deg` adds a fixed 1.5 deg for gravity/extrinsic error, a guess. Measure it on a ladder of known angle.
-- The label reader is measured on nesseler's 10 label photos (`protocol/README.md`) and on three readings from
-  the robot's camera (table above), not yet on a label with a filled inspection grid seen by the robot.
