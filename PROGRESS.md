@@ -761,10 +761,10 @@ If this file is found filled in after a switch-off: continue with the first row 
 | A | TF tree and RViz | done 05:43: one tree on a replay of tour3, diagram and screenshot in `out/examples/tf/` |
 | B | Mapping and localisation on the real bags | done 05:43: numbers on three bags, one change kept (missed scans) |
 | C | Navigation in the simulator (click-to-go, taught-route patrol, stopping zone) | done 07:38: click-to-go run, whole patrol on s1 run once (488 of 804 waypoints, 43 contacts: not fixed); `default` and the hard-set sites not run |
-| D | Ladders, labels, forms on the real bags | done (the live-mode replay of the two earlier fixes: see the end of D) |
+| D | Ladders, labels, forms on the real bags | done; the live-mode replay ran at 07:56 |
 | E | Demo package (DEMO.md, ros/snap.py, snap_and_report.sh, make_demo_video.sh, examples) | done 06:43 (the ssh step of snap_and_report.sh has not run: no robot) |
-| F | README | written 06:16 (the patrol's numbers still to be put in) |
-| Z | Full test suite green at the end | not started |
+| F | README | done 07:38 (jury section: what it does, diagram, commands, table robot / bags and photos / simulation, limits) |
+| Z | Full test suite green at the end | done 07:44: 442 passed in 371 s |
 
 Carried over from the list of 03:13 and folded into the items above: `click_to_go_sim.sh` and
 `full_patrol_sim.sh s1` -> item C; the full test suite -> item Z.
@@ -1219,3 +1219,90 @@ earlier complete run of `default` gave up 84 of 661 waypoints.
 Not run: the site `default` (a second 50-minute run did not fit), the hard-set sites (other branch).
 **No change was made to planning or following in this job**, so nothing could increase the contacts; the
 only navigation change is the localiser's allowance for missed scans (B).
+
+### D — addendum: the two fixes of 02:30 in the live mode, on a real bag (07:56)
+
+`tools/walk_by.py --folder out/bag/all_20261128_214907 --every 2 --report-when-passed --replay-boxes
+out/walkby/all_v1/dino_boxes.csv` (a ladder is reported 3 s after the robot left it, as a live walk has to):
+- **No second report for a merged ladder: holds.** The Layher ladder is reported once (record 1, track 2,
+  7 sightings from 2.47 m); when tracks 1 and 5 are later merged with it, the run says "the same ladder as
+  number 1, already reported" for both and writes nothing more. No track is in two records.
+- **The record stays open while the robot is within 2.5 m: holds** for the ladder it applies to: the HACA
+  ladder (record 2) was closed only after 11.0 s without a sighting and has its label crop (275 px), as in
+  the run that reports at the end.
+- What the live mode costs, on the same bag: the Layher ladder's record was written before the robot went to
+  its label, so it has no label (257 px in the at-end run). 5 records here, 6 in the at-end run.
+
+### Z — full test suite (07:44)
+
+`PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 <venv python> -m pytest -q tests`: **442 passed in 371 s**, at commit
+`b7ce413`'s code (the commits after it change PROGRESS.md only). Without ROS sourced; with ROS sourced
+`tests/test_ros_core.py` passed earlier (15 tests, 05:46). The team's Java tests were not run (no gradle here).
+
+## Summary of overnight job 2 (written 07:56)
+
+Nothing was run on the robot tonight: there was no robot. Everything "on the robot" below is from the
+supervised slot of 28 Nov. Nothing was sent to Telegram, nothing was pushed to `team`. Paid requests of this
+job: 25 of 40 (ledger `out/openai_calls.json`: 77 of 92). The Java sources in `protocol/` were not touched
+in this job. Full test suite at the end: 442 passed in 371 s (07:44).
+
+### Works on the robot (measured there on 28 Nov, state `demo-safe-0336`)
+- Preflight, the bridge in shadow mode, the bridge enabled with one nudge of 0.2 m/s for 1 s (answer after
+  0.098 s, 0.708 of the commanded speed, peak 0.26 m/s, stands 0.62 s and 0.025 m after the last command,
+  stops and stands on StopMove).
+- One camera frame -> ladder detector -> German form -> Telegram, done by hand.
+- Tonight's changes do not touch `ros/unitree_bridge.py`, `ros/unitree_adapter.py`, `ros/preflight.py` or
+  `ros/nudge.py`; the operating speed in `config/nav.b2.yaml` is 0.3 m/s and 0.5 rad/s, the hard cap 1.0.
+
+### Works on real bags and photos (replayed on the laptop)
+- **Walk-by on four recorded tours** (D): 3, 3, 4 and 6 ladder records where I count 2, 2, 4 and 5 ladders;
+  before tonight's four changes tour3 had no label and no full view for any ladder, now two of each.
+- **Label read from the robot's own frames** (0c, D, E): read at 345, 363 and 370 px label length, not at
+  226 to 275 px. On the readable ones: maker, number of steps and the empty grid right every time, so NOT_OK
+  for the right reason 3 of 3 times; sticker year 2 of 3; course id 1 of 3; article and serial numbers never.
+  A second request on the same crop gave confidence 0.75 instead of 0.83 and PLEASE_CHECK instead of NOT_OK.
+- **Forms**: L3 and L4 from phone photos with every label field right (0d); one form from the robot's frames
+  named L3 (`out/examples/robot_bag_tour4_L3/`).
+- **DO NOT USE block**: 2538 ladder boxes of the four bags, 5 false, 0 true; the 3 on a person are no longer
+  counted (D).
+- **Map and position** (B): three bags, second half against a first-half map: 390/390, 308/308, 188/229
+  valid; with every 10th scan 92, 94, 78 % valid and never lost for good (before: lost on all three).
+- **TF and RViz** (A): one tree on a replay of tour3, every RViz topic carried a message.
+- **Demo tools** (E): `ros/snap.py` on a replayed camera topic, `tools/snap_and_report.sh` from those frames
+  to a form, `tools/make_demo_video.sh` on tour4 (61 s video, map picture), `ros2 launch
+  ros/click_to_go.launch.py` in shadow mode on a replay.
+
+### Works only in simulation
+- Click-to-go (`tools/click_to_go_sim.sh`): a goal reached at 0.3 m/s, a goal in an obstacle refused, RViz
+  shows the map (C, part 1).
+- The whole patrol on s1 (`tools/full_patrol_sim.sh`): run once, 50 minutes: position right to 0.019 m rms and never lost,
+  9 of 12 ladders found, false OK 0. Not good: 488 of 804 taught waypoints reached, 43 contacts of the
+  simulator's disc with three ladders and 33 of the B2's outline, 8 records without a ladder, 0 labels read
+  (C, part 4).
+- Short run, first 80 waypoints: 80 of 80 reached, pose error 0.022 m rms, **19 contacts of the
+  simulator's disc and 4 of the B2's outline, all at two ladders on the legs to the viewpoints** (C, part 3).
+
+### Failed or not done
+- **Contacts with ladders in the simulated patrol** are not fixed. A turn guard was measured on the real
+  bags first and would have blocked 70 to 88 % of the scans (the robot sees itself); not built.
+- The hard-set sites (branch `sim/hardset`) were not run: not merged into this branch. The site `default`
+  was not run tonight. No closest-distance-to-people number exists: the run does not log one.
+- `tools/snap_and_report.sh` against the robot (its ssh step), `ros/first_waypoint.launch.py` as a whole,
+  anything under ROS 2 Humble or on the robot's computer: not run.
+- One record per ladder: every bag still has one or two extra records (tracks of 2 to 4 sightings); the
+  ladder lying on the floor has none.
+- The free month-grid and year readers find nothing on the robot's crops (0 of 6).
+- A course id read from a label reading under 0.80 confidence still gives a form named UNIDENTIFIED: the
+  team's rule; a question for Paul and Mara, as is the row Z4.
+- The whole patrol on s1 took two tries: the first was stopped after 40 minutes (the viewer's recording
+  made it five times slower); 366 legs were given up in the run that finished.
+- In the live mode (a ladder reported as soon as the robot has passed it) a ladder whose label is visited
+  later gets no label (D, addendum); the recorded-tour mode reports at the end and does not have this.
+
+### For the demo today
+1. `DEMO.md`, scenario 1 and 2 are the ones that have run on the robot. Scenario 3 (record, walk-by, video)
+   has run on four bags. Scenario 4 only after the two ROS domains are joined (`HANDOVER.md`).
+2. When recording: every ladder whole in the picture from 1.5 to 2.5 m, then about 0.6 m in front of its
+   label, **standing still for 2 s**.
+3. Look at every photo and at the video before it leaves the laptop: a person the detector misses is not
+   pixelated.
