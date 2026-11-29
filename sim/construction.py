@@ -136,7 +136,65 @@ def walkers() -> tuple:
                    helmet_rgba=OUTFITS[1][1]))
 
 
+def decor_xml() -> str:
+    """Things only to look at (geom group 2: the cameras see them, the LiDAR does not, nothing
+    collides with them, they are in no footprint and no ground truth): dirt along the wall feet,
+    signs, cables, puddles, work lights on tripods, buckets, helmets, a bundle of rebar."""
+    rows = ['<body name="decor">']
+    n = [0]
+
+    def g(kind, material, size, pos=None, fromto=None, euler=None):
+        n[0] += 1
+        where = f'fromto="{" ".join(f"{v:.4g}" for v in fromto)}"' if fromto is not None else f'pos="{" ".join(f"{v:.4g}" for v in pos)}"'
+        e = f' euler="{euler}"' if euler else ""
+        rows.append(f'<geom name="decor/{n[0]}" type="{kind}" size="{" ".join(f"{v:.4g}" for v in size)}" {where}{e} '
+                    f'material="{material}" group="2" contype="0" conaffinity="0"/>')
+
+    t = 0.012
+    for (x0, y0, x1, y1) in ((0, t, W, t), (0, DEPTH - t, W, DEPTH - t), (t, 0, t, DEPTH), (W - t, 0, W - t, DEPTH)):
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        g("box", "dirt", ((x1 - x0) / 2 or 0.006, (y1 - y0) / 2 or 0.006, 0.07), (cx, cy, 0.07))
+    # Signs, 0.4 m square, on the walls.
+    for name, pos, face in (("sign_helmet", (4.0, t + 0.006, 1.65), "y"), ("sign_warning", (t + 0.006, 8.4, 1.65), "x"),
+                            ("sign_entry", (W - t - 0.006, 6.0, 1.65), "x"), ("sign_exit", (12.6, t + 0.006, 2.2), "y"),
+                            ("sign_warning", (ROOM_X - 0.075 - 0.006, 10.9, 1.65), "x")):
+        size = (0.2, 0.004, 0.2) if face == "y" else (0.004, 0.2, 0.2)
+        g("box", name, size, pos)
+    # Cables on the floor.
+    for material, pts in (("cable_orange", ((0.25, 11.7), (1.0, 10.9), (2.2, 10.75), (3.6, 10.95), (4.6, 10.6))),
+                          ("black", ((15.7, 6.75), (14.6, 6.5), (14.2, 5.6), (14.5, 5.0))),
+                          ("cable_orange", ((6.0, 0.25), (6.8, 0.9), (7.2, 1.6)))):
+        for (xa, ya), (xb, yb) in zip(pts, pts[1:]):
+            g("capsule", material, (0.012,), fromto=(xa, ya, 0.012, xb, yb, 0.012))
+    # Puddles.
+    for (x, y, r) in ((6.3, 8.9, 0.45), (11.1, 4.3, 0.35), (3.0, 6.4, 0.3)):
+        g("cylinder", "puddle", (r, 0.002), (x, y, 0.002))
+    # Work lights on tripods, in two corners, facing into the hall.
+    for (x, y, yaw) in ((0.45, 11.55, -45.0), (15.6, 6.75, 160.0)):
+        for k in range(3):
+            a = math.radians(yaw + 60 + 120 * k)
+            g("capsule", "steel", (0.012,), fromto=(x + 0.28 * math.cos(a), y + 0.28 * math.sin(a), 0.0, x, y, 1.15))
+        g("capsule", "steel", (0.015,), fromto=(x, y, 1.1, x, y, 1.75))
+        a = math.radians(yaw)
+        g("box", "yellow", (0.06, 0.17, 0.12), (x + 0.05 * math.cos(a), y + 0.05 * math.sin(a), 1.8), euler=f"0 0 {yaw:.4g}")
+        g("box", "lamp", (0.005, 0.14, 0.09), (x + 0.115 * math.cos(a), y + 0.115 * math.sin(a), 1.8), euler=f"0 0 {yaw:.4g}")
+    # Buckets by the north wall, helmets on the cement bags.
+    for (x, y, mat) in ((3.9, 11.6, "orange"), (4.28, 11.55, "white"), (4.1, 11.25, "black")):
+        g("cylinder", mat, (0.15, 0.18), (x, y, 0.18))
+    for (x, y, mat) in ((10.0, 7.45, "white"), (10.45, 7.8, "yellow")):
+        top = 0.144 + 5 * 0.12
+        g("ellipsoid", mat, (0.13, 0.11, 0.09), (x, y, top + 0.05))
+        g("cylinder", mat, (0.16, 0.008), (x, y, top + 0.01))
+    # A bundle of rebar on two timber blocks along the south wall.
+    for x in (8.6, 9.8):
+        g("box", "wood", (0.05, 0.2, 0.04), (x, 0.32, 0.04))
+    for k in range(8):
+        g("capsule", "rebar", (0.008,), fromto=(8.45, 0.2 + 0.03 * k, 0.09 + 0.01 * (k % 2), 9.95, 0.2 + 0.03 * k, 0.09 + 0.01 * (k % 2)))
+    rows.append("</body>")
+    return "\n".join(rows)
+
+
 def construction_site() -> L.Site:
     s = H.site("Construction site (shell, hall + side room)", W, DEPTH, ladders=ladders(), boxes=boxes(),
                distractors=distractors(), fixtures=fixtures(), start=(5.2, 7.0, 0.0))
-    return dataclasses.replace(s, lighting="site", style="construction")
+    return dataclasses.replace(s, lighting="site", style="construction", decor=decor_xml())

@@ -63,8 +63,30 @@ def _quat(rot: np.ndarray) -> str:
     return _f(q)
 
 
-def _box_xml(b: L.Box) -> str:
+PANEL_M = 3.0          # construction style: walls drawn as panels of about this length, so the texture keeps its scale
+
+
+def _panels_xml(b: L.Box) -> str:
+    """A long wall as panels side by side (same outline, same collision): the cube texture is put
+    once on each face, so on one 16 m box the formwork joints were 8 m apart."""
     sx, sy, sz = b.size
+    along_x = sx >= sy
+    length = sx if along_x else sy
+    n = max(1, round(length / PANEL_M))
+    rows = [f'<body name="{b.name}" pos="{_f((*b.center, b.z0))}" euler="0 0 {b.yaw_deg:.5g}">']
+    for k in range(n):
+        c = -length / 2 + (k + 0.5) * length / n
+        half = (length / (2 * n), sy / 2, sz / 2) if along_x else (sx / 2, length / (2 * n), sz / 2)
+        pos = (c, 0.0, sz / 2) if along_x else (0.0, c, sz / 2)
+        rows.append(f'<geom name="{b.name}/panel{k}" type="box" size="{_f(half)}" pos="{_f(pos)}" material="wall"/>')
+    rows.append("</body>")
+    return "\n".join(rows)
+
+
+def _box_xml(b: L.Box, style: str = "") -> str:
+    sx, sy, sz = b.size
+    if style == "construction" and b.kind == "wall" and max(sx, sy) > 1.5 * PANEL_M:
+        return _panels_xml(b)
     if b.kind != "pallet":
         return (f'<geom name="{b.name}" type="box" size="{_f((sx / 2, sy / 2, sz / 2))}" '
                 f'pos="{_f((*b.center, b.z0 + sz / 2))}" euler="0 0 {b.yaw_deg:.5g}" '
@@ -216,8 +238,14 @@ def _wall_material(site: L.Site) -> str:
 
 def _style_materials(site: L.Site) -> str:
     if site.style == "construction":
+        signs = "".join(f'\n    <material name="{k}" texture="{k}" rgba="1 1 1 1"/>' for k in ("sign_warning", "sign_helmet", "sign_entry", "sign_exit"))
         return ('<material name="bigbag" texture="weave" rgba="1 1 1 1"/>\n'
-                '    <material name="wood" texture="plywood" rgba="1 1 1 1"/>')
+                '    <material name="wood" texture="plywood" rgba="1 1 1 1"/>\n'
+                '    <material name="dirt" rgba="0.32 0.31 0.29 1"/>\n'
+                '    <material name="puddle" rgba="0.44 0.46 0.48 0.75" specular="0.9" shininess="0.95" reflectance="0.2"/>\n'
+                '    <material name="cable_orange" rgba="0.95 0.35 0.05 1"/>\n'
+                '    <material name="rebar" rgba="0.36 0.22 0.14 1" specular="0.2"/>\n'
+                '    <material name="lamp" rgba="1 0.97 0.85 1" emission="1"/>' + signs)
     return '<material name="bigbag" rgba="0.92 0.93 0.91 1"/>\n    <material name="wood" rgba="0.80 0.66 0.45 1"/>'
 
 
@@ -225,7 +253,7 @@ def site_xml(site: L.Site, texture_files: dict[str, Path]) -> str:
     """The site without a robot, as MJCF."""
     x0, y0, x1, y1 = site.bounds
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-    cube = ("concrete", "weave", "plywood")              # textures put on every face of a box
+    cube = ("concrete", "weave", "plywood", "sign_warning", "sign_helmet", "sign_entry", "sign_exit")   # put on every face of a box
     tex = "\n".join(f'<texture name="{k}" type="{"cube" if k in cube else "2d"}" file="{v}"/>' for k, v in texture_files.items())
     sticker_mats = "\n".join(
         f'<material name="{kind}_{l.ladder_id}" texture="{kind}_{l.ladder_id}" specular="0.05" shininess="0.1"/>'
@@ -242,7 +270,7 @@ def site_xml(site: L.Site, texture_files: dict[str, Path]) -> str:
   <statistic center="{cx:.3g} {cy:.3g} 1" extent="12"/>
   <visual>
     <global offwidth="1920" offheight="1200" azimuth="-110" elevation="-50"/>
-    <quality shadowsize="4096" offsamples="4"/>
+    <quality shadowsize="{8192 if site.style == 'construction' else 4096}" offsamples="{8 if site.style == 'construction' else 4}"/>
     {headlight}
     <map znear="0.004" zfar="8"/>
     <rgba haze="0.75 0.8 0.85 1"/>
@@ -282,7 +310,8 @@ def site_xml(site: L.Site, texture_files: dict[str, Path]) -> str:
     <geom name="floor" type="plane" pos="{cx:.4g} {cy:.4g} 0" size="{(x1 - x0) / 2 + 2:.4g} {(y1 - y0) / 2 + 2:.4g} 0.1" material="floor"/>
     {lamps}
     <camera name="overview" pos="{cx:.4g} {cy - 1.5:.4g} 19" xyaxes="1 0 0 0 1 0" fovy="50"/>
-    {chr(10).join(_box_xml(b) for b in (*site.boxes, *pallets))}
+    {chr(10).join(_box_xml(b, site.style) for b in (*site.boxes, *pallets))}
+    {site.decor}
     {chr(10).join(_distractor_xml(d) for d in site.distractors)}
     {chr(10).join(fixtures.fixture_xml(f) for f in site.fixtures)}
     {chr(10).join(_base_xml(l) for l in site.ladders if l.base_object)}
