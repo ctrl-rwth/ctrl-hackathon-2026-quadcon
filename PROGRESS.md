@@ -760,7 +760,7 @@ If this file is found filled in after a switch-off: continue with the first row 
 | 0d | L3 and L4 forms read from the images (paid) | done 04:09, 4 paid requests |
 | A | TF tree and RViz | done 05:43: one tree on a replay of tour3, diagram and screenshot in `out/examples/tf/` |
 | B | Mapping and localisation on the real bags | done 05:43: numbers on three bags, one change kept (missed scans) |
-| C | Navigation in the simulator (click-to-go, taught-route patrol, stopping zone) | click-to-go run; `full_patrol_sim.sh s1` stopped after 40 min unfinished (06:28); a short run follows |
+| C | Navigation in the simulator (click-to-go, taught-route patrol, stopping zone) | done 07:38: click-to-go run, whole patrol on s1 run once (488 of 804 waypoints, 43 contacts: not fixed); `default` and the hard-set sites not run |
 | D | Ladders, labels, forms on the real bags | done (the live-mode replay of the two earlier fixes: see the end of D) |
 | E | Demo package (DEMO.md, ros/snap.py, snap_and_report.sh, make_demo_video.sh, examples) | done 06:43 (the ssh step of snap_and_report.sh has not run: no robot) |
 | F | README | written 06:16 (the patrol's numbers still to be put in) |
@@ -1189,3 +1189,33 @@ Such a guard would have refused most turns on the real robot. So: **no change to
 the contacts above stand as measured. Before the ladder legs are ever tried on the robot: a better mask of
 the robot's own returns, and a decision about low obstacles (pallets). The taught route and click-to-go do
 not use those legs.
+
+### C — part 4: the whole patrol on s1, start to end (07:38)
+
+`tools/full_patrol_sim.sh s1 out/patrol/full_s1_all --teach out/patrol/full_s1/teach --no-rrd`: exit 0,
+2830 s on the wall clock for 3044 s of simulated time. Report `out/patrol/full_s1_all/patrol_report.md`,
+scoring `evaluation.md`. Label reader and item inspector are the simulator's stand-ins (ground truth with
+injected errors); the detector is the team's Grounding DINO on rendered images.
+
+| | Whole route of s1: 12 ladders, taught path 223 m |
+|---|---|
+| Taught waypoints reached | **488 of 804**; never lost; 269.3 m driven |
+| Pose error against the simulator's truth | rms 0.019 m, max 0.119 m; 0 stops for an invalid or stale pose |
+| Ladders found | **9 of 12**, 3 missed, 0 duplicate records, **8 records without a ladder** (17 records in all) |
+| Verdicts, truth -> ours | NOT_OK -> PLEASE_CHECK 7, PLEASE_CHECK -> PLEASE_CHECK 2, NOT_OK -> not found 1, PLEASE_CHECK -> not found 2. **False OK: 0.** No ladder was reported NOT_OK |
+| Stops by the follower | 56 for an obstacle in the stop zone, 366 legs given up, 125 goals moved, 1 held, 1 no progress |
+| **Contacts, simulator's disc of 0.42 m** | **43, with three ladders: L11 (on the 14.4 cm pallet), L5, L9**; 30 moves refused by the simulator |
+| **Contacts of the B2's outline (1.10 x 0.45 m)** | **33, least clearance 0.00 m** |
+| Contacts with people | none listed among the contacts; no closest-distance number is logged |
+| Labels | located 3, read 0, "no viewpoint" for 14 |
+
+Reading: the localiser holds (2 cm rms over 50 minutes of walking), and no unsafe ladder is called OK. The
+rest is not good enough to show: 4 of 10 taught waypoints are not reached, the robot touches three ladders,
+almost every label stop fails ("no viewpoint" 14 of 17), and half of the records are not ladders. All of
+that is on the legs the patrol adds around a ladder and in the detector on rendered images; it was not
+looked into further tonight (part 3 says what was tried). `config/nav.patrol.yaml` itself notes that an
+earlier complete run of `default` gave up 84 of 661 waypoints.
+
+Not run: the site `default` (a second 50-minute run did not fit), the hard-set sites (other branch).
+**No change was made to planning or following in this job**, so nothing could increase the contacts; the
+only navigation change is the localiser's allowance for missed scans (B).

@@ -84,10 +84,13 @@ simulation. An empty cell means: not done there.
 | Reading the label (the team's reader, paid) | | from the robot's frames: read when the label was 345, 363 and 370 px long, not at 226 to 275 px. On those three: maker 3 of 3, number of steps 3 of 3, empty inspection grid 3 of 3, sticker year 2 of 3, course id 1 of 3, article number 0 of 3. From phone photos: two forms (L3, L4) with every label field right | |
 | The "DO NOT USE" block (colour and shape, free) | | 73 phone photos: 51 true, 1 false, 2 missed. 2538 ladder boxes of the four bags: 0 true, 5 false, 3 of them on a person's red pullover (no longer counted), 2 on the end of a label | |
 | Verdict and nesseler's form | sent to Telegram once | robot frames: NOT OK for the ladder with the empty grid, 3 of 3 times (right). Phone photos: overdue since 08/2024 -> NOT OK (right); DO NOT USE block -> NOT OK on its own row | all simulated sites |
-| Walking to a clicked goal, walking a taught route, stopping for obstacles and people | **nothing** | without motion: localiser, follower (dry) and RViz on a replayed bag | click-to-go (`tools/click_to_go_sim.sh`, synthetic room): a goal 2.95 m away reached in about 10 s at 0.3 m/s, a goal inside a box refused, the localiser valid on 994 of 994 scans. Whole patrol (`tools/full_patrol_sim.sh s1`): see `PROGRESS.md`, item C |
+| Walking to a clicked goal, walking a taught route, stopping for obstacles and people | **nothing** | without motion: localiser, follower (dry) and RViz on a replayed bag | click-to-go (`tools/click_to_go_sim.sh`, synthetic room): a goal 2.95 m away reached in about 10 s at 0.3 m/s, a goal inside a box refused, the localiser valid on 994 of 994 scans. Whole patrol (`tools/full_patrol_sim.sh s1`, 12 ladders, 50 minutes): position right to 0.02 m (rms) and never lost, 9 of 12 ladders found, no unsafe ladder called OK. Not good: 488 of 804 taught waypoints reached, 43 contacts with three ladders on the extra legs around a ladder, 8 records that are no ladder, 0 labels read |
 
 ## Known limits
 
+- **The simulated patrol touches ladders.** In the one whole run the simulated robot had 43 contacts, all with
+  ladders and all on the legs it adds to get a ladder's full view and label; the taught route itself and
+  click-to-go do not use those legs. Not fixed.
 - **The robot has not walked under our navigation.** It was driven by a person for every recording; our
   commands moved it once, for one second at 0.2 m/s. On the robot PC the sensors and the robot's own topics are on two ROS
   domains (`HANDOVER.md`); until they are on one, click-to-go and the patrol cannot run there.
