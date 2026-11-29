@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import rclpy  # noqa: E402
+from rclpy.executors import ExternalShutdownException  # noqa: E402
 from geometry_msgs.msg import Point32, PolygonStamped, TransformStamped  # noqa: E402
 from rclpy.node import Node  # noqa: E402
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile  # noqa: E402
@@ -110,11 +111,14 @@ def main() -> int:
     node = Frames(cfg, records, a.tf_static_topic, a.driver_tf_static, str((settings.get("ros") or {}).get("map_frame", "map")))
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
-        node.destroy_node()
-        rclpy.try_shutdown()
+        try:                      # ros2 launch sends Ctrl-C to every process; a second one may arrive right here
+            node.destroy_node()
+            rclpy.try_shutdown()
+        except KeyboardInterrupt:
+            pass
     return 0
 
 

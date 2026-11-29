@@ -44,3 +44,5 @@ ros2_ws/log/
 *.db3
 *.mcap
 rosbag2_*/
+# logs the ROS nodes write where they are started (ros/*_node.py, ros/unitree_bridge.py)
+/ssp_*_2*.jsonl
