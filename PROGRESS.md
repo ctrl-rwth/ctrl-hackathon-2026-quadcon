@@ -1,0 +1,435 @@
+# PROGRESS — overnight job, branch `oguz/nav`
+
+Started Sun 29 Nov 2026, 00:20 CET. Everything runs on the laptop; the robot is off.
+
+**Power (00:37): AC is back, the battery is charging.** Earlier: **Power warning (00:20):** the laptop was found on battery: AC offline, battery 34 %,
+about 50 minutes left at 33 W. Nothing in this job can plug it in. Every finished item is
+committed and pushed to `origin oguz/nav`, so a switch-off loses at most the item in work.
+To continue after a switch-off: start from the first item below that is not `done`.
+
+**Paid OpenAI calls: see the ledger `out/openai_calls.json` and the line at the end of each item.** Until 01:28 `OPENAI_API_KEY` in the shell of this job was the three-character
+placeholder `...`, not a key. Eight requests were sent before this was noticed (item 3); OpenAI refused each
+with `401 invalid_api_key`, 0 tokens, no cost. **At 01:28 Oguz gave a key of his own**; it is in `.env`
+(not in git) and the paid steps are being run now, within the 80. Items 3, 4 and 5 below were written before
+that and say "skipped"; what was run afterwards is under "After 01:28" further down.
+
+| # | Item | State |
+|---|---|---|
+| 1 | Label test set with ground truth (`data/label_truth.json`) | done |
+| 2 | Find, crop and straighten the label (`ssp/label_crop.py`) | done |
+| 3 | Label reading accuracy, crops against uncropped photos | done on 8 photos (24 paid requests); see "After 01:28" |
+| 4 | PDF filled from the images; L4 overdue, "DO NOT USE" block | **partly**: adapter fixed and tested; reading from the image and the DO NOT USE case not shown |
+| 5 | Dirty is not defective: the question sent to the visual checker | done: measured before/after on 8 photos (24 paid requests); the first version made a real defect milder and was corrected |
+| 6 | Walk-by on the real bags again | two faults fixed; old bags re-run dry; new bag with labels: running paid |
+| 7 | Full patrol in simulation, one command | not started |
+| 8 | Robot handover: `env_robot.sh`, `env_sensors.sh`, `record.sh`, HANDOVER.md | done (taken before item 4, see log) |
+| 9 | README for jury and teammates; `tools/click_to_go_sim.sh` | not started |
+| 10 | Simulator realism, `docs/SIM_PROMPT.md` Tier 1 (only if 1–9 are done) | not started |
+
+## Log
+
+(one section per item, written when the item ends)
+
+### Item 1 — label ground truth (done 00:26, no paid call)
+
+- `data/label_truth.json`: four ladders with fields, plus the photo -> ladder table. `data/` is in
+  `.gitignore`; this one file was added with `git add -f` so it survives a switch-off. The photos stay out of git.
+- Short photo ids p01..p20 = the 20 files in sorted order (`photos` block of the JSON).
+- What the 20 photos show: **L6** (HACA, "Dreiteilige Schiebeleiter", the aluminium ladder with the orange
+  label) p01 p02 p03 p09; **L4** p04 p05 p06 p07 p08; **L2** p10 p11 p12 p14; **L3** p13 p15..p20.
+- **The ladder with the "DO NOT USE" block is in none of the 20 photos.** Its entry has every field unknown.
+- p06 and p14 show no label (ladder from behind / from above). p13 is Layher's own sticker: same data as L3,
+  but no ladder-id box.
+- Each field carries its source. `user` = what Oguz read. `read by Claude from pNN` = legible in a crop but
+  confirmed by nobody: for L2 the crop of p11 shows type "Holz-Stehleiter", header "Krämer / Layher",
+  length 2,92 m, steps "2 x 10", 18,1 kg, sticker circle "keine Prüfplakette". Oguz had marked these as not
+  legible; they are kept apart so the accuracy table can be read with and without them.
+- Not decided, left null: L6 article number (…275050006, first digit 6 or 8), L6 weight (15,5 or 15,6),
+  L2 months 06 and 12 (hidden by the second rail), so L2 "grid empty" is not scored.
+
+### Item 2 — label crop (done 00:27, no paid call)
+
+`ssp/label_crop.py` (`find_labels`, `best_label`, CLI `python -m ssp.label_crop <images> --out <dir>`),
+tests in `tests/test_label_crop.py` (11 pass). How it finds the label: (1) HSV colour, hue 8..14 with
+saturation >= 150; measured on the photos the label has hue 11..14, wood and the orange "Layher" print on the
+rail 15..18, so hue separates them and saturation removes most of the rest; (2) connected region ->
+minimum-area rotated rectangle, kept if elongated (1.5..9) and at least 55 % filled; (3) the rectangle is
+extended along its long axis over rows that are black or label orange (header, article bar, table);
+(4) regions with no black band near an end are dropped; (5) warp to an upright rectangle, black header on
+top; (6) crops shorter than 1280 px are enlarged. All numbers are marked CONFIRM in the code.
+
+**20 phone photos** (crops: `out/label_test/crops_photos/pNN_crop.jpg`, overview
+`out/label_test/sheets/crops_all.jpg`, numbers `out/label_test/crops_photos.json`):
+
+| Result | Count | Photos |
+|---|---|---|
+| Label visible, found, upright, whole label | 13 | p01 p02 p03 p04 p05 p07 p08 p09 p13 p16 p17 p19 p20 |
+| Label visible, found, turned upright from 90 degrees; right edge missing because the second rail hides it in the photo; crop is wider than the label (wood of the same hue joined the region) | 3 | p10 p11 p12 |
+| Label visible, **missed** | 2 | p15 p18 |
+| No label in the photo, none reported (correct) | 1 | p06 |
+| No label in the photo, **wrong crop** (a strip of wood) | 1 | p14 |
+
+So of 18 photos with a visible label: 16 found, 2 missed; 1 wrong crop in 2 photos without a label.
+Why the misses: in p15 and p18 the label, the orange holder cap above it and part of the rail print form one
+region that is only 52-53 % filled, under the 55 % limit. I did not lower the limit to get them. The label
+length in the photo ranged from 202 px (p20) to 1565 px (p11).
+
+**Robot images** (`out/walkby/*/ladder_*/photos/*_label.jpg` and `*_full.jpg`, 9 files, 1280 x 720): 0 labels
+found, 0 wrong crops. Looking at the nine images (`out/label_test/sheets/walkby.jpg`): none shows an
+inspection label at a size where a rectangle with a header can be seen. The two `*_label.jpg` images are
+close views of a bare rail. In `conf_send/ladder_01/000174_full` the Layher rail shows small orange patches
+only. So on the robot images the cropper has had nothing to find yet; it is untested there.
+
+### Item 3 — label reading accuracy (00:33; free part done, paid part SKIPPED)
+
+- **Skipped, needs a key:** reading the label fields with the team's reader (OpenAI) on crops and on whole
+  photos; the per-field table correct / wrong / not read; the test of a changed prompt. No number exists for
+  any of these. **Whether cropping helps the text reading is not known.**
+- **Ready to run when a key is set** (one command, counts its requests and refuses to start over the limit):
+  `python tools/label_accuracy.py --paid --max-calls 24 --photos p17 p16 p07 p08 p11 p10 p03 p01`
+  = 8 whole photos x (1 locate + 1 read) + 8 crops x 1 read = 24 requests; two photos per ladder, one close
+  and one from further away. Without `--photos` it takes all 18 photos with a visible label (52 requests).
+  Output: `out/label_test/accuracy/accuracy.md`.
+- **Run, free** (`python tools/label_accuracy.py`, the reader's barcode stage, ZXing, on 18 photos and 16
+  crops): the only barcode decoded is the EAN-13 `4035209400166` on Layher's own sticker (p13), and **only
+  in the crop**, not in the whole photo. From its GS1 prefix the reader sets manufacturer = Layher. The
+  course labels (L2, L3, L4, L6) carry no barcode, so for them this stage returns nothing either way.
+- Two gaps between the reader and the fields asked for, found by reading its output format (team code not
+  edited): (1) it has **no field for the year on the round sticker**; that year appears only in the free
+  text `label_reading.inspection_marking`, and its prompt tells the model never to use the "Endkontrolle"
+  sticker for the next inspection. (2) its `ladder_id` is the serial or internal number (LE534306, 123);
+  **the course's box "L3" at the top right is not asked for** by its prompt. Getting the box needs a changed
+  prompt in our adapter; that was not written, because without a key it could not be tested.
+
+### Item 8 — robot handover (done 00:35, taken out of order)
+
+**Order changed on purpose.** At 00:33 the battery was at 24 % and falling about 1 % per 80 s. Item 8 is
+pure writing and is needed at the robot on Sunday morning; items 4 to 7 are longer and partly heavy. So 8
+came before 4. The times first written for items 1 to 3 were guesses of mine; they are now the commit times.
+
+- `ros/env_robot.sh` (domain 0, `rmw_cyclonedds_cpp`, `CYCLONEDDS_URI` on `eno1`; interface changeable with
+  `SSP_ROBOT_IFACE`) and `ros/env_sensors.sh` (domain 1, default RMW). Both are sourced and print what they set.
+  CONFIRM: the exact `CYCLONEDDS_URI` string used on the robot was not saved; the file uses the form of
+  Unitree's own setup script.
+- `ros/record.sh` refuses to start when `/scan_cloud` is not visible, says which domain and RMW the shell
+  has and what to source. `--unitree-only` records the robot's topics on purpose. Tested here with a
+  stand-in `ros2` command: no `/scan_cloud` -> exit 1, nothing recorded; `/scan_cloud` there -> records, with a
+  note that `/sportmodestate` is missing; `--unitree-only` -> records. **Not run on the robot or with real ROS.**
+- `HANDOVER.md`, new first section "Two ROS domains on the robot PC": the measured facts, the table "which
+  shell runs what", and the two ways onto one domain with commands, each marked CONFIRM with the challenge
+  lead: (1) sensor bring-up on domain 0 with CycloneDDS; (2) relay of `/scan_cloud` and `/imu/data` with
+  `domain_bridge` and `ros/sensor_bridge.yaml`. Neither was tried. The organisers' bring-up command is not
+  known to us and is a placeholder in the text.
+
+### Item 4 — the PDF filled from the images (00:48; adapter fixed and tested, two things NOT shown)
+
+**Why the PDFs that reached Telegram were empty** (traced on `out/walkby/conf_send/ladder_01`, files
+`walkby.json`, `ladders/001_UNIDENTIFIED-1.json`, `results.json`):
+
+| Stage | What was there |
+|---|---|
+| Label image chosen | `000096_label.jpg`: the sharpest frame from under 1 m (range 0.13 m). It shows a bare rail, no label. Nothing checked that a label is in it. |
+| Reader returned | Nothing: `checker.called = false`, "dry run (no --paid)". The run sent to Telegram without calling either checker. |
+| Java protocol received | No `label` block, no `items`: only `photo_overview`, `detection` (two booleans) and six perception notes. |
+| In the PDF | Id `UNIDENTIFIED-1`, every checklist row "offen", verdict PLEASE_CHECK. Correct for that input: there was no input. |
+
+Three faults in **our adapter** (`ssp/walkby.py`), none in the team's code:
+1. It called **one** checker per ladder: the label reader if a close-up existed, else the visual checker.
+   A ladder with a close-up never got a checklist finding; a ladder without never got a label.
+2. The "label close-up" was any sharp near frame, not a frame with a label in it.
+3. Six fields of the reader's `label` block had no way into the Java input: `ladder_type`, `material`,
+   `tread_type`, `ladder_id_barcode`, `ladder_id_confidence`, `master_data_confidence`. The form's tick boxes
+   for type and material could only come from our own detection.
+
+**Fixed** (tests in `tests/test_walkby.py`, `tests/test_tag_check.py`; whole suite: 403 passed before the last
+fix of my own new test, then the 54 tests of the touched modules passed; the whole suite was not run again):
+- Per ladder the largest upright crop of the orange label is kept (`ssp/label_crop.py`, every frame, any
+  range) and sent to the reader with `--no-locate`; under 150 px label length it is kept as evidence and not
+  sent (CONFIRM). Without a crop the old close-up frame is sent as before.
+- Both checkers are called: label reader on the crop **and** visual checker on the full view. Cap raised
+  from 8 to 16 paid calls per run (two per ladder, CONFIRM).
+- The six fields are handed through (`java_protocol.LABEL_PASS_THROUGH`). `ssp/record.py` was **not** changed.
+- `tools/label_to_pdf.py`: one label JSON + photos -> form, then the PDF's text is extracted and compared
+  with the JSON, field by field.
+
+**Shown: L4 overdue.** `out/examples/L4/pdf/01_L4.pdf`: verdict NOT_OK, reason from the Java rules "Z3.2 ...
+Prüfung überfällig seit 08/2024", form line "Nächste Prüfung: Siehe Prüfplakette 08/2024", tick at "Leiter
+sofort aussondern". `out/examples/L3/pdf/01_L3.pdf`: NOT_OK, "Prüfraster leer, keine gültige Prüfung
+eingetragen". Both committed with their `pdf_check.md`; every label field of the JSON is in the PDF text.
+**But the label fields of these two PDFs come from `data/label_truth.json`, not from the reader** (no key),
+and their checklist rows are all "offen" (the visual checker is paid). See `out/examples/README.md`.
+A side finding: the Java rules turn a label defect without a photo into PLEASE_CHECK; with the photo, NOT_OK.
+
+**NOT shown: the ladder with the "DO NOT USE" block.**
+- No image of it exists in the 20 photos or in the nine walk-by images I looked at.
+- `ssp/tag_check.py` is the separate check: inside the ladder's box, red regions (hue within 6 of 0,
+  saturated), block-shaped, at least 0.15 % of the box; "red and black" if one of the four strips touching
+  the block is at least half black. Free, no model. It cannot read the words. Tested on drawn pictures only;
+  every number in it is a guess (CONFIRM).
+- A hit becomes a perception note; the Java rules make that at least PLEASE_CHECK, and the note is printed
+  on the form ("Hinweis: Erkennung: possible 'DO NOT USE' tag ..."). Checked: the note does not soften a NOT_OK.
+- **It does not come out as NOT_OK ("take out of use").** The team's rules have no input that means "a person
+  has blocked this ladder", and the nesseler checklist has no row for it; mapping the tag to an unrelated
+  row (7.1 Betriebsanleitung) would be a new rule of mine. To decide with Paul and Mara: one new input in
+  the Java protocol (for example `"blocked_by_tag": true` -> NOT_OK), which our adapter can then fill.
+
+### Item 5 — dirty is not defective (00:51; question changed, measurement SKIPPED, detector report done)
+
+**Changed: the question, not a threshold.** `ssp/site_prompt.py` = the team's prompt (untouched, in
+`ssp/visual_model.py`) plus one section; `ssp/walkby.py` now sends it. The section says:
+- a DEFECT is: rail/rung/step/platform bent, kinked, cracked, split or broken; a missing part (rung, step,
+  foot cap, hinge or locking part, spreader strap or chain); a foot cap hanging off or worn through; a
+  spreader strap torn, detached or slack with the ladder open; a makeshift repair (tape, wire, clamp, splint
+  holding a part together);
+- NOT a defect, and no reason for UNCLEAR: dried paint, plaster, mortar, dust; scratches and scuffs without
+  a dent or crack; stickers, tags and marking tape lying flat; a dirty strap;
+- `NO_CONTAMINATION` is DEFECT only for what a hand or shoe slips on (oil, grease, wet paint, mud);
+- no UNCLEAR for a part plainly in view, for four whole-part items only: `RAILS_DEFORMATION`,
+  `RUNGS_DEFORMATION`, `SPREADER_COMPLETE`, `FEET_COMPLETE` (my choice, CONFIRM with Paul and Mara). The team's
+  rule "an overview cannot establish OK" for sharp edges, wear, fine cracks, joints and small fittings is
+  kept word for word.
+
+**SKIPPED, needs a key: the before/after count** per checklist item (OK / DEFECT / UNCLEAR) on the full-view
+photos. Ready: `python tools/prompt_compare.py --max-calls 16 <8 full views> --defect <photo of a ladder
+with a real defect>` (two requests per photo; refuses over the limit).
+
+**"Nothing may make OK easier for a ladder with a real defect": I cannot show that.** Two parts of the
+section do make OK easier: dry paint under `NO_CONTAMINATION` (on purpose), and the four whole-part items
+when the part is in view (a rail bent in a direction the picture does not show could now be OK instead of
+UNCLEAR). Nothing was measured, and I know of no photo of a course ladder with a real structural defect to
+measure it on. Until that is done the section is untested. If in doubt, switch back with one line: pass
+`visual_checker=ssp.visual_model.analyze_ladder` to `WalkBy`.
+
+**Detector threshold: not lowered. Report** (`tools/detector_thresholds.py`, free; the team's Grounding
+DINO, prompt "a ladder.", run once at 0.15 and its boxes sorted into bands; 20 phone photos + the 7 robot
+full views = 27 images; sheets in `out/detector_thresholds/`; I judged the boxes by eye on the sheets):
+
+| Band | Boxes | What they are |
+|---|---|---|
+| >= 0.25 (today) | 41 | every ladder that is the subject of an image has a box, including the **lying wooden ladder** in all four of its photos (p10 p11 p12 p14: 0.93 whole, 0.74 oblique) and the **low step stool** (0.78..0.91 in the photos, 0.89 in robot image `conf_dry/ladder_02/000855_full`). Several ladders carry 2 or 3 boxes (sections of the extension ladder, a rail seen close). |
+| 0.20..0.25 (added by 0.20) | 11 | **2 are ladders missed at 0.25**: the lying wooden ladder in the background of p05 (0.23) and the low step stool in the background of robot image `conf_send/ladder_02/000534_full` (0.21). 8 are extra boxes on parts of a ladder that already has one. 1 (p15, top edge) is on furniture: a false box. |
+| 0.15..0.20 (added by 0.15) | 15 | **no further ladder**. All are extra boxes on parts of a boxed ladder or strips of wall and floor next to a rail (p13, p18, p19: false boxes). |
+
+Missed at every band: the step stool cut by the left image border in `conf_dry/ladder_01/000774_full`. So
+at 0.25 the detector misses the lying ladder and the low stool only when they are small in the background
+or cut by the border; 0.20 would recover two such sightings for 9 extra boxes, 0.15 adds 15 boxes and nothing.
+
+## After 01:28: Oguz awake — a new bag, the DO NOT USE pictures, a working key
+
+Three things arrived at 01:24..01:28: the bag `bags_robot/ssp_bags/all_20261128_214907` (labels stuck lower
+on the rails), two zip files with 73 phone photos of ladders with and without the "DO NOT USE" block
+(unpacked into `data/do_not_use/`, not in git), and an OpenAI key.
+
+### Item 4, second part — the DO NOT USE block (done 01:42, free; shown end to end)
+
+**What the block is** (from the 73 photos): a box clipped around a rail. One face is black with the white
+words DO NOT USE and a red rim; the other faces are plain red.
+
+**How it is found** (`ssp/tag_check.py`, colour and shape, no model): inside the ladder's box,
+(a) *red face*: pixels with hue within 6 of 0, saturation >= 140, value >= 80 (measured on the block:
+hue 0..5, saturation 166..255, value 143..217; the red-brown floor tiles are at 9..10, the orange label at
+11..14), connected, block-shaped (filled >= 60 %, sides at most 4:1, shorter side >= 8 px);
+(b) *black face*: very dark block (value < 45; the block's black measured 6..14, the dark carpet 55..69) that
+has red on its rim (>= 3 %) **and** bright pixels inside (1..35 %, the lettering). It does not read the words.
+
+**Measured on the 73 photos** (whole image, no ladder box; I judged hits by eye on 300 px thumbnails,
+`out/do_not_use/tag_sheet_0.jpg`, `tag_sheet_1.jpg`; boxes in `tag_boxes.json`):
+
+| | Photos | Flagged |
+|---|---|---|
+| Block visible | 53 | **47** |
+| No block in the photo | 20 | **0** |
+
+Missed (6): d09 and d19 (block a few pixels large), d16, d31, d39 (black face not found), d65 (cut by the
+image border). Extra boxes inside flagged photos: the red sign on the wall in d32, d42, d44 (outside the
+ladder; the walk-by only looks inside the ladder's box), one background object in d24. **Limits of this
+number:** the colour limits were set from five of these same photos, so this is not a test on unseen data;
+they are phone photos, not the robot's camera.
+
+**"Train the model": not done as a trained network, on purpose.** 53 positive photos with no boxes drawn
+are too few to train and honestly test a detector tonight, and at 2 m the block is about 30 x 50 px in the
+robot's image, where colour is the strongest cue anyway. The colour check is free, runs on every frame and
+can be read line by line. If a trained detector is wanted, these 73 photos with the boxes in
+`out/do_not_use/tag_boxes.json` are the start of its training set.
+
+**What a hit does: the ladder is NOT_OK, directly** (Oguz's decision of 01:28). The team's Java code is not
+edited and has no input "blocked by a tag", so the hit is handed over as a DEFECT on the hard row **Z1**
+("Keine Flickung oder Bandage am Holm", `RAILS_NO_PATCH`): the one hard row about a foreign object fixed
+around a rail. By the team's own rule a hard DEFECT with confidence >= 0.8 is NOT_OK. Confidence 0.9 is my
+reading of the table above (0 false alarms in 20 photos bounds the false-alarm rate at about 15 %); it is
+not a model's number. The form then prints: "Z1 ... – Sperrkennzeichnung DO NOT USE am Holm: Leiter ist
+gesperrt, nicht verwenden (per Farbe und Form erkannt ...)" and ticks "Leiter sofort aussondern".
+**To confirm with Paul and Mara: row Z1 is a borrowed row; a row of its own would be cleaner.**
+The paid visual checker is asked the same question as a second opinion (`OUT_OF_USE_TAG` in
+`ssp/site_prompt.py`) and is the only step that can read the words.
+
+**Shown:** `python tools/photos_to_pdf.py --full <d33> --out out/examples/DO_NOT_USE_dry` (no paid call):
+team detector box 0.83, block found (black face), verdict **NOT_OK**, reason as above, PDF written.
+Tests: `tests/test_tag_check.py`, three tests in `tests/test_walkby.py` (the real Java rules run in them).
+
+### Item 6 — walk-by on the real bags (01:42; old bags done dry, new bag running)
+
+**The two known faults, fixed and checked on the bags** (dry runs: no paid call, no Telegram):
+
+1. *One stepladder, two records.* Reproduced without the GPU by replaying the logged detector boxes
+   (`out/walkby/diag/replay.py`). Two causes, both in `ssp/tracker.merge_two_sided`:
+   - `ladderWithSticker`: the two tracks are 1.58 m apart (the halves of a tall two-sided ladder), over the
+     fixed limit of 1.5 m, and one track saw both halves in only 1 of 14 views ("unknown", not "step").
+     New second rule, "one box where two were expected": merged if one track is "step", the other "step" or
+     "unknown", and in at least 3 frames one of them got a box while the place of the other was in the
+     picture (within 35 degrees of the optical axis) and got none. Counts on the bag: 47 of 49 frames one
+     way, 1 of 4 the other. **Changed after seeing the data:** my first version asked for 3 frames in both
+     directions and did not merge (1 of 4); the duplicate is the small track, so asking it for the evidence
+     defeats the rule. The numbers 35 degrees and 3 were fixed before and not touched.
+   - `conferenceRoomNew` (all frames): both tracks are "step", 1.40 m apart, but the footprint test allowed
+     1.38 m: one track measured 1.39 m between the halves (65 views), the short one 0.46 m (4 views), and
+     each track was given its own half. Now both get the larger measured size (`same_ladder_reach`): one
+     ladder cannot put its two feet-lines further apart than its own spread plus the position uncertainty.
+     This loosens a guard: two real ladders closer than one ladder is wide, never boxed in one frame, would
+     be merged.
+
+   | Bag | Frames | Records before | Records now | What they are |
+   |---|---|---|---|---|
+   | `conferenceRoomNew` | 372 | 3 | **2** | the Layher step ladder (second pass: "the same ladder as number 1, already reported"), the step stool. I judged from the pictures that these are the two ladders of the room; there is no list to check against |
+   | `ladderWithSticker` | 165 | 3 | **2** | a scaffold tower at 2.8 m (not a ladder: the detector takes it for one), the two-sided ladder (tracks 1 and 2 merged) |
+
+   Still weak: a ladder is reported 3 s after it was last seen; what a later pass sees of it is thrown away.
+   In `conferenceRoomNew` the record of the Layher ladder is from its first 12 sightings (type unknown, no
+   whole view); the better views of the second pass are not used.
+2. *Pixelation on the rail.* People are now pixelated outside the ladder's box only
+   (`ssp/privacy.blur_regions(keep=...)`), and the label crop is never pixelated. **One deliberate exception
+   to "never inside a ladder box":** head and shoulders of a person inside the box stay pixelated (top 30 % of
+   the person's box). Without it the first re-run showed a person at the window, inside the box of the
+   leaning ladder (`conf_v2/ladder_01/000174_full.jpg`), fully recognisable, and with `--paid` that crop goes
+   to OpenAI. Labels sit low and heads high, so this rarely touches a label. Switch:
+   `ssp.privacy.HEAD_FRACTION_IN_KEPT_BOX = 0.0`. Such photos are flagged `person_inside_ladder_box`.
+
+**Per ladder, old bags** (`out/walkby/conf_v2`, `out/walkby/lws_v2`; all PLEASE_CHECK, all dry):
+
+| Bag / ladder | Images kept | Label crop | Would be asked | PDF |
+|---|---|---|---|---|
+| conf 1 (Layher step ladder) | evidence photo 0.97 m, close-up frame 0.13 m | none found in any frame | label reader on the close-up + visual checker | `out/walkby/conf_v2/ladder_01/pdf/` |
+| conf 2 (step stool) | evidence photo 4.29 m | none | visual checker | `.../ladder_02/pdf/` |
+| lws 1 (tower) | evidence photo 2.84 m | none | visual checker | `out/walkby/lws_v2/ladder_01/pdf/` |
+| lws 2 (two-sided ladder) | full view 1.95 m | none | visual checker | `.../ladder_02/pdf/` |
+
+In these two bags no inspection label is in view at a size the cropper accepts, and no DO NOT USE block.
+They were not run paid: the label reader would have nothing to read.
+
+**The new bag `all_20261128_214907`** (270.8 s, zstd-compressed; unpacked to `out/bag_raw/`, every third
+colour frame extracted: 2677 frames, odometry and map built here):
+- Free scan of all 2677 frames with `ssp/label_crop.py` (`out/bag_labels/`): **a label candidate in 1153
+  frames**; label length in the image: 174 under 60 px, 107 at 60..100, 270 at 100..150, 627 at 150..250,
+  145 at 250..283 px; none longer than 283 px. On a sheet of the 14 longest along the walk
+  (`out/bag_labels/all_20261128_214907/_sheet.jpg`) I see the labels of L6 (HACA), L4 (blue sticker) and L3
+  (pink sticker), upright; 3 of the 14 are smeared by motion. At 283 px for a label about 30 cm long that is
+  under 1 px per mm: the header and the big sticker may be readable, the month boxes hardly. Measured next.
+- Because of the smeared ones, the walk-by now sends the sharpest of the crops that are at least 90 % as
+  long as the longest, not the longest.
+- Paid walk-by on this bag (every 2nd extracted frame, up to 16 requests): running; result below when done.
+
+### Item 3, paid part — label reading accuracy (01:45; 24 paid requests, total 24 of 80 used)
+
+`python tools/label_accuracy.py --paid --max-calls 24 --photos p17 p16 p07 p08 p11 p10 p03 p01`: the team's
+reader (gpt-5.5, 1 run) on eight phone photos, two per ladder (one close, one further away), once on the
+whole photo (its own locate stage + read = 2 requests) and once on our upright crop (`--no-locate`,
+1 request). No request failed. Tokens: whole photos 82 038 in / 17 533 out, crops 39 308 in / 12 600 out.
+Result files: `out/label_test/accuracy/accuracy.md`, `rows.json`, `out_full/`, `out_crop/`.
+
+Counts are correct / wrong / not read / "empty on the label and nothing returned" (right, but it cannot be
+told apart from not read, so it is not counted as correct). 8 photos per column.
+
+| Field | Whole photo | Upright crop | Not scored (truth unknown) |
+|---|---|---|---|
+| ladder id, the box "L3" (as a field of the reader) | 0 / 4 / 4 / 0 | 0 / 4 / 4 / 0 | 0 |
+| ladder id, the box, **taken from the reader's transcription by our adapter** | **3** / 0 / 5 / 0 | **4** / 0 / 4 / 0 | 0 |
+| type | 5 / 1 / 2 / 0 | **7 / 0 / 1** / 0 | 0 |
+| manufacturer | 6 / 0 / 0 / 2 | 6 / 0 / 0 / 2 | 0 |
+| article number | 2 / 1 / 1 / 2 | 2 / 1 / 1 / 2 | 2 |
+| length | 2 / 0 / 2 / 2 | 2 / 0 / 2 / 2 | 2 |
+| number of steps | 1 / 1 / 2 / 4 | **2 / 0** / 2 / 4 | 0 |
+| sticker year (searched in the reader's free text) | 4 / 0 / 0 / 0 | 3 / 0 / 1 / 0 | 4 |
+| next inspection year | 2 / 0 / 0 / 6 | 2 / 0 / 0 / 6 | 0 |
+| next inspection month | 1 / **1** / 0 / 4 | **2 / 0** / 0 / 4 | 2 |
+| grid empty or not | 5 / 0 / 1 / 0 | **6 / 0 / 0** / 0 | 2 |
+
+**Does cropping help? On these eight photos, yes, a little, and it costs half.** Better with the crop:
+type (+2 correct, the one wrong answer gone), steps (+1, the wrong one gone), grid empty (+1), and the
+**next inspection month: on p08 the whole photo was read as 07, the crop as 08 (the truth)**; that is the
+field where a wrong reading is dangerous. Worse with the crop: the sticker year on one photo (p16). The same
+on both: manufacturer, article number, length, year. Requests: 1 instead of 2 per label; input tokens 48 %.
+Eight photos, one run each: differences of one photo are not statistics.
+
+What neither reads: on the photos from further away (p16: label 212 px long, p10, p01: 271 px) most fields
+come back empty, and **the article number of L3 on p16 came back wrong both ways** (1062.006 from the whole
+photo, 1053.008 from the crop; truth 1062.008), with the reader's confidence at 0.35 and 0.72.
+
+**The ladder id of the protocol (the box at the top right).** The team's reader has no field for it: its
+`ladder_id` is the serial or internal number (LE534306, 123, E122/001950), so against the box it is 0 of 8.
+Their prompt was not changed. Instead our adapter takes the box from the reader's own transcription of the
+label (`label_reading.label_text`) when exactly one id of the form L<number> is in it
+(`tools/photos_to_pdf.course_id`): **3 of 8 on whole photos, 4 of 8 on crops, none wrong**; the rest stay
+empty (the header was not transcribed on the far photos). No extra request. This is in
+`tools/photos_to_pdf.py`; the walk-by (`ssp/walkby.py`) still uses the reader's id.
+
+### Item 5, paid part — the question to the visual checker, measured (01:51; 24 paid requests)
+
+`tools/prompt_compare.py` on eight full-view phone photos without people (`out/prompt_compare/in/`: the L4
+stool twice, the lying wooden ladder L2, the L6 extension ladder, a multi-purpose ladder, two two-sided
+ladders, a painted stool). The team's prompt and ours, one request each per photo (16), then our corrected
+version again on the same photos (8; the team's answers were reused). Files: `out/prompt_compare/`
+(`prompt_compare_v2.md`, `prompt_compare.md` = version 3, `answers*.json`, `remarks.json`).
+
+Per checklist item, OK / DEFECT / UNCLEAR over the 8 photos (rows where nothing changed are left out:
+`RAILS_NO_PATCH` 8/0/0, `RUNGS_DAMAGE` 8/0/0, `RUNGS_DEFORMATION` 8/0/0 and the fine-detail rows that are 8
+times UNCLEAR in all three columns: `RAILS_SHARP_EDGES`, `RUNGS_SHARP_EDGES`, `RUNGS_RAIL_JOINT`, `FITTINGS_WEAR`):
+
+| Item | Team's prompt | Ours, version 2 | Ours, version 3 (in use) |
+|---|---|---|---|
+| NO_CONTAMINATION (soft) | 3 / **5** / 0 | 8 / 0 / 0 | 8 / 0 / 0 |
+| RAILS_DAMAGE (hard) | 7 / 1 / 0 | 8 / 0 / 0 | 8 / 0 / 0 |
+| RAILS_DEFORMATION (hard) | 7 / 1 / 0 | 8 / 0 / 0 | 8 / 0 / 0 |
+| FEET_COMPLETE (hard) | 7 / 0 / 1 | 7 / 0 / 1 | 5 / **2** / 1 |
+| FEET_WEAR_DAMAGE (soft) | 2 / 1 / 5 | 0 / 1 / 7 | 0 / 1 / 7 |
+| SPREADER_COMPLETE (hard) | 5 / 1 / 1 | 5 / 0 / 3 | 6 / 0 / 2 |
+| SPREADER_DAMAGE (hard) | 5 / 0 / 1 | 4 / 0 / 4 | 2 / 0 / 6 |
+| FITTINGS_COMPLETE (hard) | 4 / 0 / 4 | 4 / 0 / 4 | 6 / 0 / 2 |
+| FITTINGS_DAMAGE_CORROSION (hard) | 2 / 0 / 6 | 0 / 0 / 8 | 0 / 0 / 8 |
+| RAILS_WEAR (soft) | 2 / 0 / 6 | 0 / 0 / 8 | 0 / 0 / 8 |
+| RUNGS_WEAR (soft) | 1 / 0 / 7 | 0 / 0 / 8 | 0 / 0 / 8 |
+| ACCESSORIES_COMPLETE (soft) | 2 / 0 / 4 | 4 / 0 / 4 | 5 / 0 / 2 |
+| MARKING_INSTRUCTIONS (soft) | 3 / 0 / 5 | 3 / 0 / 5 | 4 / 0 / 4 |
+| OUT_OF_USE_TAG (ours) | not asked | 7 / 1 / 0 | 7 / 1 / 0 |
+
+What the numbers say:
+- **Paint and dirt are no longer defects.** `NO_CONTAMINATION`: 5 DEFECT of 8 with the team's prompt (the
+  two stools, a two-sided ladder, the wooden ladder: paint and dust), 0 with ours.
+- **Version 2 made a real defect milder. This is the thing the task said must not happen, and it happened.**
+  The L6 ladder (photo p01) has two feet wrapped in grey duct tape instead of foot caps
+  (`out/prompt_compare/look_p01_feet.jpg`). The team's prompt gave it three DEFECTs: `RAILS_DEFORMATION` and
+  `RAILS_DAMAGE` (hard rows, NOT_OK) and `FEET_WEAR_DAMAGE` (soft). Version 2 kept only the soft one: the
+  ladder would have gone from NOT_OK to PLEASE_CHECK. On the multi-purpose ladder d13 the team's
+  `SPREADER_COMPLETE` DEFECT became UNCLEAR.
+- **Version 3** adds: tape wrapped around a foot or a rail end is a missing cap (`FEET_COMPLETE` DEFECT) and
+  a makeshift repair, and "this section takes surface findings away and nothing else". Measured on the same
+  photos: p01 now has the hard DEFECT `FEET_COMPLETE` ("right front foot cap visibly mangled/damaged"), d13
+  has `FEET_COMPLETE` DEFECT ("front left and rear right feet have no visible foot caps"). So on both photos
+  where the team's prompt reported a hard defect, version 3 reports one too, on the row that names the
+  fault. The rails of p01 are OK in version 3; looking at the photo, the rails are straight and the fault is
+  at the feet.
+- **Not hiding behind UNCLEAR:** for the four whole-part rows there was little to gain; `RAILS_DEFORMATION`
+  and `RUNGS_DEFORMATION` were answered on all 8 photos before and after, `FEET_COMPLETE` 7 of 8 both.
+  Where the count moved, it moved to UNCLEAR on fine-detail rows (wear, corrosion: 5 OK from an overview with
+  the team's prompt, 0 with ours), which is what the team's own rule asks for.
+- **The model's own "DO NOT USE" answer is not reliable alone:** on the wooden ladder (p14) it reported an
+  out-of-use tag, remark "Orange/black out of use tag labeled 'Javer'": that is the orange Layher sleeve at
+  the end of the rail. None of the 8 photos has the block. So a tag reported by the model only is now a doubt
+  on the form (PLEASE_CHECK); NOT_OK needs the colour check (`ssp/tag_check.py`), and when both agree the
+  model's words are added to the remark.
+
+**Can I show that nothing makes OK easier for a ladder with a real defect? No.** What is shown: on the two
+photos with a visible fault, version 3 keeps a hard defect where version 2 lost it. What is not shown:
+anything beyond these 8 photos; every photo was asked once, and the same question can be answered
+differently the next time; the wording of version 3 was written after seeing p01, so p01 is not an
+independent test of it; `RAILS_NO_PATCH` stayed OK on the taped feet in every version. The switch back to
+the team's prompt is one argument: `WalkBy(..., visual_checker=ssp.visual_model.analyze_ladder)`.

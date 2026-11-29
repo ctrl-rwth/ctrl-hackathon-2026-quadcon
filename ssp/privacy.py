@@ -9,12 +9,24 @@ from __future__ import annotations
 import numpy as np
 
 PERSON_CLASSES = ("person", "man", "woman", "boy", "girl", "human face", "human head", "human body")
+# Inside a kept box (a ladder's box) a person is left sharp, except the top of the person's box:
+# head and shoulders stay pixelated. A ladder's box is mostly gaps, and a person standing behind
+# the rungs would otherwise leave the laptop (OpenAI, Telegram) with a recognisable face. Labels
+# sit low on the rails and heads are high, so this rarely touches what the rule protects.
+# 0.0 switches it off: then nothing at all is pixelated inside a kept box. CONFIRM
+HEAD_FRACTION_IN_KEPT_BOX = 0.3
 
 
 def blur_regions(rgb: np.ndarray, boxes: list[tuple[float, float, float, float]], grow: float = 0.08,
-                 block_px: int = 24) -> np.ndarray:
+                 block_px: int = 24, keep: list[tuple[float, float, float, float]] | None = None) -> np.ndarray:
     """Copy of the image with every box replaced by coarse blocks (pixelation survives JPEG
-    compression and cannot be sharpened back, unlike a light blur)."""
+    compression and cannot be sharpened back, unlike a light blur).
+
+    keep: boxes that are not pixelated (ladder boxes). A person box that overlaps a ladder used
+    to blur a patch of the rail, and with it the label. One exception inside a kept box: the top
+    HEAD_FRACTION_IN_KEPT_BOX of each person box (head and shoulders) stays pixelated. The rest
+    of a person seen between the rungs stays visible, so evidence photos still need a look
+    before they leave the team."""
     out = rgb.copy()
     h, w = rgb.shape[:2]
     for x0, y0, x1, y1 in boxes:
@@ -32,6 +44,18 @@ def blur_regions(rgb: np.ndarray, boxes: list[tuple[float, float, float, float]]
         np.add.at(coarse, (ys[:, None], xs[None, :]), region)
         np.add.at(count, (ys[:, None], xs[None, :]), 1.0)
         out[b:d, a:c] = (coarse / count)[ys[:, None], xs[None, :]].astype(rgb.dtype)
+    if keep:
+        blurred = out.copy()
+        for x0, y0, x1, y1 in keep:
+            a, b, c, d = int(max(0, x0)), int(max(0, y0)), int(min(w, x1)), int(min(h, y1))
+            if c > a and d > b:
+                out[b:d, a:c] = rgb[b:d, a:c]
+        for x0, y0, x1, y1 in boxes:                      # heads again, also inside the kept boxes
+            gx, gy = grow * (x1 - x0), grow * (y1 - y0)
+            a, b = int(max(0, x0 - gx)), int(max(0, y0 - gy))
+            c, d = int(min(w, x1 + gx)), int(min(h, y0 + HEAD_FRACTION_IN_KEPT_BOX * (y1 - y0)))
+            if c > a and d > b:
+                out[b:d, a:c] = blurred[b:d, a:c]
     return out
 
 
@@ -55,7 +79,10 @@ class PersonDetector:
         result = self.model.predict(rgb[:, :, ::-1], conf=self.conf, imgsz=self.imgsz, classes=self.classes, verbose=False)[0]
         return [tuple(float(v) for v in b.xyxy[0].tolist()) for b in result.boxes]
 
-    def anonymise(self, rgb: np.ndarray) -> tuple[np.ndarray, bool]:
-        """(image with people blurred, was anyone in it)."""
+    def anonymise(self, rgb: np.ndarray, keep: list[tuple[float, float, float, float]] | None = None) -> tuple[np.ndarray, bool]:
+        """(image with people blurred, was anyone in it). keep: boxes left sharp (see blur_regions)."""
         boxes = self.boxes(rgb)
-        return (blur_regions(rgb, boxes), True) if boxes else (rgb, False)
+        # A person box that reaches into a kept box: that part of the person stays visible.
+        self.last_person_in_kept_box = any(min(p[2], k[2]) > max(p[0], k[0]) and min(p[3], k[3]) > max(p[1], k[1])
+                                           for p in boxes for k in keep or [])
+        return (blur_regions(rgb, boxes, keep=keep), True) if boxes else (rgb, False)

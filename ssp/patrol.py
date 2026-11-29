@@ -31,7 +31,8 @@ from . import items as item_rules
 from .floor import Floor, FloorTracker
 from .interfaces import Observation
 from .record import DEFECT, OK, SETUP_LEANING, SETUP_STANDING, UNCERTAIN, Angle, Check, LadderRecord, Sticker
-from .tracker import Sighting, Track, Tracker
+from . import maptype
+from .tracker import EVIDENCE_MARGIN_PX, Sighting, Track, Tracker, merge_two_sided
 
 # A track below either of these is still reported (a ladder too few is worse than a record too
 # many) but the record says that it may not be a ladder. CONFIRM
@@ -154,7 +155,7 @@ def camera_point_to_ground(p: np.ndarray, floor: Floor) -> tuple[float, float, f
 
 class Patrol:
     def __init__(self, detector, out_dir: str | Path, min_conf: float = 0.25, max_blur_rate: float = 0.6,
-                 anonymiser=None):
+                 anonymiser=None, min_sightings: int | None = None):
         """anonymiser: object with anonymise(rgb) -> (rgb, person_seen), e.g. ssp.privacy.PersonDetector.
         If given, every photo kept as evidence has people made unrecognisable first."""
         self.detector = detector
@@ -171,24 +172,50 @@ class Patrol:
         self.frames_seen = 0
         self.boxes_seen = 0
         self.last_floor: Floor | None = None
+        # Sightings a track needs to become a record (default: ssp.tracker.MIN_SIGHTINGS). A recording
+        # is looked at once and nobody goes back: there 2 is used, with a note, so that no ladder is
+        # dropped silently.
+        self.min_sightings = min_sightings
+        self.map_points: np.ndarray | None = None   # the LiDAR map (ssp.maptype.scan_map), if there is one: for the kind of ladder
+        self.merged_notes: dict[int, str] = {}      # record number -> which tracks became one (not a doubt: for the run's report)
+        self.photos_person_in_ladder_box: set[str] = set()   # evidence photos where a person overlaps a ladder's box (only the head is pixelated there)
 
     # ------------------------------------------------------------------ observing
-    def save_photo(self, obs: Observation, suffix: str = "") -> str:
+    def save_photo(self, obs: Observation, suffix: str = "", keep: list | None = None) -> str:
+        """keep: boxes that are not pixelated (the ladders in this frame), see ssp.privacy.blur_regions."""
         import cv2
         name = f"{obs.name}{suffix}.jpg"
         image = obs.colour
         if self.anonymiser is not None:
-            image, seen = self.anonymiser.anonymise(image)
+            image, seen = self.anonymiser.anonymise(image, keep=keep) if keep else self.anonymiser.anonymise(image)
+            if keep and getattr(self.anonymiser, "last_person_in_kept_box", False):
+                self.photos_person_in_ladder_box.add(name)
             self.photos_with_people += int(seen)
         cv2.imwrite(str(self.photo_dir / name), cv2.cvtColor(image, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 88])
         return name
+
+    @staticmethod
+    def box_quality(rgb: np.ndarray, box: tuple) -> tuple[bool, float | None, int]:
+        """(the box is whole in the picture, how sharp the picture is inside it, on how many
+        sides the box is at the border) for the choice of the evidence photo."""
+        import cv2
+        h, w = rgb.shape[:2]
+        e = EVIDENCE_MARGIN_PX
+        cut = int(box[0] < e) + int(box[1] < e) + int(box[2] > w - e) + int(box[3] > h - e)
+        whole = cut == 0
+        x0, y0, x1, y1 = (int(round(v)) for v in (max(0, box[0]), max(0, box[1]), min(w, box[2]), min(h, box[3])))
+        if x1 - x0 < 3 or y1 - y0 < 3:
+            return bool(whole), None, cut
+        grey = cv2.cvtColor(np.ascontiguousarray(rgb[y0:y1, x0:x1]), cv2.COLOR_RGB2GRAY)
+        return bool(whole), float(cv2.Laplacian(grey, cv2.CV_64F).var()), cut
 
     def measure_box(self, obs: Observation, box: tuple, floor: Floor) -> G.SceneMeasurement | None:
         if obs.depth is None:
             return None
         points = G.points_in_box(obs.depth, box, obs.colour_k, grow=0.2)
         m = G.measure_scene(points, floor, max_range_m=6.5, core=G.in_box(points, box, obs.colour_k),
-                            sample_area=G.box_sample_area(obs.depth.shape, box, obs.colour_k, grow=0.2))
+                            sample_area=G.box_sample_area(obs.depth.shape, box, obs.colour_k, grow=0.2),
+                            top_cut=box[1] < EVIDENCE_MARGIN_PX)
         if m.range_m is not None and m.range_m > G.MAX_MEASURE_RANGE_M:
             # Good enough to say where the ladder is, not to say how it stands.
             m.valid, m.angle_deg, m.sigma_deg, m.base_height_m, m.stands_on_slab = False, None, None, None, False
@@ -202,9 +229,9 @@ class Patrol:
         self.last_floor = floor
         blurred = abs(obs.yaw_rate) > self.max_blur_rate
         out, photo = [], None
-        for det in self.detector.detect(obs.colour):
-            if det.conf < self.min_conf:
-                continue
+        dets = [d for d in self.detector.detect(obs.colour) if d.conf >= self.min_conf]
+        ladder_boxes = [tuple(d.box) for d in dets]      # never pixelated: a person box over a rail blurred the label
+        for det in dets:
             self.boxes_seen += 1
             m = self.measure_box(obs, det.box, floor) if floor is not None and not blurred else None
             position = rng = facing = None
@@ -215,14 +242,23 @@ class Patrol:
                     side, fwd = G._horizontal_axes(np.asarray(floor.normal, float))
                     facing = obs.pose[2] + math.atan2(float(m.normal_xyz @ side), float(m.normal_xyz @ fwd))
             s = Sighting(obs.name, obs.stamp, det.box, det.conf, position, rng, m,
-                         robot_xy=(obs.pose[0], obs.pose[1]) if obs.pose else None, facing=facing)
+                         robot_xy=(obs.pose[0], obs.pose[1]) if obs.pose else None, facing=facing,
+                         robot_yaw=obs.pose[2] if obs.pose else None)
+            s.whole, s.sharpness, s.cut_sides = self.box_quality(obs.colour, det.box)
             if self.tracker.add(s) is not None:
                 out.append(s)
-                photo = photo or self.save_photo(obs)
+                photo = photo or self.save_photo(obs, keep=ladder_boxes)
         return out
 
     def tracks(self) -> list[Track]:
-        return self.tracker.confirmed()
+        """The confirmed tracks, the two tracks of a two-sided ladder seen from two sides as one."""
+        confirmed = self.tracker.confirmed() if self.min_sightings is None else self.tracker.confirmed(self.min_sightings)
+        return merge_two_sided(confirmed, kind_of=lambda t: maptype.kind(t, self.map_points)[0])
+
+    def seen_once(self) -> list[Track]:
+        """Tracks that are not records because they were seen too rarely: to be listed, never dropped silently."""
+        kept = {t.track_id for t in self.tracks()} | {m for t in self.tracks() for m in getattr(t, "merged_from", [])}
+        return [t for t in self.tracker.tracks if t.track_id not in kept and not t.vertical_structure()]
 
     def findings_for(self, track: Track) -> _Findings:
         return self.findings.setdefault(track.track_id, _Findings())
@@ -383,6 +419,8 @@ class Patrol:
             appearance, disagreements = self.fuse_appearance(f.appearances)
             remarks = list(f.notes) + disagreements
             n_seen, best_conf = track.evidence()
+            if n_seen == 2:
+                remarks.append("seen twice only")
             if n_seen < WEAK_SIGHTINGS or best_conf < WEAK_CONFIDENCE:
                 remarks.append(f"seen only {n_seen} times, detector confidence at most {best_conf:.2f}: may not be a ladder")
             close = [s.measurement for s in track.sightings if s.measurement is not None and s.measurement.valid
@@ -397,7 +435,19 @@ class Patrol:
                     remarks.append(f"{what}: label says {a}, picture says {b}")
                     return None
                 return a or b
-            ladder_type = agree(label.ladder_type if label else None, appearance.ladder_type, "type") or "unknown"
+            # The kind of ladder: what the label and a look at the picture say, otherwise what the
+            # geometry shows. A leaning angle is only looked at for a ladder known to lean.
+            shape, shape_why = maptype.kind(track, self.map_points)
+            ladder_type = agree(label.ladder_type if label else None, appearance.ladder_type, "type")
+            if ladder_type and shape != "unknown" and (ladder_type in LEANING_FAMILY) != (shape in LEANING_FAMILY):
+                remarks.append(f"type: label or picture says {ladder_type}, the geometry says {shape} ({shape_why})")
+            ladder_type = ladder_type or shape
+            if ladder_type == "unknown":
+                remarks.append(f"kind of ladder not determined ({shape_why}): no leaning-angle check")
+            if track.full_view is False:
+                remarks.append(f"no full view: every picture cuts the ladder off (the evidence photo on {track.best.cut_sides} side(s))")
+            if getattr(track, "merged_from", None):
+                self.merged_notes[n] = f"tracks {track.track_id} and {', '.join(str(t) for t in track.merged_from)}: one two-sided ladder seen from two sides"
             material = agree(label.material if label else None, appearance.material, "material")
             x, y = track.position
             rec = LadderRecord(
@@ -416,10 +466,18 @@ class Patrol:
                 rec.sticker = label.sticker
                 if label.note:
                     remarks.append(f"label: {label.note}")
-            if ladder_type in LEANING_FAMILY or ladder_type in ("unknown", "multipurpose", "other") and rec.setup != SETUP_STANDING:
+            if ladder_type in LEANING_FAMILY or ladder_type in ("multipurpose", "other") and rec.setup == SETUP_LEANING:
                 rec.angle = self.fuse_angle(track)
                 if rec.angle.value_deg is None and rec.angle.view:
                     remarks.append(f"leaning angle: {rec.angle.view}")
+            if rec.angle.value_deg is None and ladder_type == "unknown":
+                # Not judged (the kind of ladder is not known), but not thrown away either.
+                measured = [(s.frame, s.measurement.angle_deg, s.measurement.sigma_deg) for s in track.sightings
+                            if s.measurement is not None and s.measurement.valid and s.measurement.angle_deg is not None]
+                if measured:
+                    shown = ", ".join(f"{a:.1f} +- {sd:.1f} deg ({f})" for f, a, sd in measured[:6])
+                    remarks.append(f"angle to the floor measured in {len(measured)} view(s), not judged: {shown}"
+                                   + (" ..." if len(measured) > 6 else ""))
             rec.base_height_m, why = self.fuse_base(track)
             if rec.base_height_m is None:
                 remarks.append(f"base height: {why}")

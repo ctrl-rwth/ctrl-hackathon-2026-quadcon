@@ -1,0 +1,4 @@
+{"label": {"present": true, "readable": true, "confidence": 0.95, "ladder_id": "L4",
+ "ladder_type": "STEP_STOOL", "material": "ALUMINIUM", "tread_type": "STEPS",
+ "inspection_grid_empty": false, "next_inspection_year": 2024, "next_inspection_month": 8,
+ "next_inspection_month_candidates": [8], "ladder_id_confidence": 0.95, "master_data_confidence": 0.95}}

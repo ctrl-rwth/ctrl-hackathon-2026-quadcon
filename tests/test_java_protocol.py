@@ -179,3 +179,12 @@ def test_telegram_without_credentials_keeps_the_protocol(tmp_path, photos, monke
     assert res["exit"] == 3 and r.verdict is not None
     assert (tmp_path / "out" / "protocol.csv").is_file()
     assert any("TELEGRAM_BOT_TOKEN" in e for e in res["errors"])
+
+
+def test_the_course_id_is_taken_from_the_transcription_only_when_it_is_the_only_one():
+    from ssp.java_protocol import course_id
+    assert course_id("Layher L3 | Stufen Treppenstehleiter | 1062.008") == "L3"
+    assert course_id("Plattformtritt L 4 | Alu-Tritt") == "L4"
+    assert course_id("HACA L6 | ... | L2") is None            # two ids: none is used
+    assert course_id("LE534306 | 1-teilig | Layher") is None   # a serial number is not the box
+    assert course_id(None) is None and course_id("") is None
