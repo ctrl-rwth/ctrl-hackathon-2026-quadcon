@@ -268,6 +268,16 @@ class WalkBy:
         for f in list(self.files.values()):
             if not f.closed:
                 self.close(f, "end of the run")
+        # Which box in which frame belongs to which reported ladder: for drawing them (tools/demo_video.py).
+        tracks = []
+        for t in self.patrol.tracks():
+            number = next((self.reported[i] for i in [t.track_id, *getattr(t, "merged_from", [])] if i in self.reported), None)
+            if number is not None and number <= len(self.ladders):
+                entry = self.ladders[number - 1]
+                tracks.append({"number": number, "ladder_id": entry.get("ladder_id"), "verdict": entry.get("verdict"),
+                               "position_map": [round(float(v), 3) for v in t.position],
+                               "sightings": [[s.frame, *(round(float(v), 1) for v in s.box)] for s in t.sightings]})
+        (self.out / "tracks.json").write_text(json.dumps(tracks), encoding="utf-8")
         (self.out / "walkby.json").write_text(json.dumps({"paid": self.paid, "send": self.send, "checker_calls": self.checker_calls,
                                                           "checker_calls_allowed": CHECKER_CALLS_PER_RUN if self.paid else 0,
                                                           "ladders": self.ladders}, indent=1, ensure_ascii=False), encoding="utf-8")

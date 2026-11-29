@@ -24,6 +24,8 @@ at the top right of the course label ("L3"): the team's reader does not return i
 so it is taken from the reader's own transcription of the label (label_reading.label_text) when
 exactly one such id is in it; otherwise the reader's id is kept.
 
+--send lets the Java protocol send the form to Telegram; people are pixelated first, as with --paid.
+
 Writes into --out: photos/, ladders/ (the Java input), results.json, pdf/, check.md, check.json.
 """
 from __future__ import annotations
@@ -67,6 +69,7 @@ def main() -> int:
     ap.add_argument("--label", help="photo of the inspection label (default: the label is looked for in --full)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--paid", action="store_true")
+    ap.add_argument("--send", action="store_true", help="the Java protocol sends the form to Telegram (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID)")
     ap.add_argument("--max-calls", type=int, default=0)
     ap.add_argument("--today", default=dt.date.today().isoformat())
     ap.add_argument("--site", default="Test course")
@@ -75,6 +78,9 @@ def main() -> int:
     import cv2
     from PIL import Image
 
+    missing = [v for v in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID") if a.send and not os.environ.get(v)]
+    if missing:
+        sys.exit(f"REFUSED: {', '.join(missing)} not set in this shell. Nothing was run.")
     out = Path(a.out)
     photos = out / "photos"
     photos.mkdir(parents=True, exist_ok=True)
@@ -107,7 +113,7 @@ def main() -> int:
 
     # 3. People pixelated outside the ladder's box, then the crop the checker looks at.
     shown = full_bgr
-    if a.paid:
+    if a.paid or a.send:                 # the picture leaves the laptop: people first
         from ssp.privacy import PersonDetector
         rgb, seen = PersonDetector().anonymise(cv2.cvtColor(full_bgr, cv2.COLOR_BGR2RGB), keep=[tuple(box)])
         shown = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
@@ -202,8 +208,11 @@ def main() -> int:
 
     # 7. The team's rules and form.
     record.photos = [n for n in ("full.jpg", label_photo) if n]
-    result = outputs.write_all([record], out, dt.date.fromisoformat(a.today), site=a.site, photo_dir="photos",
+    result = outputs.write_all([record], out, dt.date.fromisoformat(a.today), site=a.site, photo_dir="photos", telegram=a.send,
                                notes=[notes], label_extras=[label_extra or None], extra_items=[extra_items or None])
+    info["telegram"] = ("not sent (no --send)" if not a.send else
+                        "ok" if result["exit"] == 0 and not any("elegram" in e for e in result["errors"]) else
+                        f"FAILED (exit {result['exit']}): " + "; ".join(e for e in result["errors"] if "elegram" in e)[:300])
     sent = json.loads(next((out / "ladders").glob("*.json")).read_text(encoding="utf-8"))
     pdfs = sorted(Path(result["pdf_dir"]).glob("*.pdf"))
     checks = pdf_check(sent.get("label", {}), pdfs[0]) if pdfs else []
@@ -225,7 +234,7 @@ def main() -> int:
         lines.append(f"| {k} | {v} | {'yes' if ok else '**NO**'} |")
     if not checks:
         lines.append("| (no label field) | | |")
-    lines += ["", f"PDF: {info['pdf']}"]
+    lines += ["", f"PDF: {info['pdf']}", f"Telegram: {info['telegram']}"]
     (out / "check.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     return 0
