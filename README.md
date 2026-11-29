@@ -52,6 +52,8 @@ Set-up once is under "Set up once" below. `PY` stands for `.venv/bin/python`.
 | One label reading -> filled form, PDF checked against the JSON | `$PY tools/label_to_pdf.py --label L.json --overview full.jpg --label-photo crop.jpg --out out/x` | Java |
 | Map from a recorded drive | `$PY tools/build_map.py out/bag/<name>` | an extracted bag |
 | On the robot PC: record a run | `source ros/env_sensors.sh && ros/record.sh` | see `HANDOVER.md` |
+| One ladder from photos: every check, then the form | `$PY tools/photos_to_pdf.py --full ladder.jpg --label label.jpg --out out/x` (add `--paid --max-calls 3`) | key for `--paid` |
+| Java jar without gradle | `tools/rebuild_protocol_jar.sh` | a JDK and an older jar |
 | Tests | `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 $PY -m pytest -q tests` and `gradle -p protocol test` | |
 
 Example forms: `out/examples/L3/pdf/01_L3.pdf`, `out/examples/L4/pdf/01_L4.pdf` (read `out/examples/README.md` first:
@@ -65,12 +67,13 @@ ladders or bags recorded by the robot; nothing here was run on the robot itself.
 | What | On real data | Only in simulation |
 |---|---|---|
 | Finding the label and turning it upright (`ssp/label_crop.py`) | 20 phone photos: found in 16 of 18 with a visible label, 1 wrong crop. Robot bag `all_20261128_214907`: a label candidate in 1153 of 2677 frames, at most 283 px long | |
-| Reading the label (the team's reader, gpt-5.5) | 8 phone photos, whole photo against our crop: table in `PROGRESS.md` (crop: month 2 of 2 right, whole photo 1 of 2; type 7 against 5 of 8). On the robot's frames: see `PROGRESS.md`, item 6 | stand-in reader that reads the simulator's truth with injected errors |
-| The "DO NOT USE" block (`ssp/tag_check.py`) | 73 phone photos: flagged 47 of 53 with the block, 0 of 20 without | |
+| Reading the label (the team's reader, gpt-5.5) | 8 phone photos, whole photo against our crop: table in `PROGRESS.md` (crop: month 2 of 2 right, whole photo 1 of 2; type 7 against 5 of 8). On the robot's frames: one crop reached the reader (179 px long, from 0.95 m) and came back "not readable" | stand-in reader that reads the simulator's truth with injected errors |
+| Month of the next inspection from the position of the marked box (`ssp/label_grid.py`, free) | phone-photo crops: 5 right, 0 wrong, 7 "grid not found"; works from about 400 px label length. Robot bag: 0 of 1041 crops (longest label 283 px) | |
+| The "DO NOT USE" block (`ssp/tag_check.py`, free) | 73 phone photos, per box: 51 true, 1 false (a red jacket behind the ladder), 2 blocks missed; 0 boxes on the 20 photos without a block. Robot bag: none found, none there | |
 | Ladder detector (the team's Grounding DINO, "a ladder.") | 27 images: every ladder that is the subject of an image is found at 0.25; a stool or lying ladder small in the background is missed (report in `PROGRESS.md`, item 5) | |
-| One record per ladder (tracker) | 2 bags: 2 records each after two fixes (3 each before). What stands in each room was judged from the pictures; one of the four records is a scaffold tower the detector takes for a ladder | 6 simulated sites (`NIGHT_REPORT.md`) |
-| Checklist items from a picture (visual checker) | before/after of our question on 8 photos: `PROGRESS.md`, item 5 | stand-in inspector |
-| Verdict and German form | the team's Java rules on the cases above: L4 overdue -> NOT OK; block -> NOT OK; empty grid -> NOT OK | all simulated sites |
+| One record per ladder (tracker) | 2 bags: 2 records each after two fixes (3 each before); one of those four is a scaffold tower the detector takes for a ladder. Third bag (5 ladders, judged from the pictures): 5 records, of which one step ladder twice, the lying wooden ladder not at all, and a track of 35 sightings dropped as "vertical structure" | 6 simulated sites (`NIGHT_REPORT.md`) |
+| Checklist items from a picture (visual checker) | our question against the team's on 8 photos: paint and dirt no longer a defect (5 of 8 before, 0 after); the taped feet of L6 stay a hard defect only since version 3 of the question (`PROGRESS.md`, item 5) | stand-in inspector |
+| Verdict and German form | the team's Java rules on the cases above: L4 overdue -> NOT OK; block -> NOT OK on a row of its own (Z4, added to the Java code on this branch); empty grid -> NOT OK | all simulated sites |
 | Map, localisation | maps built from the recorded drives (`BAG_REPORT.md`, `NAV_REPORT.md`) | closed loop: localise, plan, follow |
 | Walking a route, stopping at ladders, label close-up at 0.5 m | **nothing** | `tools/full_patrol_sim.sh` |
 | Telegram | sent once on 28 Nov from a bag run (the forms were empty, see `PROGRESS.md`, item 4); not sent since | |
@@ -80,13 +83,18 @@ ladders or bags recorded by the robot; nothing here was run on the robot itself.
 - **Nothing has walked.** The robot was driven by a person for every recording; our following code has only
   moved a simulated robot. On the robot PC the sensors and the robot's own topics are on two ROS domains
   (`HANDOVER.md`); until they are on one, our navigation cannot run there.
-- **The label is small in the robot's camera.** At most 283 px for a label about 30 cm long, under 1 px per
-  millimetre: the header and the round sticker can be read, the month boxes mostly not. The robot has to
-  come closer, or stand still in front of the label.
+- **The label is too small in the robot's camera to be read.** At most 283 px long on the recorded walk
+  (179 px at 0.95 m); the paid reader needed about 370 px on the phone photos and the month grid about 400.
+  The camera has to stand about 0.45 m in front of the label. On the recorded walk no label field was read.
+- **Not every ladder gets exactly one record yet.** On the third bag one step ladder was reported twice,
+  the lying wooden ladder not at all, and a ladder standing folded and upright was probably dropped by the
+  rule against columns (`PROGRESS.md`, item 6).
 - **A wrong OK is the worst error, so the verdict is strict.** Anything not seen, not read or unclear makes
   PLEASE CHECK. Most ladders therefore come out PLEASE CHECK; that is intended.
-- **The "DO NOT USE" block is found by colour and shape, not by reading it.** Something else red and
-  block-shaped on the ladder gives a false NOT OK. It is reported on row Z1 of the form, a borrowed row.
+- **The "DO NOT USE" block is found by colour and shape, not by reading it.** Something else red, plain
+  and block-shaped on a rail, or seen through the ladder where a rail crosses it, gives a false NOT OK.
+  Its row on the form (Z4) exists only in a jar built from this branch; with the team's jar it is reported
+  on row Z1. The row is not agreed with the rest of the team yet.
 - **Our question to the visual checker ("dirty is not defective") makes OK easier for four checklist rows.**
   Whether a real structural defect can slip through has not been shown; see `PROGRESS.md`, item 5.
 - **People in photos:** pixelated outside the ladder's box; inside it only head and shoulders. A missed

@@ -74,6 +74,20 @@ relay adds a copy of every point cloud: watch `ros2 topic hz /scan_cloud` and th
 
 Our preference: way 2, because it changes nothing that other teams use. The challenge lead decides.
 
+## For the next recording: what the label needs (measured 29 Nov on the bag `all_20261128_214907`)
+
+- On that walk the inspection label was at most 283 px long in the image; at 0.95 m it was 179 px, and the
+  paid reader called it "not readable". The reader got the month right on phone photos from about 370 px,
+  the free month-grid reader (`ssp/label_grid.py`) from about 400 px.
+- **Stand the camera about 0.45 m in front of the label, square to it, and stand still for 2 s.** With the
+  colour camera's focal length of 645.6 px (1280 x 720) and a label about 0.26 to 0.30 m long, 400 px
+  means 0.42 to 0.48 m. CONFIRM on the robot: whether the image is sharp that close was not tested, and the
+  depth image gives nothing nearer than about 0.52 m.
+- Keep the whole ladder in view for a few seconds from 1.5 to 2.5 m before going close: when the robot is
+  very near, the detector has no box and the label crop cannot be given to its ladder.
+- A ladder that stands folded and almost upright may be dropped as a "vertical structure" (the rule against
+  columns). If one is missing in the result, look for "not a ladder record" in the run's output.
+
 ## Before the slot
 
 ### 1. Python packages
