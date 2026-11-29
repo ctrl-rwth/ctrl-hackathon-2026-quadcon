@@ -153,11 +153,12 @@ class InspectorScenarioTest {
 
     @Test
     void missingSingleItemIsPleaseCheck() {
-        var items = without(allOk(LadderType.STEPLADDER), CheckItem.FITTINGS_LUBRICATION);
+        // A camera item (lubrication is left to a person since 29 Nov, see PersonOnlyTest)
+        var items = without(allOk(LadderType.STEPLADDER), CheckItem.RUNGS_RAIL_JOINT);
         LadderInput in = input(goodLabel(LadderType.STEPLADDER), detection(LadderType.STEPLADDER), ground(), items);
         LadderResult r = run(in);
         assertEquals(Verdict.PLEASE_CHECK, r.verdict());
-        assertEquals(CheckItem.FITTINGS_LUBRICATION, r.openItems().get(0).item());
+        assertEquals(CheckItem.RUNGS_RAIL_JOINT, r.openItems().get(0).item());
     }
 
     @Test

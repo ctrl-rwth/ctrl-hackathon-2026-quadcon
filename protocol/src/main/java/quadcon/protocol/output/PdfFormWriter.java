@@ -307,6 +307,13 @@ public final class PdfFormWriter {
             f.bullet(ORANGE, "Hinweis: " + issue);
         }
 
+        if (!r.personItems().isEmpty()) {
+            f.heading("Durch befähigte Person zu prüfen (per Kamera nicht prüfbar)");
+            for (ItemResult i : r.personItems()) {
+                f.bullet(GREY, i.item().number() + " " + i.item().section().label() + ": " + i.item().label());
+            }
+        }
+
         f.heading("Prüfpunkte außerhalb des Formulars");
         for (ItemResult i : r.items()) {
             if (!i.item().section().onForm()) {

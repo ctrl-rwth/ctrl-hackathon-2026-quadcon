@@ -277,6 +277,8 @@ public final class TelegramNotifier implements AutoCloseable {
             lines.add("Außer Betrieb, keine Schadensprüfung." + (defects.isEmpty() ? "" : " " + mangel(defects)));
         } else if (!defects.isEmpty()) {
             lines.add(mangel(defects) + (open == 0 ? "" : "; " + open + " Punkte offen"));
+        } else if (r.verdict() == Verdict.OK && !r.personItems().isEmpty()) {
+            lines.add("Funktion/Schmierung (" + r.personItems().size() + " Punkte) durch befähigte Person prüfen.");
         } else if (r.verdict() == Verdict.PLEASE_CHECK) {
             lines.add(open + (open == 1 ? " Punkt" : " Punkte") + " offen, Prüfung vor Ort erforderlich.");
         }

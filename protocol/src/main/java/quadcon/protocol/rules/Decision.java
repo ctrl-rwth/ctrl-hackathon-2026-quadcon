@@ -18,6 +18,9 @@ import quadcon.protocol.model.Verdict;
  * </pre>
  * Check list = unclear items (both phases) + soft defects + general issues (input, identity).
  *
+ * <p>Function and lubrication items (CheckItem.personOnly) without a finding are left to a
+ * competent person: listed in the protocol, but they neither block OK nor go on the check list.
+ *
  * <p>Ladder tagged "do not use" (item A1): NOT_OK through A1, which is a hard defect. Items that
  * were not checked do not go on the check list: the ladder is out of service, nobody has to look
  * at its rungs before a repair. Defects that were seen are still listed.
@@ -33,6 +36,11 @@ public final class Decision {
      * @param issues    general issues, also part of the check list
      */
     public record Outcome(Verdict verdict, List<ItemResult> reasons, List<ItemResult> openItems, List<String> issues) {
+    }
+
+    /** Function/lubrication items nobody could judge by camera: for a person, not a reason against OK. */
+    public static boolean leftToPerson(ItemResult r) {
+        return r.status() == Status.NOT_CHECKED && r.item().personOnly() && Inspector.PERSON_ONLY.equals(r.remark());
     }
 
     public static Outcome decide(List<ItemResult> items, List<String> generalIssues) {
@@ -51,7 +59,8 @@ public final class Decision {
             }
             if (r.status() == Status.DEFECT && r.item().phase() == Phase.HARD) {
                 reasons.add(r);
-            } else if (r.status() == Status.DEFECT || (r.status() == Status.NOT_CHECKED && !outOfService)) {
+            } else if (r.status() == Status.DEFECT
+                    || (r.status() == Status.NOT_CHECKED && !outOfService && !leftToPerson(r))) {
                 open.add(r);
             }
         }

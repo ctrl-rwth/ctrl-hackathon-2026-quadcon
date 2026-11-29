@@ -50,6 +50,8 @@ public final class Inspector {
                 // visual model). What it did deliver is still evaluated.
                 default -> outOfService && !byItem.containsKey(item)
                         ? ItemResult.notChecked(item, TagRules.SKIPPED)
+                        : personOnly(item, byItem, ApplicabilityRules.of(item, profile))
+                        ? ItemResult.notChecked(item, PERSON_ONLY)
                         : ItemEvaluator.evaluate(item, byItem.getOrDefault(item, List.of()),
                         ApplicabilityRules.of(item, profile), config);
             };
@@ -73,6 +75,16 @@ public final class Inspector {
                 outcome.issues(),
                 in.label() != null && config.confident(in.label().masterConfidence()),
                 outOfService);
+    }
+
+    /** Remark of items left to a person; Decision keeps them off the check list. */
+    public static final String PERSON_ONLY = "durch befähigte Person zu prüfen (per Kamera nicht prüfbar)";
+
+    /** A function/lubrication item without any finding that may apply to this ladder. */
+    private static boolean personOnly(CheckItem item, Map<CheckItem, List<Observation>> byItem,
+                                      quadcon.protocol.model.Applicability applicability) {
+        return item.personOnly() && !byItem.containsKey(item)
+                && applicability != quadcon.protocol.model.Applicability.NOT_APPLICABLE;
     }
 
     /** Later of run date and inspection date: a later reference can only find more overdue labels. */

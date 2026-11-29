@@ -46,6 +46,11 @@ public record LadderResult(
                 items, verdict, reasons, openItems, issues, labelDataTrusted, false);
     }
 
+    /** Items left to a competent person (function, lubrication): shown, but not a reason against OK. */
+    public List<ItemResult> personItems() {
+        return items.stream().filter(Decision::leftToPerson).toList();
+    }
+
     /** The A1 result (tag), or null. */
     public ItemResult tag() {
         return items.stream().filter(i -> i.item() == quadcon.protocol.model.CheckItem.OUT_OF_SERVICE_TAG)
