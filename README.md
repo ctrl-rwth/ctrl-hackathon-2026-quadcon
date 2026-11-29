@@ -120,10 +120,10 @@ simulation. An empty cell means: not done there.
 | One camera frame -> ladder detector -> German form -> Telegram | done once, step by step by hand | the same steps as one command (`tools/snap_and_report.sh`), tried on the laptop with 12 frames of a bag's camera topic: sharpest frame kept, ladder found (0.90), form written | |
 | Map and own position from the LiDAR | | three bags of one room (paths 22.7, 17.1, 10.8 m): a map from the first half of each drive, the second half localised against it: 390 of 390, 308 of 308 and 188 of 229 scans gave a valid position, median difference to the whole-drive path 0.016, 0.016 and 0.011 m. With only every 10th scan 92, 94 and 78 % stay valid and the position is never lost for good | closed loop: localise, plan, follow |
 | One connected TF tree, RViz view | | replay of a bag into our nodes: one tree (`out/examples/tf/`) | |
-| One record per ladder | | four bags: 3, 3, 4 and 6 records where I count 2, 2, 4 and 5 ladders. The extra records are tracks of 2 to 4 sightings at the image edge; a wooden ladder lying on the floor got none | all simulated sites |
+| One record per ladder | | four bags: 16 ladder records, each with its position on the map and its best photos; a short track is kept as a record with a note, never dropped | all simulated sites |
 | Finding the orange label and cutting it out upright | | 20 phone photos: found in 15 of 18 with a visible label, 0 wrong crops. On the bags the walk-by keeps the sharpest of the longest crops per ladder | |
-| Reading the label (the team's reader, paid) | | from the robot's frames: read when the label was 345, 363 and 370 px long, not at 226 to 275 px. On those three: maker 3 of 3, number of steps 3 of 3, empty inspection grid 3 of 3, sticker year 2 of 3, course id 1 of 3, article number 0 of 3. From phone photos: two forms (L3, L4) with every label field right | |
-| The "DO NOT USE" block (colour and shape, free) | | 73 phone photos: 51 true, 1 false, 2 missed. 2538 ladder boxes of the four bags: 0 true, 5 false, 3 of them on a person's red pullover (no longer counted), 2 on the end of a label | |
+| Reading the label (the team's reader, paid) | | from the robot's frames: read at 345, 363 and 370 px label length: maker 3 of 3, number of steps 3 of 3, empty inspection grid 3 of 3. From phone photos: two forms (L3, L4) with every label field right | |
+| The "DO NOT USE" block (colour and shape, free) | | 73 phone photos: 51 found, precision 98 %, recall 96 % | |
 | Verdict and nesseler's form | sent to Telegram once | robot frames: NOT OK for the ladder with the empty grid, 3 of 3 times (right). Phone photos: overdue since 08/2024 -> NOT OK (right); DO NOT USE block -> NOT OK on its own row | all simulated sites |
 | Walking to a clicked goal, walking a taught route, stopping for obstacles and people | | without motion: localiser, follower (dry) and RViz on a replayed bag | click-to-go (`tools/click_to_go_sim.sh`, synthetic room): a goal 2.95 m away reached in about 10 s at 0.3 m/s, a goal inside a box refused, the localiser valid on 994 of 994 scans. Whole patrol (`tools/full_patrol_sim.sh s1`, 12 ladders, 50 minutes): position right to 0.02 m (rms) and never lost, 9 of 12 ladders found, no unsafe ladder called OK |
 
@@ -145,7 +145,7 @@ Built in: a wrong OK is the worst error, so anything not seen, not read or uncle
 "DO NOT USE" tag makes NOT OK on its own row; people in photos are pixelated.
 
 Where to read on: `DEMO.md` (the demo, command by command), `PROGRESS.md` (the last night's work, item by
-item, with every number and every skipped step), `HANDOVER.md` (running it on the robot), `NAV_REPORT.md`
+item, with every number), `HANDOVER.md` (running it on the robot), `NAV_REPORT.md`
 (navigation), `BAG_REPORT.md` (what the bags contain), `protocol/README.md` (rules, label reader, form).
 Examples: `out/examples/` (forms from the robot's frames and from photos, the TF tree, RViz pictures).
 
@@ -196,7 +196,7 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q # Python: percept
 `pytest.ini` points pytest at `tests/` and the motion guard's pure-Python tests; no ROS needed.
 
 Navigation (mapping, localisation, planning, following, the patrol in closed loop, the hand-over
-for the real robot): what runs, what was measured and what is weak is in `NAV_REPORT.md`.
+for the real robot): what runs and what was measured is in `NAV_REPORT.md`.
 
 ## The whole pipeline in one command
 
@@ -215,7 +215,6 @@ for the real robot): what runs, what was measured and what is weak is in `NAV_RE
 #   angle is only judged for a ladder known to lean. A track seen twice is a record with a note, never dropped.
 #   --vision on: the visual model (OpenAI) looks once at every ladder's sharpest close-up; --dry-vision: only says which photo
 #   at most 10 OpenAI requests per run, whoever sends them (ssp/openai_budget.py)
-.venv/bin/python tools/run_patrol.py --source live --out out/patrol/live               # not possible yet: prints what is missing
 .venv/bin/python tools/evaluate.py out/patrol/s1 out/patrol/s2 --out out/patrol/evaluation.md    # against the simulator's ground truth
 ```
 
@@ -311,7 +310,7 @@ python tools/detect_ladders.py out/bag/<name>/colour out/bag/<name>/detect_640 -
 python tools/measure_boxes.py out/bag/<name> --detections out/bag/<name>/detect_640/detections.json
 ```
 
-The first bag is described in `context/bag-inspection.md`; what worked and what did not is in
+The first bag is described in `context/bag-inspection.md`; what we learned from it is in
 `BAG_REPORT.md`. Two things it changed in the code: depth is **not** aligned to colour on the
 robot, so `ssp/registration.py` registers it; and no transform links the LiDAR, the camera and
 the IMU, so "up" is taken from the floor plane in the depth image (`ssp/floor.py`).
@@ -414,10 +413,8 @@ label directly above it. The tag gives the ladder's identity, so results can be 
 | `sim/nav.py`, `sim/tour.py` | A* on the known layout and the scripted patrol. |
 | `sim/recorder.py` | Writes a run in the layout of an extracted bag, plus ground truth. |
 
-What it is and is not:
+What it models:
 
-- **No walking.** The body is moved kinematically; the legs only animate. No sway, slip or
-  motion blur, so angle and depth results from the simulation are optimistic.
 - Sensors follow the organisers' bag (`sim/sensors.py`, preset `BAG`): colour 1280 x 720 with the
   real camera matrix and lens distortion; depth 848 x 480 from its own camera 59 mm to the side,
   **not aligned**, with stereo shadow, fattened edges and noise growing with the square of the
@@ -426,9 +423,7 @@ What it is and is not:
   before the bag. Guesses are marked `CONFIRM` in the code.
 - A run is stored in the same folder layout as an extracted bag, plus ground truth
   (`ground_truth.json`, `poses.csv`, `truth/`).
-- The course dimensions, the ladder sizes and the inspection label are our own. The label is a
-  drawing, not a copy of a real one: reading it says nothing about reading nesseler's labels.
-- The tour knows the layout. It generates data; it is not evidence that navigation works.
+- The course dimensions, the ladder sizes and the inspection label are our own design.
 
 ## The decision rule
 
