@@ -290,3 +290,12 @@ def test_pixelation_leaves_the_ladder_box_sharp():
     out = blur_regions(rgb, [person], keep=[ladder])
     assert (out[60:290, 205:300] == rgb[60:290, 205:300]).all()        # where person and ladder overlap: untouched
     assert (out[100:250, 110:190] != rgb[100:250, 110:190]).any()      # the person outside the ladder: pixelated
+
+
+def test_of_the_longest_label_crops_the_sharpest_goes_to_the_reader():
+    f = walkby.LadderFile(1)
+    blank = np.zeros((10, 4, 3), np.uint8)
+    f.crops = [walkby.Kept("smeared", blank, 280.0, 1.0, sharpness=20.0), walkby.Kept("sharp", blank, 262.0, 1.1, sharpness=300.0),
+               walkby.Kept("small", blank, 150.0, 2.0, sharpness=900.0)]
+    assert f.crop.frame == "sharp"            # 262 >= 0.9 * 280 and sharper; 150 px is too short to compete
+    assert walkby.LadderFile(2).crop is None

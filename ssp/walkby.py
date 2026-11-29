@@ -55,7 +55,7 @@ import numpy as np
 from . import java_protocol, label_crop, outputs, tag_check
 from .interfaces import Observation
 from .patrol import Patrol
-from .tracker import Track
+from .tracker import EVIDENCE_SAME_SIZE, Track
 
 FULL_VIEW_RANGE_M = (1.0, 2.5)   # the full view is taken from this far. CONFIRM
 LABEL_MAX_RANGE_M = 1.0          # a label close-up is a frame from nearer than this. CONFIRM
@@ -68,6 +68,7 @@ CLOSE_AFTER_S = 3.0              # a ladder not seen for this long is finished. 
 # The number is the patrol's "may not be a ladder" limit (ssp.patrol.WEAK_SIGHTINGS). CONFIRM
 CLOSE_MIN_SIGHTINGS = 6
 CHECKER_CALLS_PER_RUN = 16       # paid calls per run, at most two per ladder (label and full view). CONFIRM
+LABEL_CROPS_KEPT = 12            # per ladder, the largest label crops are kept until the ladder is finished. CONFIRM
 MIN_LABEL_READ_PX = 150          # a label crop shorter than this in the frame is kept as evidence but not sent
                                  # to the reader: the smallest label of the 20 phone photos was 202 px. CONFIRM
 LABEL_RUNS = 1                   # VLM runs per label read (the team's default is 3: three times the cost). CONFIRM
@@ -94,7 +95,17 @@ class LadderFile:
     last_seen: float = -math.inf
     full: Kept | None = None             # best full view: confidence x sharpness, box whole in the image, FULL_VIEW_RANGE_M
     label: Kept | None = None            # best close-up frame: the sharpest frame from under LABEL_MAX_RANGE_M
-    crop: Kept | None = None             # the largest upright crop of the orange label (ssp.label_crop), any range
+    crops: list = field(default_factory=list)   # the largest upright crops of the orange label (ssp.label_crop), any range
+
+    @property
+    def crop(self) -> Kept | None:
+        """The crop for the reader: of those at least EVIDENCE_SAME_SIZE as long as the longest, the
+        sharpest. The longest alone was often a smeared one (the robot turning): on the bag
+        all_20261128_214907 three of the fourteen longest crops along the walk were motion-blurred."""
+        if not self.crops:
+            return None
+        longest = max(k.score for k in self.crops)
+        return max((k for k in self.crops if k.score >= EVIDENCE_SAME_SIZE * longest), key=lambda k: k.sharpness or 0.0)
     nearest_m: float | None = None       # how near the robot came at all
     closed: bool = False
     result: dict = field(default_factory=dict)
@@ -181,7 +192,8 @@ class WalkBy:
         """The orange labels in this frame (ssp.label_crop), each given to the ladder whose box it
         lies in, or, when no box holds it, to the nearest ladder the robot stands in front of.
         Per ladder the crop with the longest label in pixels is kept: more pixels per millimetre
-        of print is what the reader needs, and range alone does not say that (viewing angle)."""
+        of print is what the reader needs, and range alone does not say that (viewing angle).
+        The LABEL_CROPS_KEPT longest are kept; which one goes to the reader: LadderFile.crop."""
         import cv2
         for c in label_crop.find_labels(cv2.cvtColor(obs.colour, cv2.COLOR_RGB2BGR)):
             cx, cy = (float(v) for v in c.corners.mean(axis=0))
@@ -193,9 +205,14 @@ class WalkBy:
                     break
             if f is None and near:
                 rng, f = near[0]
-            if f is not None and (f.crop is None or c.long_px > f.crop.score):
-                f.crop = Kept(obs.name, cv2.cvtColor(c.image, cv2.COLOR_BGR2RGB), c.long_px, rng,
-                              label_px=(round(c.long_px), round(c.short_px)))
+            if f is not None and (len(f.crops) < LABEL_CROPS_KEPT or c.long_px > min(k.score for k in f.crops)):
+                rgb = cv2.cvtColor(c.image, cv2.COLOR_BGR2RGB)
+                # Sharpness at the size the label has in the frame: the enlargement adds no detail.
+                native = cv2.resize(rgb, None, fx=1.0 / c.scale, fy=1.0 / c.scale, interpolation=cv2.INTER_AREA) if c.scale > 1.0 else rgb
+                f.crops.append(Kept(obs.name, rgb, c.long_px, rng, sharpness=image_sharpness(native),
+                                    label_px=(round(c.long_px), round(c.short_px))))
+                f.crops.sort(key=lambda k: -k.score)
+                del f.crops[LABEL_CROPS_KEPT:]
 
     def finish(self) -> list[dict]:
         for f in list(self.files.values()):
@@ -278,7 +295,8 @@ class WalkBy:
             labelcrop_name = f"{crop.frame}_labelcrop.jpg"      # a few centimetres of rail: never pixelated
             cv2.imwrite(str(photos / labelcrop_name), cv2.cvtColor(crop.rgb, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 95])
             entry["label_crop"] = {"photo": labelcrop_name, "range_m": None if crop.range_m is None else round(crop.range_m, 2),
-                                   "label_px_in_frame": list(crop.label_px), "sent_to_reader": crop.label_px[0] >= MIN_LABEL_READ_PX}
+                                   "label_px_in_frame": list(crop.label_px), "sharpness": round(crop.sharpness or 0.0, 1),
+                                   "sent_to_reader": crop.label_px[0] >= MIN_LABEL_READ_PX}
             if crop.label_px[0] < MIN_LABEL_READ_PX:
                 notes.append(f"inspection label seen only {crop.label_px[0]} px long (under {MIN_LABEL_READ_PX} px): not read")
         else:
