@@ -2,6 +2,8 @@
 
 CTRL Construction Robotics Hackathon 2026, challenge **Site Safety Patrol** (partner nesseler, robot Unitree B2).
 
+**Team QuadCon:** Judy, Mara, Oguzhan, Paul, Sita
+
 **A Unitree B2 walks the site, finds every ladder, reads its inspection sticker, checks it against
 nesseler's checklist and sends the site manager nesseler's own filled-in German inspection form,
 with photo evidence, by Telegram. A wrong "OK" is the worst error, so anything unclear is never OK.**

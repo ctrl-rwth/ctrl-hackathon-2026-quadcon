@@ -252,6 +252,7 @@ class Site:
     fixtures: tuple = ()                        # sim.fixtures.Fixture: extinguishers, exit signs, first-aid kit ...
     lighting: str = "normal"                    # sim/scene.LIGHTING: normal | backlight | low_light | site
     style: str = ""                             # "construction": textured concrete, brick, plywood (sim/construction.py)
+    decor: str = ""                             # MJCF of things only to look at: no footprint, no truth, no collision
 
     def ladder(self, ladder_id: str) -> Ladder:
         return next(l for l in self.ladders if l.ladder_id == ladder_id)

@@ -217,6 +217,30 @@ def construction_images() -> dict[str, np.ndarray]:
     return {"site_floor": floor, "concrete": concrete, "weave": weave, "plywood": cv2.GaussianBlur(ply, (0, 0), 0.8)}
 
 
+def sign_images() -> dict[str, np.ndarray]:
+    """Site signs (BGR, 256 x 256), drawn: no photo, no logo."""
+    out = {}
+    img = np.full((256, 256, 3), 245, np.uint8)            # warning triangle
+    tri = np.array([[128, 22], [236, 214], [20, 214]], np.int32)
+    cv2.fillPoly(img, [tri], (0, 205, 255)); cv2.polylines(img, [tri], True, (20, 20, 20), 9, cv2.LINE_AA)
+    cv2.rectangle(img, (118, 80), (138, 160), (20, 20, 20), -1); cv2.circle(img, (128, 186), 11, (20, 20, 20), -1)
+    out["sign_warning"] = img
+    img = np.full((256, 256, 3), 245, np.uint8)            # helmet mandatory: blue disc, white helmet
+    cv2.circle(img, (128, 128), 112, (170, 90, 0), -1)
+    cv2.ellipse(img, (128, 140), (62, 52), 0, 180, 360, (255, 255, 255), -1); cv2.rectangle(img, (54, 138), (202, 156), (255, 255, 255), -1)
+    out["sign_helmet"] = img
+    img = np.full((256, 256, 3), 245, np.uint8)            # no entry for unauthorised persons
+    cv2.circle(img, (128, 108), 80, (30, 30, 200), 14); cv2.line(img, (72, 52), (184, 164), (30, 30, 200), 14)
+    cv2.circle(img, (128, 88), 14, (20, 20, 20), -1); cv2.rectangle(img, (116, 104), (140, 150), (20, 20, 20), -1)
+    cv2.putText(img, "BAUSTELLE", (40, 222), cv2.FONT_HERSHEY_DUPLEX, 0.95, (20, 20, 20), 2, cv2.LINE_AA)
+    cv2.putText(img, "Zutritt verboten", (34, 246), cv2.FONT_HERSHEY_DUPLEX, 0.6, (20, 20, 20), 1, cv2.LINE_AA)
+    out["sign_entry"] = img
+    img = np.full((256, 256, 3), (60, 140, 0), np.uint8)   # escape route: white arrow on green
+    cv2.arrowedLine(img, (50, 128), (206, 128), (255, 255, 255), 26, cv2.LINE_AA, tipLength=0.45)
+    out["sign_exit"] = img
+    return out
+
+
 def write_all(site: L.Site, out_dir: Path) -> dict[str, Path]:
     """Write every texture the scene needs. Returns name -> file."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -224,6 +248,7 @@ def write_all(site: L.Site, out_dir: Path) -> dict[str, Path]:
     images = surface_images()
     if getattr(site, "style", "") == "construction":
         images.update(construction_images())
+        images.update(sign_images())
     for name, img in images.items():
         files[name] = out_dir / f"{name}.png"
         cv2.imwrite(str(files[name]), img)
