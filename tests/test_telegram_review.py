@@ -140,7 +140,9 @@ def test_a_foreign_chat_gets_no_answer_and_changes_nothing(tmp_path):
 
 def test_form_line_names_the_manager_and_the_robots_verdict():
     o = {"who": "Mara", "when": "2026-11-29T11:05:00", "robot_verdict": "PLEASE_CHECK", "manager_verdict": "NOT_OK"}
-    assert tr.form_line("Halle 3", o) == "Halle 3 | MANUELL Bauleitung (Mara, 29.11. 11:05): Nicht OK | Roboter: Bitte prüfen"
+    line = tr.form_line(o)
+    assert line == "Manuell gesetzt: Nicht OK | Roboter: Bitte prüfen"
+    assert len(line) <= 49                                      # the form's field: longer text runs off the page
 
 
 def test_env_file_is_read_with_and_without_export(tmp_path, monkeypatch):
@@ -171,6 +173,6 @@ def test_the_regenerated_form_carries_both_verdicts(tmp_path):
     kind, _, caption, _, pdf = tg.sent[-2]
     assert kind == "document" and pdf.parent == folder / "review" / "pdf", tg.sent
     text = " ".join(page.extract_text() for page in pypdf.PdfReader(str(pdf)).pages)
-    assert "MANUELL Bauleitung (Mara, 29.11. 11:05): OK" in text and f"Roboter: {tr.VERDICT_DE[robot]}" in text
+    assert f"Manuell gesetzt: OK | Roboter: {tr.VERDICT_DE[robot]}" in text
     assert load_records(str(folder / "records.json"))[0].verdict == robot          # still loads, still the robot's verdict
     assert json.loads((folder / "review" / "results.json").read_text())["ladders"][0]["verdict"] == robot

@@ -22,8 +22,9 @@ THE OVERRIDE: the robot's verdict is never changed or deleted. Written per ladde
     override.json        every override: who, when, the robot's verdict, the manager's verdict
     records.json, ladder_*.json   one more line in "remarks" (no new field: ssp/record.py is unchanged)
     review/pdf/*.pdf     the form, written again by the Java protocol from the same input and the same
-                         day: its result is still the robot's; the line "Standort/Abteilung" says that
-                         the manager set the verdict by hand, which one, who and when.
+                         day: its result is still the robot's; the line "Standort/Abteilung" reads
+                         "Manuell gesetzt: <manager's verdict> | Roboter: <robot's verdict>" (the field
+                         is too short for more: who and when are in override.json and in the remarks).
 """
 from __future__ import annotations
 
@@ -195,11 +196,12 @@ def override_remark(o: dict) -> str:
             f"Ergebnis des Roboters: {VERDICT_DE.get(o['robot_verdict'], o['robot_verdict'])}.")
 
 
-def form_line(site: str, o: dict) -> str:
-    """The text for the form's line "Standort/Abteilung": short, it is one line of 8 pt."""
-    when = dt.datetime.fromisoformat(o["when"]).strftime("%d.%m. %H:%M")
-    return (f"{site + ' | ' if site else ''}MANUELL Bauleitung ({o['who']}, {when}): {VERDICT_DE[o['manager_verdict']]}"
-            f" | Roboter: {VERDICT_DE.get(o['robot_verdict'], o['robot_verdict'])}")
+def form_line(o: dict) -> str:
+    """The text for the form's line "Standort/Abteilung". The field holds about 49 characters of 8 pt
+    (seen on a rendered form, 29 Nov: a longer line ran out of the box and off the page), so the site,
+    the name and the time are not in it: they are in override.json, in the record's remarks and in the
+    Telegram message. The robot's verdict is also in the form's own result line."""
+    return f"Manuell gesetzt: {VERDICT_DE[o['manager_verdict']]} | Roboter: {VERDICT_DE.get(o['robot_verdict'], o['robot_verdict'])}"
 
 
 def write_override(ladder: Ladder, manager_verdict: str, who: str, when: dt.datetime) -> dict:
@@ -224,7 +226,7 @@ def regenerate_form(ladder: Ladder, o: dict) -> tuple[Path, str]:
     Returns the PDF and the verdict the Java rules gave this time (the robot's)."""
     out = ladder.folder / "review"
     cmd = ["java", "-jar", str(java_protocol.find_jar()), "--input", str(ladder.folder / "ladders"), "--output", str(out),
-           "--location", form_line(ladder.site, o)]
+           "--location", form_line(o)]
     if ladder.day:
         cmd += ["--today", ladder.day]                # the same day: an inspection date must not run out in between
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
