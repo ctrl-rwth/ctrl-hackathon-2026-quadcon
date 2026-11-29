@@ -33,6 +33,7 @@ def generate_launch_description():
         DeclareLaunchArgument("config", default_value=str(ROOT / "config" / "nav.b2.yaml")),
         DeclareLaunchArgument("ahead", default_value="2.0", description="metres straight ahead"),
         DeclareLaunchArgument("enable", default_value="false", description="true: the bridge really sends requests to the robot"),
+        node("frames_node.py", "--config", config),
         node("localize_node.py", "--map", map_dir, "--config", config),
         node("follow_node.py", "--map", map_dir, "--config", config, "--arm", "--ahead", ahead),
         node("unitree_bridge.py", "--config", config, "--enable", condition=IfCondition(enable)),

@@ -10,6 +10,15 @@ robot:
   camera_ahead_of_lidar_m: 0.08
   camera_left_of_lidar_m: -0.012
 
+frames:
+  # ros/frames_node.py: the fixed part of the TF tree (ros/frames.py says what hangs where).
+  lidar_forward_m: 0.34            # LiDAR ahead of the body centre: the same number as robot: lidar_forward_m. CONFIRM
+  lidar_height_m: 0.721            # LiDAR optical centre above the floor
+  camera_ahead_m: 0.08             # colour camera relative to the LiDAR, tape measure on photos. CONFIRM
+  camera_left_m: -0.012
+  camera_up_m: 0.05
+  imu_xyz: [0.0, 0.0, 0.0]         # IMU in base_link: NOT known, identity. CONFIRM
+
 planner:
   robot_half_width_m: 0.23
 

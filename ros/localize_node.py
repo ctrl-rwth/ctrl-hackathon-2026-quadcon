@@ -11,7 +11,7 @@ Publishes
     /ssp/pose           geometry_msgs/PoseStamped in frame `map`: the LiDAR, ONLY for fixes the localiser believes
     /ssp/localisation   std_msgs/String, one JSON line per scan: valid or INVALID and why, inlier
                         share, mean residual, runtime, where the guessed turn came from
-    TF                  map -> lidar_link, only for fixes it believes
+    TF                  map -> base_link, only for fixes it believes (the rest of the tree: ros/frames_node.py)
 and writes every line of /ssp/localisation to --log (default: ssp_localize_<time>.jsonl here).
 
 A consumer that reads only /ssp/pose can never get a pose that was not believed: while the
@@ -149,16 +149,16 @@ class LocalizeNode(Node):
             pose.pose.position.x, pose.pose.position.y, pose.pose.position.z = (float(v) for v in fix.pose[:3, 3])
             pose.pose.orientation.x, pose.pose.orientation.y, pose.pose.orientation.z, pose.pose.orientation.w = (float(v) for v in (x, y, z, w))
             self.pose_pub.publish(pose)
-            tf = TransformStamped()
-            tf.header.stamp, tf.header.frame_id, tf.child_frame_id = stamp, self.cfg.map_frame, self.cfg.lidar_frame
-            tf.transform.translation.x, tf.transform.translation.y, tf.transform.translation.z = (float(v) for v in fix.pose[:3, 3])
-            tf.transform.rotation = pose.pose.orientation
-            bx, by, byaw = self.core.base_pose(fix)                      # the body centre on the floor: what RViz shows as the robot
+            # One transform only: map -> base_link (the body centre on the floor). The LiDAR, the camera and the
+            # IMU hang under base_link with fixed offsets (ros/frames_node.py). Until 29 Nov map -> lidar_link was
+            # sent here as well, which made lidar_link a second child of map beside base_link and left the camera
+            # and the IMU in trees of their own.
+            bx, by, byaw = self.core.base_pose(fix)
             base = TransformStamped()
             base.header.stamp, base.header.frame_id, base.child_frame_id = stamp, self.cfg.map_frame, self.cfg.base_frame
             base.transform.translation.x, base.transform.translation.y = float(bx), float(by)
             base.transform.rotation.z, base.transform.rotation.w = math.sin(byaw / 2.0), math.cos(byaw / 2.0)
-            self.tf.sendTransform([tf, base])
+            self.tf.sendTransform([base])
             if fix.stamp - self.scan_map_at >= 0.5:                      # 2 Hz at most
                 self.scan_map_at = fix.stamp
                 self.publish_scan_in_map(xyz, fix)

@@ -74,6 +74,36 @@ relay adds a copy of every point cloud: watch `ros2 topic hz /scan_cloud` and th
 
 Our preference: way 2, because it changes nothing that other teams use. The challenge lead decides.
 
+## One TF tree (29 Nov)
+
+What the bags show: `/tf` carries only `world -> imu_link` (the Xsens driver: orientation, translation
+zero); `/tf_static` has only the camera's inner frames under `head_link`; nothing connects `lidar_link`,
+`head_link` and `imu_link`. Our nodes now publish one tree:
+
+```
+map -> base_link                 ros/localize_node.py, every valid fix
+       base_link -> lidar_link   ros/frames_node.py, static: 0.34 m ahead of the body centre, 0.721 m above the floor
+                    lidar_link -> head_link -> (the camera driver's frames)    static: +0.08, -0.012, +0.05 m, level
+       base_link -> imu_link     static: identity. The IMU's mounting is NOT known. CONFIRM
+```
+
+`ros/click_to_go.launch.py` and `ros/first_waypoint.launch.py` start `ros/frames_node.py`; RViz: `ros/ssp.rviz`.
+
+**The driver's `world -> imu_link` fights this tree**: with it on `/tf`, `imu_link` has two parents (`world` and
+`base_link`), and RViz shows whichever came last. `world` is deliberately not attached to anything. Two
+ways to keep them apart, the first one needs nothing from the organisers:
+
+1. **Our tree on topics of its own** (tried on a replay of `tour3`, not on the robot):
+   `ros2 launch ros/click_to_go.launch.py map:=<map> tf_topic:=/ssp/tf tf_static_topic:=/ssp/tf_static`
+   The localiser, the frames node and RViz then use `/ssp/tf` and `/ssp/tf_static`; the frames node copies the
+   camera's inner frames over from the driver's `/tf_static`. Tools started by hand need the same two
+   remaps: `ros2 run tf2_tools view_frames --ros-args -r /tf:=/ssp/tf -r /tf_static:=/ssp/tf_static`.
+2. Stop the driver from publishing it: start the Xsens node with `--ros-args -r /tf:=/tf_xsens`. CONFIRM with
+   the challenge lead: it changes the organisers' bring-up. (The driver may also have a switch for its
+   transform in its parameter file; we have not seen that file.)
+
+When replaying a bag the driver's transform is in the recording: `ros2 bag play <bag> --remap /tf:=/tf_xsens`.
+
 ## For the next recording: what the label needs (measured 29 Nov on the bag `all_20261128_214907`)
 
 - On that walk the inspection label was at most 283 px long in the image; at 0.95 m it was 179 px, and the
@@ -226,7 +256,7 @@ In this order, each step only if the one before looked right:
 | C. Nudge forward: FIRST MOTION. 2 m free ahead, remote control in hand | terminal 1: `python3 ros/unitree_bridge.py --enable`<br>terminal 2: `python3 ros/nudge.py --vx 0.2 --duration 1.0` | the robot walks about 0.2 m and stands (done on 28 Nov: 0.708 x 0.2 m/s x 1 s = 0.14 m plus 0.025 m). The printed delay, speed ratio (near 1 if the unit is m/s) and distance after the stop. Send back `ssp_nudge_*.csv` |
 | D. Nudge turn | `python3 ros/nudge.py --wz 0.3 --duration 1.0` | it turns left (counter-clockwise from above) by about 17 degrees and stands. A turn to the right or a ratio far from 1 means sign or unit are not what we assumed: stop and tell us |
 | E. One waypoint, 2 m straight ahead | stop the bridge of step C (Ctrl-C), robot on the map's start spot, then<br>shadow first: `ros2 launch ros/first_waypoint.launch.py map:=out/bag/map_drive/map`<br>then: `ros2 launch ros/first_waypoint.launch.py map:=out/bag/map_drive/map enable:=true` | shadow: the follower logs `plan`, then commands forward; the bridge `would send: Move`. Enabled: the robot walks 2 m at 0.2 m/s at most and stands; the follower logs `ZERO because: ...` whenever it stops. Ctrl-C ends all three, the bridge prints `StopMove sent 3 times` |
-| F. Click-to-go with RViz | bridge of step C stopped, robot on a known spot of the map, then<br>shadow first: `ros2 launch ros/click_to_go.launch.py map:=out/bag/room_map/map`<br>then: `ros2 launch ros/click_to_go.launch.py map:=out/bag/room_map/map enable:=true`<br>RViz on another computer: add `rviz:=false`, and there `rviz2 -d ros/click_to_go.rviz` (same `ROS_DOMAIN_ID`) | RViz shows the map, the scan in red on the map's walls, and the frames `base_link` and `lidar_link` where the robot stands. If the scan does not lie on the walls: **2D Pose Estimate**, click where the robot stands and drag the way it faces; the localiser logs `start guess set by hand` and then `valid`. **2D Goal Pose**: a green line (the plan) appears and the robot walks it; the follower logs `goal (...) accepted`. A refused goal logs `refused:` with the reason (an obstacle, never seen while mapping, outside the map, more than 6 m away, no way there), the line disappears and the robot stands. A new click replaces the goal. Nothing clicked: nothing moves |
+| F. Click-to-go with RViz | bridge of step C stopped, robot on a known spot of the map, then<br>shadow first: `ros2 launch ros/click_to_go.launch.py map:=out/bag/room_map/map`<br>then: `ros2 launch ros/click_to_go.launch.py map:=out/bag/room_map/map enable:=true`<br>RViz on another computer: add `rviz:=false`, and there `rviz2 -d ros/ssp.rviz` (same `ROS_DOMAIN_ID`) | RViz shows the map, the scan in red on the map's walls, and the frames `base_link` and `lidar_link` where the robot stands. If the scan does not lie on the walls: **2D Pose Estimate**, click where the robot stands and drag the way it faces; the localiser logs `start guess set by hand` and then `valid`. **2D Goal Pose**: a green line (the plan) appears and the robot walks it; the follower logs `goal (...) accepted`. A refused goal logs `refused:` with the reason (an obstacle, never seen while mapping, outside the map, more than 6 m away, no way there), the line disappears and the robot stands. A new click replaces the goal. Nothing clicked: nothing moves |
 
 Not confirmed, and the reason for the order above: the units of the three numbers (taken as
 m/s and rad/s), the request rate the robot expects (20 Hz is sent), what the robot does when
