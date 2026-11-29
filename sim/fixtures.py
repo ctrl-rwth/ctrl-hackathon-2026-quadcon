@@ -44,8 +44,6 @@ def _f(v) -> str:
 def fixture_xml(f: Fixture) -> str:
     """MJCF of one fixture. Geoms are named '<fixture name>/<part>' so that the segmentation
     image tells which fixture a pixel belongs to."""
-    a = math.radians(f.yaw_deg)
-    dx, dy = math.cos(a), math.sin(a)
     rows = [f'<body name="{f.name}" pos="{_f((f.xy[0], f.xy[1], 0))}" euler="0 0 {f.yaw_deg:.4g}">']
     g = lambda part, kind, size, pos, rgba, extra="": rows.append(
         f'<geom name="{f.name}/{part}" type="{kind}" size="{_f(size)}" pos="{_f(pos)}" rgba="{rgba}" {extra}/>')

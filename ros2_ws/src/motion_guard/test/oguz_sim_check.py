@@ -19,7 +19,7 @@ import sys
 import numpy as np
 
 from motion_guard.cloud_utils import side_distances
-from motion_guard.guard_core import Distances, GuardConfig, Inputs, MotionGuard, Velocity, tilt_from_quaternion
+from motion_guard.guard_core import GuardConfig, Inputs, MotionGuard, Velocity, tilt_from_quaternion
 from sim import layout as L
 from sim.robot import SimRobot
 

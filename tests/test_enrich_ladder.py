@@ -1,7 +1,7 @@
 import pytest
 
 from ssp.items import normalise
-from ssp.record import DEFECT, NOT_ASSESSED, OK, UNCERTAIN, Check, LadderRecord, Sticker
+from ssp.record import DEFECT, NOT_ASSESSED, OK, Check, LadderRecord, Sticker
 from tools.enrich_ladder import fill_record
 
 

@@ -30,10 +30,12 @@ the patrol under our own navigation (only in simulation), and labels are read on
 
 ```bash
 gradle -p protocol jar                                  # Java protocol (decision rules, PDF, Telegram)
-python3 -m venv .venv && .venv/bin/pip install -r requirements-sim.txt
+python3 -m venv .venv && .venv/bin/pip install -r requirements-sim.txt -r requirements-vision.txt
 tools/walk_by_bag.sh <bag folder>                       # recorded robot bag -> one filled form (PDF) per ladder
-tools/full_patrol_sim.sh s1                             # or: the whole patrol in simulation, start to end
+tools/full_patrol_sim.sh default out/x --max-waypoints 40   # or: a short patrol in simulation, start to end
 ```
+
+The whole simulated patrol (`tools/full_patrol_sim.sh s1`) takes more than 30 minutes on a laptop.
 
 Add `--paid` (needs `OPENAI_API_KEY`) for the label reader and the visual checker, `--send` for Telegram
 (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`; never in code or git). The demo, command by command: [`DEMO.md`](DEMO.md).

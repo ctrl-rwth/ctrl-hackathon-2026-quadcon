@@ -1,6 +1,6 @@
 """ssp.label_grid on the upright crops of the 20 phone photos (out/label_test/crops_photos, made by tools/label_accuracy.py or
 out/label_test/run_crops.py), against data/label_truth.json; then the crop of p07 shrunk. Run from the repository root."""
-import json, sys, os, cv2, numpy as np
+import json, sys, os, cv2
 sys.path.insert(0, '.')
 from ssp.label_grid import read_grid, sticker_year
 truth = json.load(open('data/label_truth.json'))
