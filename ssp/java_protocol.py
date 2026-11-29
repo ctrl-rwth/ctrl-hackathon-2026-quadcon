@@ -85,14 +85,18 @@ def _photo(name: Optional[str], photo_dir: Optional[Path], placeholder: Optional
 
 def to_ladder_json(rec: LadderRecord, inspected_at: dt.datetime, photo_dir: Optional[Path] = None,
                    placeholder: Optional[Path] = None, notes: Optional[list[str]] = None,
-                   label_extra: Optional[dict] = None) -> dict:
+                   label_extra: Optional[dict] = None, extra_items: Optional[list[dict]] = None) -> dict:
     """One LadderRecord -> one ladder JSON of the Java protocol (schema_version 1).
 
     Only what the record knows is written; a missing field means "not known" and can never
     lead to OK. notes: doubts of the perception, each one makes the ladder at least PLEASE_CHECK.
     label_extra: the "label" block as the Java label reader wrote it. The record has no place for
     six of its fields (LABEL_PASS_THROUGH); without them the form's type, material and tread
-    lines stayed empty and the reader's own confidences were lost. They are copied as read."""
+    lines stayed empty and the reader's own confidences were lost. They are copied as read.
+    extra_items: further observations in the Java input's own format ({"id", "finding",
+    "confidence", "remark", "photo"}), added after the record's. The Java rules take the worst
+    observation per checklist row, so a DEFECT here is not hidden by an OK of the record
+    (used for the DO NOT USE block, ssp/tag_check.py)."""
     def photo(name):
         return _photo(name, photo_dir, placeholder)
 
@@ -163,6 +167,12 @@ def to_ladder_json(rec: LadderRecord, inspected_at: dt.datetime, photo_dir: Opti
         if p:
             entry["photo"] = p
         items.append(entry)
+    for extra in extra_items or []:
+        entry = {k: v for k, v in extra.items() if v is not None and k != "photo"}
+        p = photo(extra.get("photo"))
+        if p:
+            entry["photo"] = p
+        items.append(entry)
     if items:
         doc["items"] = items
     if notes:
@@ -174,7 +184,8 @@ def run_protocol(records: list[LadderRecord], out_dir: Path, today: dt.date, loc
                  photo_dir: Optional[Path] = None, pdf: bool = True, telegram: bool = False,
                  placeholder: Optional[Path] = None, notes: Optional[list[list[str]]] = None,
                  inspected_at: Optional[dt.datetime] = None, timeout_s: int = 900,
-                 label_extras: Optional[list[Optional[dict]]] = None) -> dict:
+                 label_extras: Optional[list[Optional[dict]]] = None,
+                 extra_items: Optional[list[Optional[list[dict]]]] = None) -> dict:
     """Decide all records with the Java protocol and write its outputs into out_dir.
 
     Changes the records in place (verdict, reasons, remarks, open_for_person, result,
@@ -193,7 +204,7 @@ def run_protocol(records: list[LadderRecord], out_dir: Path, today: dt.date, loc
         name = f"{i + 1:03d}_{_safe(rec.ladder_id)}.json"
         names.append(name)
         doc = to_ladder_json(rec, when, photo_dir, placeholder, notes[i] if notes else None,
-                             label_extras[i] if label_extras else None)
+                             label_extras[i] if label_extras else None, extra_items[i] if extra_items else None)
         (ladders_dir / name).write_text(json.dumps(doc, indent=2, ensure_ascii=False), encoding="utf-8")
 
     cmd = ["java", "-jar", str(jar), "--input", str(ladders_dir), "--output", str(out), "--today", today.isoformat()]

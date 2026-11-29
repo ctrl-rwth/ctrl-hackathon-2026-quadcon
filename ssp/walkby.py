@@ -249,6 +249,7 @@ class WalkBy:
         # 1. The two images, people pixelated, saved. Nothing else of this ladder is kept.
         full_name = label_name = labelcrop_name = None
         box = None
+        extra_items: list[dict] = []          # observations of ours for the Java rules, beside the record's
         if full is not None:
             full_name, box = f"{full.frame}_full.jpg", full.box
             self._save(full.rgb, photos / full_name, keep=[full.box])
@@ -292,17 +293,23 @@ class WalkBy:
         crop_name = None
         if full_name is not None:
             crop_name, entry["team_detector"] = self._team_crop(photos / full_name, box)
-            # 2b. Our tag check: a red/black block on a rail. A hit is a note, and a note is never OK.
-            entry["do_not_use_block"] = self._tag_check(photos / full_name, box, notes)
+            # 2b. Our tag check: the DO NOT USE block on a rail. A hit is a DEFECT on the hard row Z1
+            #     (ssp.tag_check.TAG_ITEM_ID): by the team's rules the ladder is then NOT_OK.
+            entry["do_not_use_block"] = self._tag_check(photos / full_name, box, extra_items)
         # 3. The team's two checkers: one paid call each, or what the calls would be.
         read_crop = labelcrop_name if crop is not None and crop.label_px[0] >= MIN_LABEL_READ_PX else None
         label_extra: dict = {}
         entry["checker"] = self._check(record, photos, read_crop or label_name, bool(read_crop), crop_name, entry, notes, label_extra)
+        tag = (entry["checker"].get("visual_checker") or {}).get("out_of_use_tag")
+        if tag and tag["finding"] == "DEFECT" and (tag["confidence"] or 0.0) >= 0.8 and not extra_items:
+            # The colour check saw nothing, the model sees a tag: its own confidence goes to the rules.
+            extra_items.append(tag_check.java_item([], crop_name, words=tag["remark"], confidence=tag["confidence"]))
         # 4. The team's rules, PDF and Telegram.
         record.photos = [n for n in (full_name, labelcrop_name or label_name) if n]
         try:
             result = outputs.write_all([record], folder, self.today, site=self.site, photo_dir="photos", pdf=self.pdf,
-                                       telegram=self.send, notes=[notes], label_extras=[label_extra or None])
+                                       telegram=self.send, notes=[notes], label_extras=[label_extra or None],
+                                       extra_items=[extra_items or None])
             pdfs = sorted(str(p) for p in Path(result["pdf_dir"]).glob("*.pdf")) if self.pdf else []
             entry.update(verdict=record.verdict, ladder_id=record.ladder_id, pdf=pdfs[0] if pdfs else None, protocol_errors=result["errors"])
             entry["telegram"] = ("not sent (no --send)" if not self.send else
@@ -315,14 +322,24 @@ class WalkBy:
         (folder / "walkby.json").write_text(json.dumps(entry, indent=1, ensure_ascii=False), encoding="utf-8")
         self.say("ladder: " + json.dumps(entry, ensure_ascii=False), flush=True)
 
-    def _tag_check(self, photo: Path, box, notes: list[str]) -> dict:
+    def _tag_check(self, photo: Path, box, extra_items: list[dict]) -> dict:
         import cv2
-        blocks = tag_check.find_blocks(cv2.imread(str(photo)), box)
-        note = tag_check.note_for(blocks)
-        if note:
-            notes.append(note)
-        return {"found": bool(blocks), "how": "ssp.tag_check: red region inside the ladder's box, black next to it; words not read",
-                "blocks": [{"box": list(t.box), "area_px": t.area_px, "black_next_to_it": t.black_next_to_it} for t in blocks[:5]]}
+        image = cv2.imread(str(photo))
+        blocks = tag_check.find_blocks(image, box)
+        out = {"found": bool(blocks), "how": "ssp.tag_check: a block of the tag's colours inside the ladder's box (red face, or black face "
+                                             "with red rim and bright lettering); the words are not read",
+               "blocks": [{"box": list(t.box), "area_px": t.area_px, "face": t.face, "detail": t.detail} for t in blocks[:5]]}
+        if blocks:
+            first = next((t for t in blocks if t.face == "black"), blocks[0])
+            x0, y0, x1, y1 = first.box
+            m = max(x1 - x0, y1 - y0)
+            cut = image[max(0, y0 - m): y1 + m, max(0, x0 - m): x1 + m]
+            name = photo.name.replace("_full.jpg", "_tag.jpg")
+            cv2.imwrite(str(photo.with_name(name)), cut, [cv2.IMWRITE_JPEG_QUALITY, 95])     # evidence: the block and its surroundings
+            out["photo"] = name
+            extra_items.append(tag_check.java_item(blocks, name))
+            self.say("  " + tag_check.note_for(blocks), flush=True)
+        return out
 
     def _save(self, rgb: np.ndarray, path: Path, keep: list | None = None) -> None:
         """keep: boxes left sharp (the ladder), see ssp.privacy.blur_regions."""
@@ -418,6 +435,9 @@ class WalkBy:
                     normalise(record)
                     part["usage"] = usage
                     part["items_answered"] = len(result.get("items", []))
+                    finding, conf, remark = site_prompt.out_of_use_tag(result)
+                    if finding is not None:
+                        part["out_of_use_tag"] = {"finding": finding, "confidence": conf, "remark": remark}
             except Exception as e:                            # their program failed: a note, never a silent gap
                 part["error"] = f"{type(e).__name__}: {e}"[:400]
                 notes.append(f"{which} failed: {part['error'][:200]}")

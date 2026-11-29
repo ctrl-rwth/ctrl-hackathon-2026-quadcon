@@ -122,7 +122,7 @@ def test_two_images_are_kept_and_the_ladder_is_closed_once_three_seconds_after_i
     assert entry["checker"]["called"] is False and w.checker_calls == 0
     assert "label reader" in entry["checker"]["which"] and "visual checker" in entry["checker"]["which"]      # both would be asked
     assert entry["checker"]["label_reader"]["image"] == "near_sharp_label.jpg" and entry["checker"]["visual_checker"]["image"] == "f2_crop.jpg"
-    assert entry["label_crop"] is None and entry["do_not_use_block"]["found"] is False
+    assert entry["label_crop"] is None
     assert patrol.anonymiser.kept is None or patrol.anonymiser.kept == [(200, 40, 440, 330)]                  # the ladder box is never pixelated
     assert entry["telegram"].startswith("not sent") and entry["pdf"] and entry["pdf"].endswith(".pdf") and entry["verdict"] == "PLEASE_CHECK"
     assert entry["team_detector"]["boxes"] == 1 and (tmp_path / "ladder_01" / "photos" / "f2_crop.jpg").is_file()
@@ -211,8 +211,7 @@ def label_picture(tag: bool = False) -> np.ndarray:
     bgr[60:85, 300:350] = (10, 10, 10)             # header
     bgr[100:250:20, 306:344] = (10, 10, 10)        # print
     if tag:
-        bgr[300:340, 300:350] = (20, 20, 220)      # red block ...
-        bgr[262:300, 300:350] = (10, 10, 10)       # ... with a black block of about its size next to it
+        bgr[285:330, 296:354] = (20, 20, 220)      # the plain red face of the block, wider than the rail
     return cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
 
 
@@ -244,15 +243,44 @@ def test_the_label_crop_goes_to_the_reader_upright_unpixelated_and_its_fields_re
     assert entry["verdict"] == "NOT_OK"                                                # Java rule: due 08/2024, today 28 Nov 2026
 
 
-def test_a_red_and_black_block_on_the_rail_is_a_note_and_never_ok(tmp_path):
+def test_the_do_not_use_block_takes_the_ladder_out_of_use_by_the_teams_rules(tmp_path):
     patrol, w, _ = walk(tmp_path, label_reader=never, visual_checker=never)
     for k in range(3):
         patrol.see(f"t{k}", 1, (2.0, 0.0), 1.8)
         w.observe(Observation(f"t{k}", 10.0 + k, label_picture(tag=True), None, (500.0, 500.0, 320.0, 180.0), (0.2, 0.0, 0.0)))
     (entry,) = w.finish()
-    assert entry["do_not_use_block"]["found"] and entry["do_not_use_block"]["blocks"][0]["black_next_to_it"]
+    assert entry["do_not_use_block"]["found"] and (tmp_path / "ladder_01" / "photos" / entry["do_not_use_block"]["photo"]).is_file()
     sent = json.loads(next((tmp_path / "ladder_01" / "ladders").glob("*.json")).read_text())
-    assert any("DO NOT USE" in n for n in sent["perception_notes"]) and entry["verdict"] != "OK"
+    (item,) = [i for i in sent["items"] if i["id"] == "RAILS_NO_PATCH"]
+    assert item["finding"] == "DEFECT" and "DO NOT USE" in item["remark"] and item["photo"].endswith("_tag.jpg")
+    assert entry["verdict"] == "NOT_OK"                      # no paid call was needed: the Java rule for a hard defect
+    results = json.loads((tmp_path / "ladder_01" / "results.json").read_text())["ladders"][0]
+    assert any("DO NOT USE" in r["text"] for r in results["reasons"])
+
+
+def test_without_the_block_nothing_is_reported_on_that_row(tmp_path):
+    patrol, w, _ = walk(tmp_path, label_reader=never, visual_checker=never)
+    for k in range(3):
+        patrol.see(f"t{k}", 1, (2.0, 0.0), 1.8)
+        w.observe(Observation(f"t{k}", 10.0 + k, label_picture(tag=False), None, (500.0, 500.0, 320.0, 180.0), (0.2, 0.0, 0.0)))
+    (entry,) = w.finish()
+    sent = json.loads(next((tmp_path / "ladder_01" / "ladders").glob("*.json")).read_text())
+    assert not entry["do_not_use_block"]["found"] and not any(i["id"] == "RAILS_NO_PATCH" for i in sent.get("items", []))
+    assert entry["verdict"] == "PLEASE_CHECK"
+
+
+def test_a_tag_only_the_model_sees_goes_to_the_rules_with_the_models_confidence(tmp_path):
+    def visual_checker(crop):
+        return {"classification": {}, "items": [{"id": "RAILS_DAMAGE", "finding": "OK", "confidence": 0.9},
+                                                {"id": "OUT_OF_USE_TAG", "finding": "DEFECT", "confidence": 0.93, "remark": "DO NOT USE"}]}, None
+    patrol, w, _ = walk(tmp_path, paid=True, label_reader=never, visual_checker=visual_checker)
+    for k in range(3):
+        patrol.see(f"t{k}", 1, (2.0, 0.0), 1.8)
+        w.observe(Observation(f"t{k}", 10.0 + k, label_picture(tag=False), None, (500.0, 500.0, 320.0, 180.0), (5.0, 0.0, 0.0)))
+    (entry,) = w.finish()
+    sent = json.loads(next((tmp_path / "ladder_01" / "ladders").glob("*.json")).read_text())
+    (item,) = [i for i in sent["items"] if i["id"] == "RAILS_NO_PATCH" and i["finding"] == "DEFECT"]
+    assert item["confidence"] == 0.93 and "DO NOT USE" in item["remark"] and entry["verdict"] == "NOT_OK"
 
 
 def test_pixelation_leaves_the_ladder_box_sharp():

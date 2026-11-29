@@ -9,6 +9,9 @@ one section to it and sends that instead. What the section changes, and why:
    Reason: the checker reported paint and dust as findings on ladders that are sound.
 2. NO_CONTAMINATION becomes DEFECT only for something a hand or shoe slips on (oil, grease, wet
    paint). The team's wording was "visible oil, paint or dirt".
+4. One more item, OUT_OF_USE_TAG: is a "DO NOT USE" tag or block on the ladder, and what words
+   can be read on it. ssp/tag_check.py finds the block by colour for free; this is the second
+   opinion, and the only one that reads words.
 3. For four items where the whole part is judged (rail bent, rung bent, spreader there, foot
    caps there) it forbids UNCLEAR when the part is plainly in view.
    The team's rule for fine detail (sharp edges, wear, fine cracks, joints, small fittings:
@@ -27,7 +30,10 @@ from __future__ import annotations
 
 from . import visual_model
 
-VERSION = "site-v1 on " + visual_model.INSPECTION_PROMPT_VERSION
+VERSION = "site-v2 on " + visual_model.INSPECTION_PROMPT_VERSION
+# An item of ours, added to the list the checker answers. The team's code skips ids it does not
+# know (tools/enrich_ladder.fill_record), so the answer is read here (out_of_use_tag).
+TAG_ITEM = "OUT_OF_USE_TAG"
 WHOLE_PART_ITEMS = ("RAILS_DEFORMATION", "RUNGS_DEFORMATION", "SPREADER_COMPLETE", "FEET_COMPLETE")   # CONFIRM with Paul and Mara
 
 SITE_SECTION = f"""
@@ -63,12 +69,31 @@ whole part is what is judged, and a picture that shows the part completely is en
 OK or DEFECT. Answer UNCLEAR for these four only if the part is hidden, cut off by the image
 border, or too small or too blurred to see its outline. The rule above for sharp edges, wear,
 fine cracks, joints and small fittings is unchanged: an overview cannot establish OK for those.
+
+Answer one more item, with the same keys as the others:
+{TAG_ITEM}: a tag, sign or block on the ladder that takes it out of use. On this site it is a box
+clipped around a rail: black with the white words DO NOT USE and red sides; from the other side
+it is a plain red block. Other wordings count too (GESPERRT, NICHT BENUTZEN, DEFEKT, OUT OF
+SERVICE). DEFECT if such a tag or block is on the ladder: put the words you can read into
+"remark", or "no words visible" for a plain red block. OK only if both rails are visible over
+their whole length and carry none. UNCLEAR otherwise. A red object that is not on the ladder
+(a sign on the wall, a fire extinguisher) is not a tag.
 """.strip()
 
 _ANCHOR = "Return a JSON object with"
 if _ANCHOR not in visual_model.INSPECTION_PROMPT:      # the team changed their prompt: do not send a broken one
     raise RuntimeError("ssp/site_prompt.py: the team's prompt no longer has the line the site section is put before")
 SITE_PROMPT = visual_model.INSPECTION_PROMPT.replace(_ANCHOR, SITE_SECTION + "\n\n" + _ANCHOR, 1)
+
+
+def out_of_use_tag(result: dict) -> tuple[str | None, float | None, str]:
+    """(finding, confidence, remark) of our TAG_ITEM in a checker answer; (None, None, "") if absent."""
+    for entry in result.get("items") or []:
+        if isinstance(entry, dict) and entry.get("id") == TAG_ITEM:
+            conf = entry.get("confidence")
+            return (entry.get("finding"), float(conf) if isinstance(conf, (int, float)) else None,
+                    str(entry.get("remark") or ""))
+    return None, None, ""
 
 
 def analyze_ladder_site(crop):

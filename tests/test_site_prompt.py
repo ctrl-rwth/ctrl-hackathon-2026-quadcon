@@ -16,3 +16,11 @@ def test_the_site_prompt_is_sent_and_the_teams_prompt_is_put_back(monkeypatch):
     before = visual_model.INSPECTION_PROMPT
     site_prompt.analyze_ladder_site(object())
     assert sent == [site_prompt.SITE_PROMPT] and visual_model.INSPECTION_PROMPT == before
+
+
+def test_the_out_of_use_item_is_asked_and_read_back():
+    assert site_prompt.TAG_ITEM in site_prompt.SITE_SECTION and "DO NOT USE" in site_prompt.SITE_SECTION
+    answer = {"items": [{"id": "RAILS_DAMAGE", "finding": "OK", "confidence": 0.9},
+                        {"id": site_prompt.TAG_ITEM, "finding": "DEFECT", "confidence": 0.95, "remark": "DO NOT USE"}]}
+    assert site_prompt.out_of_use_tag(answer) == ("DEFECT", 0.95, "DO NOT USE")
+    assert site_prompt.out_of_use_tag({"items": []}) == (None, None, "")
