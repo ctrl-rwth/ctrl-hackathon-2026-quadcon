@@ -56,7 +56,7 @@ import numpy as np
 from . import java_protocol, label_crop, outputs, tag_check
 from .interfaces import Observation
 from .patrol import Patrol
-from .tracker import EVIDENCE_SAME_SIZE, Track
+from .tracker import Track
 
 FULL_VIEW_RANGE_M = (1.0, 2.5)   # the full view is taken from this far. CONFIRM
 LABEL_MAX_RANGE_M = 1.0          # a label close-up is a frame from nearer than this. CONFIRM
@@ -104,19 +104,20 @@ class LadderFile:
     full: Kept | None = None             # best full view: confidence x sharpness, box whole in the image, FULL_VIEW_RANGE_M
     label: Kept | None = None            # best close-up frame: the sharpest frame from under LABEL_MAX_RANGE_M
     crops: list = field(default_factory=list)   # the largest upright crops of the orange label (ssp.label_crop), any range
-
-    @property
-    def crop(self) -> Kept | None:
-        """The crop for the reader: of those at least EVIDENCE_SAME_SIZE as long as the longest, the
-        sharpest. The longest alone was often a smeared one (the robot turning): on the bag
-        all_20261128_214907 three of the fourteen longest crops along the walk were motion-blurred."""
-        if not self.crops:
-            return None
-        longest = max(k.score for k in self.crops)
-        return max((k for k in self.crops if k.score >= EVIDENCE_SAME_SIZE * longest), key=lambda k: k.sharpness or 0.0)
     nearest_m: float | None = None       # how near the robot came at all
     closed: bool = False
     result: dict = field(default_factory=dict)
+
+    @property
+    def crop(self) -> Kept | None:
+        """The crop for the reader: of the LABEL_CROPS_KEPT longest, the one with the most detail at the
+        size the reader gets it. Every crop is enlarged to the same length (ssp.label_crop), so the
+        variance of the Laplacian there is one number for "long in the frame" and "in focus" together:
+        a short label enlarged a lot is as soft as a long one smeared by motion.
+        Two earlier rules failed on the bags: "the longest" took smeared crops (all_20261128_214907), and
+        "the sharpest of those within 90 % of the longest" still took a smeared 410 px crop on
+        tour4_paul_model, because nothing else was within 90 % of it."""
+        return max(self.crops, key=lambda k: k.sharpness or 0.0) if self.crops else None
 
 
 def image_sharpness(rgb: np.ndarray) -> float:
@@ -228,9 +229,7 @@ class WalkBy:
                     known.add(f.track_id)
             if f is not None and (len(f.crops) < LABEL_CROPS_KEPT or c.long_px > min(k.score for k in f.crops)):
                 rgb = cv2.cvtColor(c.image, cv2.COLOR_BGR2RGB)
-                # Sharpness at the size the label has in the frame: the enlargement adds no detail.
-                native = cv2.resize(rgb, None, fx=1.0 / c.scale, fy=1.0 / c.scale, interpolation=cv2.INTER_AREA) if c.scale > 1.0 else rgb
-                f.crops.append(Kept(obs.name, rgb, c.long_px, rng, sharpness=image_sharpness(native),
+                f.crops.append(Kept(obs.name, rgb, c.long_px, rng, sharpness=image_sharpness(rgb),      # at the reader's size
                                     label_px=(round(c.long_px), round(c.short_px))))
                 f.crops.sort(key=lambda k: -k.score)
                 del f.crops[LABEL_CROPS_KEPT:]
