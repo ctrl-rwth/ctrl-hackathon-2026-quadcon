@@ -23,3 +23,15 @@ every form, so the text check cannot tell a tick from no tick. For L4 the ticks 
 
 Photos: overview of L3 is the manufacturer's sticker on its rail (p13), of L4 the whole ladder (p08); the
 label photos are the upright crops of p17 and p07 from `ssp/label_crop.py`. No person is in any of them.
+
+## DO NOT USE block (added 29 Nov, 02:45)
+
+`DO_NOT_USE/pdf/01_UNIDENTIFIED-1.pdf`, made with `python tools/photos_to_pdf.py --full <photo d33> --out
+out/examples/DO_NOT_USE --paid --max-calls 2` from one phone photo of the two-sided ladder with the block.
+Verdict NOT_OK; the reason is on the row of its own, Z4 "Keine Sperrkennzeichnung an der Leiter (z.B. DO NOT
+USE)"; the tag photo in the annex is turned so that the words read left to right. The block was found by
+colour and shape (free). **The two paid requests of this run were refused** (`401 token_invalidated`: the key
+had stopped working), so the checklist rows are open, type and material are not ticked, and the form
+carries the note "the visual checker failed ... HTTP 401". Row Z4 exists only in a jar built from this
+branch (`tools/rebuild_protocol_jar.sh` or `gradle -p protocol jar`); with the team's jar the same hit is
+reported on Z1. CONFIRM the row with Paul and Mara.

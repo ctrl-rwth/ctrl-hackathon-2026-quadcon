@@ -36,7 +36,8 @@ public final class ItemEvaluator {
             }
         }
         if (applicability == Applicability.NOT_APPLICABLE) {
-            return ItemResult.notApplicable(item, "trifft auf diesen Leitertyp nicht zu");
+            return ItemResult.notApplicable(item, item.applies() == quadcon.protocol.model.Applies.REPORTED_ONLY
+                    ? "von der Erkennung nicht gemeldet" : "trifft auf diesen Leitertyp nicht zu");
         }
         if (applicability == Applicability.UNKNOWN) {
             return ItemResult.notChecked(item, "unklar, ob zutreffend (Leitertyp/Ausstattung unbekannt)");

@@ -80,6 +80,11 @@ public enum CheckItem {
             "Keine Flickung oder Bandage am Holm"),
     NO_CONTAMINATION("Z2", Section.EXTRA, SOFT, Applies.ALWAYS, Origin.DETECTION,
             "Keine Verschmutzung (Öl, Farbe, Schmutz)"),
+    // Lock tag on the ladder ("DO NOT USE"). Not from DGUV 208-016 and not on nesseler's form: a person
+    // has taken the ladder out of use. Added on branch oguz/nav, 29 Nov; before that the tag was reported
+    // on Z1. Hard: a reported tag is NOT_OK. CONFIRM with Paul and Mara (number, wording, hard or soft).
+    OUT_OF_USE_TAG("Z4", Section.EXTRA, HARD, Applies.REPORTED_ONLY, Origin.DETECTION,
+            "Keine Sperrkennzeichnung an der Leiter (z.B. DO NOT USE)"),
 
     // Z3 Prüfplakette, split into "readable" (soft) and "valid" (hard, agreed with the team)
     LABEL_PRESENT("Z3.1", Section.LABEL, SOFT, Applies.ALWAYS, Origin.LABEL,

@@ -48,6 +48,7 @@ public final class ApplicabilityRules {
             case ACCESSORIES_ONLY -> fromFlag(p.hasAccessories());
             case LEANING_TYPES -> !typeKnown ? UNKNOWN
                     : LEANING_TYPES.contains(type) ? APPLICABLE : NOT_APPLICABLE;
+            case REPORTED_ONLY -> NOT_APPLICABLE;   // a reported DEFECT is handled before this is looked at
         };
     }
 

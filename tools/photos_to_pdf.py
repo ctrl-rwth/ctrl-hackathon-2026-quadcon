@@ -120,10 +120,16 @@ def main() -> int:
     label_src = cv2.imread(a.label) if a.label else full_bgr
     lab = label_crop.best_label(label_src) if label_src is not None else None
     label_photo, locate = None, False
+    read_label = True
     if lab is not None:
+        from ssp.walkby import MIN_LABEL_READ_PX
         cv2.imwrite(str(photos / "label.jpg"), lab.image, [cv2.IMWRITE_JPEG_QUALITY, 95])
         label_photo = "label.jpg"
-        info["label_crop"] = {"label_px_in_photo": [round(lab.long_px), round(lab.short_px)], "from": a.label or a.full}
+        read_label = lab.long_px >= MIN_LABEL_READ_PX
+        info["label_crop"] = {"label_px_in_photo": [round(lab.long_px), round(lab.short_px)], "from": a.label or a.full,
+                              "sent_to_reader": read_label}
+        if not read_label:
+            notes.append(f"inspection label seen only {lab.long_px:.0f} px long (under {MIN_LABEL_READ_PX} px): not read")
     elif a.label:
         shutil.copyfile(a.label, photos / "label.jpg")
         label_photo, locate = "label.jpg", True
@@ -133,7 +139,7 @@ def main() -> int:
         info["label_crop"] = None
         notes.append("no orange inspection label found in the photo: the label was not read")
 
-    need = (1 + (0 if label_photo is None else 2 if locate else 1)) if a.paid else 0
+    need = (1 + (0 if label_photo is None or not read_label else 2 if locate else 1)) if a.paid else 0
     if a.paid and need > a.max_calls:
         sys.exit(f"{need} requests needed, --max-calls allows {a.max_calls}: nothing sent.")
     if a.paid and len(os.environ.get("OPENAI_API_KEY", "")) < 20:
@@ -166,7 +172,7 @@ def main() -> int:
             info["visual_checker"] = {"error": f"{type(e).__name__}: {e}"[:300]}
             notes.append(f"the visual checker failed: {type(e).__name__}: {e}"[:200])
         # 6. The label reader.
-        if label_photo:
+        if label_photo and read_label:
             try:
                 doc = java_label(photos / label_photo, out / "label_read", locate)
                 info["calls"] += 2 if locate else 1
