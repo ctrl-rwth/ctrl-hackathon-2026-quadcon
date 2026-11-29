@@ -479,3 +479,58 @@ test on unseen data; I drew no ground-truth boxes, the judging is by eye on thum
 photos, not the robot's camera. On the bag `all_20261128_214907` the walk-by found no block on any of its
 five ladders (run with the older version of this check).
 Tests: `tests/test_tag_check.py` (6), `tests/test_walkby.py` (12): 18 pass.
+
+### Fix 2 — month grid by position, year from the round sticker (`ssp/label_grid.py`, 02:44)
+
+`read_grid(upright label crop)` -> grid found or not, marked month(s) from the box position, confidence.
+Free, no model, no digit is read. How: (1) the crop is brought to 360 px width; (2) ink = pixels darker
+than their surroundings; (3) the grid is twelve SEPARATE boxes (2 x 6, small gaps): drawn outlines of such
+an arrangement are slid over the ink at every box size from 5.5 % to 11 % of the crop width; the score of a
+place is the inked share of the outlines minus the inked share of the narrow bands just inside them (that
+is what tells boxes from a black bar or a block of text); the best place is then corrected by whole boxes
+(worst-outlined box) and must have its second-worst box outlined to 55 % and print in at least 10 of 12
+boxes; (4) a box is marked if at least 5 % of its middle is pen-coloured (hue 90..175, blue to violet);
+(5) month = 1 + 6 x row + column; confidence = grid fit x how clearly the marked box stands out.
+Two earlier tries are gone and named in the docstring: "three long horizontal lines" found nothing (the
+boxes share no lines); plain cross-correlation of the outlines preferred an empty patch. Ink as a second
+cue for a mark was dropped: every box holds two printed digits, and at 263 px it called box 06 marked.
+
+**Measured, pen colour** (five located grids on the phone photos): pen-coloured share 0.00 in all 58
+unmarked boxes, 0.14 and 0.28 in the two marked ones (L4, box 08, photos p04 and p07).
+
+**20 phone photos** (`python tools/label_grid_photos.py`; 17 have a crop; scored: the 12 crops of L3, L4
+and L6; L2 is not scored because two of its boxes are hidden, p13 is Layher's own sticker with three grids):
+
+| Result | Crops | Which (label length in the photo) |
+|---|---|---|
+| Right | 5 | L4 -> **08**: p04 (674 px), p07 (1000 px). Grid empty: L6 p03 (422 px), L3 p17 (755 px), L3 p19 (263 px) |
+| Wrong | 0 | |
+| Grid not found (nothing returned) | 7 | p01 271, p02 329, p05 293, p08 369, p09 329, p16 212, p20 202 px |
+
+**From what label length it works: from about 400 px.** Every crop of 422 px and more was right (4 of 4);
+of the 8 crops from 202 to 369 px one was located (p19, an empty grid, which is weak evidence) and 7 were
+not. The same picture from a second angle: the crop of p07 shrunk to smaller sizes
+(`tools/label_grid_photos.py`, second part) gives 08 at 1000, 500 and 400 px, nothing at 350 px and below, and nothing
+at 700 px (fit 0.549 against the limit 0.55: the limit sits at the edge even for a good photo). Shrinking
+a sharp photo is kinder than a real far photo, so 400 px is the optimistic end.
+
+**Robot crops** (`python tools/label_grid_robot.py`, the 1041 label crops of 100 px and more cut from the
+bag `all_20261128_214907`): **grid found in 0 of 1041** (269 crops at 100..150 px, 425 at 150..200, 202 at
+200..250, 145 at 250..283). On the robot's frames the label is at most 283 px long; the method needs about
+400. With the camera's focal length (645.6 px at 1280 x 720) and a label about 0.30 m long (estimated from
+a rail width of 76 mm and the label's proportions, not measured), 400 px means standing about
+645.6 x 0.30 / 400 = 0.48 m from the label; the longest crop of the bag, 283 px, corresponds to 0.68 m.
+
+**Year from the large number on the round sticker** (`sticker_year`, same file): the sticker is the largest
+blue or pink blob in the upper part of the crop; the four bright shapes of equal height in a row in its
+upper half are scaled to 16 x 24 and compared with drawn digits (DejaVu Sans Bold); all four must match,
+each must beat the second-best digit, the number must be 20xx. **Result: 2024 on p07 (digits 14 px high,
+overlap 0.67), nothing on the other 8 crops that show a sticker** (p04, the next closest L4 photo: "no four
+bright shapes of equal height in a row"; the L3 crops: digits not separated or too small). So the year
+reader works on one photo. It never returned a wrong year. On the robot crops of 250 px and more: 0 of 145.
+
+**Not wired into the walk-by.** With 0 of 1041 on the robot's own frames there is nothing it could add
+there today, and a month without a year is not an inspection date. It is a tested function with a
+measured working range; using it next to the paid reader (agree -> keep, disagree -> PLEASE_CHECK) is the
+next step once the robot stands 0.5 m in front of a label. Tests: `tests/test_label_grid.py` (7, drawn
+labels; one of them pins the known failure: a black pen is not seen).
