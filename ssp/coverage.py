@@ -159,16 +159,40 @@ def plan_stops(grid: gridmap.GridMap, planner: Planner, path_xy: np.ndarray, sta
         new = np.array(sorted(set(seen[k].tolist()) - covered), int)
         chosen.append((k, new))
         covered |= set(new.tolist())
-    # Visit nearest first from the start; headings from the direction the robot arrives in.
-    order, here, stops = list(chosen), start, []
+    # Order: nearest first from the start, then 2-opt (reverse a stretch while that shortens the
+    # walk); headings from the direction the robot arrives in.
+    order, here, seq = list(chosen), start, []
     while order:
-        k, new = min(order, key=lambda c: math.dist(pts[c[0]], here))
-        order.remove((k, new))
+        c = min(order, key=lambda c: math.dist(pts[c[0]], here))
+        order.remove(c)
+        seq.append(c)
+        here = pts[c[0]]
+    seq = two_opt(seq, lambda c: pts[c[0]], start)
+    here, stops = start, []
+    for k, new in seq:
         x, y = pts[k]
         arrive = math.atan2(y - here[1], x - here[0]) if math.dist((x, y), here) > 1e-6 else 0.0
         stops.append(Stop(x, y, headings_for(grid, (x, y), new, arrive), len(new)))
         here = (x, y)
     return stops
+
+
+def two_opt(seq: list, where, start: tuple[float, float]) -> list:
+    """An open path from `start` through every item of `seq`, shortened by reversing stretches
+    (straight-line distances) until no reversal helps."""
+    pts = [start] + [where(c) for c in seq]
+    idx = list(range(1, len(pts)))
+    length = lambda order: sum(math.dist(pts[a], pts[b]) for a, b in zip([0] + order, order))
+    best, improved = length(idx), True
+    while improved:
+        improved = False
+        for i in range(len(idx) - 1):
+            for j in range(i + 1, len(idx)):
+                cand = idx[:i] + idx[i:j + 1][::-1] + idx[j + 1:]
+                c = length(cand)
+                if c < best - 1e-9:
+                    idx, best, improved = cand, c, True
+    return [seq[k - 1] for k in idx]
 
 
 def route(planner: Planner, start: tuple[float, float, float], stops: list[Stop]) -> list[tuple[float, float, float]]:

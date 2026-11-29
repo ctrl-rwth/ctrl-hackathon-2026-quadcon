@@ -55,3 +55,11 @@ def test_no_stop_is_so_near_a_wall_that_the_turning_body_touches_it():
     assert coverage.plan_stops(g, planner, path, (0.6, 0.6)) == []          # every candidate is too near the wall
     stops = coverage.plan_stops(g, planner, np.vstack([path, [(4.5, 4.5)]]), (0.6, 0.6))
     assert stops and all(coverage.clearance(g, [(s.x, s.y)])[0] >= coverage.SPIN_CLEARANCE_M for s in stops)
+
+
+def test_two_opt_never_makes_the_walk_longer_and_removes_a_crossing():
+    pts = {k: xy for k, xy in enumerate([(1, 0), (1, 3), (2, 0), (2, 3)])}     # a zigzag: 10.2 m, 6 m without it
+    seq = list(pts)
+    walk = lambda order: sum(math.dist(a, b) for a, b in zip([(0, 0)] + [pts[k] for k in order], [pts[k] for k in order]))
+    better = coverage.two_opt(seq, lambda k: pts[k], (0, 0))
+    assert sorted(better) == seq and walk(better) <= walk(seq) - 2.0
