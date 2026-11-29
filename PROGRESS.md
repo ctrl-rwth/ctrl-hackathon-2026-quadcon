@@ -760,7 +760,7 @@ If this file is found filled in after a switch-off: continue with the first row 
 | 0d | L3 and L4 forms read from the images (paid) | done 04:09, 4 paid requests |
 | A | TF tree and RViz | done 05:43: one tree on a replay of tour3, diagram and screenshot in `out/examples/tf/` |
 | B | Mapping and localisation on the real bags | done 05:43: numbers on three bags, one change kept (missed scans) |
-| C | Navigation in the simulator (click-to-go, taught-route patrol, stopping zone) | click-to-go run 06:45; `full_patrol_sim.sh s1` running since 05:47 |
+| C | Navigation in the simulator (click-to-go, taught-route patrol, stopping zone) | click-to-go run; `full_patrol_sim.sh s1` stopped after 40 min unfinished (06:28); a short run follows |
 | D | Ladders, labels, forms on the real bags | done (the live-mode replay of the two earlier fixes: see the end of D) |
 | E | Demo package (DEMO.md, ros/snap.py, snap_and_report.sh, make_demo_video.sh, examples) | DEMO.md, snap, launch file and examples done; `make_demo_video.sh` not run yet (waits for the GPU) |
 | F | README | written 06:16 (the patrol's numbers still to be put in) |
@@ -1108,3 +1108,17 @@ Examples committed under `out/examples/` (index: `out/examples/README.md`): the 
 the robot's frames (tour4), the paid walk-by's form with its `ladder.json` (sensors_28nov_night), the two
 forms read from phone photos (L3, L4), the DO NOT USE form, the TF tree and two RViz pictures.
 Still to do in E: `tools/make_demo_video.sh` (not run), the map pictures with path and ladders.
+
+### C — part 2: `tools/full_patrol_sim.sh s1`, first run stopped unfinished (06:28)
+
+Started 05:47 with `PYTHON=<venv> taskset -c 16-23 tools/full_patrol_sim.sh s1`. What ran:
+- mapping drive (the teleoperator's stand-in): 6429 scans, 642.8 s of simulated time, a taught path of
+  223.2 m through the site with its 12 ladders; done by 05:57;
+- map from that drive: written 05:57 (`out/patrol/full_s1/teach/map`);
+- the patrol itself: from 05:57 to 06:28 it got to camera frame 514 (420 detector boxes logged, 258 evidence
+  photos), at 2.6 CPU cores, between 4 and 25 frames a minute. I stopped it at 06:28: at that rate a 223 m
+  route with 24 stops would have taken well over another 40 minutes, and the run writes its records, forms
+  and its report only at the end. **So the whole patrol on s1 has no result: no goals-reached, contact or
+  distance numbers.** Nothing in the output shows a failure; it was too slow for the night.
+- One thing the script got wrong and I changed: Python's output went through a pipe and was held back, so
+  `run.log` showed two lines in 40 minutes and I could not see how far the patrol was (see part 3).
