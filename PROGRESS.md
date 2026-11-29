@@ -17,7 +17,7 @@ that and say "skipped"; what was run afterwards is under "After 01:28" further d
 |---|---|---|
 | 1 | Label test set with ground truth (`data/label_truth.json`) | done |
 | 2 | Find, crop and straighten the label (`ssp/label_crop.py`) | done |
-| 3 | Label reading accuracy, crops against uncropped photos | **partly: paid part skipped, no usable key** |
+| 3 | Label reading accuracy, crops against uncropped photos | done on 8 photos (24 paid requests); see "After 01:28" |
 | 4 | PDF filled from the images; L4 overdue, "DO NOT USE" block | **partly**: adapter fixed and tested; reading from the image and the DO NOT USE case not shown |
 | 5 | Dirty is not defective: the question sent to the visual checker | **partly**: question changed, detector report done; before/after NOT measured (paid) |
 | 6 | Walk-by on the real bags again | two faults fixed; old bags re-run dry; new bag with labels: running paid |
@@ -327,3 +327,47 @@ colour frame extracted: 2677 frames, odometry and map built here):
 - Because of the smeared ones, the walk-by now sends the sharpest of the crops that are at least 90 % as
   long as the longest, not the longest.
 - Paid walk-by on this bag (every 2nd extracted frame, up to 16 requests): running; result below when done.
+
+### Item 3, paid part — label reading accuracy (01:45; 24 paid requests, total 24 of 80 used)
+
+`python tools/label_accuracy.py --paid --max-calls 24 --photos p17 p16 p07 p08 p11 p10 p03 p01`: the team's
+reader (gpt-5.5, 1 run) on eight phone photos, two per ladder (one close, one further away), once on the
+whole photo (its own locate stage + read = 2 requests) and once on our upright crop (`--no-locate`,
+1 request). No request failed. Tokens: whole photos 82 038 in / 17 533 out, crops 39 308 in / 12 600 out.
+Result files: `out/label_test/accuracy/accuracy.md`, `rows.json`, `out_full/`, `out_crop/`.
+
+Counts are correct / wrong / not read / "empty on the label and nothing returned" (right, but it cannot be
+told apart from not read, so it is not counted as correct). 8 photos per column.
+
+| Field | Whole photo | Upright crop | Not scored (truth unknown) |
+|---|---|---|---|
+| ladder id, the box "L3" (as a field of the reader) | 0 / 4 / 4 / 0 | 0 / 4 / 4 / 0 | 0 |
+| ladder id, the box, **taken from the reader's transcription by our adapter** | **3** / 0 / 5 / 0 | **4** / 0 / 4 / 0 | 0 |
+| type | 5 / 1 / 2 / 0 | **7 / 0 / 1** / 0 | 0 |
+| manufacturer | 6 / 0 / 0 / 2 | 6 / 0 / 0 / 2 | 0 |
+| article number | 2 / 1 / 1 / 2 | 2 / 1 / 1 / 2 | 2 |
+| length | 2 / 0 / 2 / 2 | 2 / 0 / 2 / 2 | 2 |
+| number of steps | 1 / 1 / 2 / 4 | **2 / 0** / 2 / 4 | 0 |
+| sticker year (searched in the reader's free text) | 4 / 0 / 0 / 0 | 3 / 0 / 1 / 0 | 4 |
+| next inspection year | 2 / 0 / 0 / 6 | 2 / 0 / 0 / 6 | 0 |
+| next inspection month | 1 / **1** / 0 / 4 | **2 / 0** / 0 / 4 | 2 |
+| grid empty or not | 5 / 0 / 1 / 0 | **6 / 0 / 0** / 0 | 2 |
+
+**Does cropping help? On these eight photos, yes, a little, and it costs half.** Better with the crop:
+type (+2 correct, the one wrong answer gone), steps (+1, the wrong one gone), grid empty (+1), and the
+**next inspection month: on p08 the whole photo was read as 07, the crop as 08 (the truth)**; that is the
+field where a wrong reading is dangerous. Worse with the crop: the sticker year on one photo (p16). The same
+on both: manufacturer, article number, length, year. Requests: 1 instead of 2 per label; input tokens 48 %.
+Eight photos, one run each: differences of one photo are not statistics.
+
+What neither reads: on the photos from further away (p16: label 212 px long, p10, p01: 271 px) most fields
+come back empty, and **the article number of L3 on p16 came back wrong both ways** (1062.006 from the whole
+photo, 1053.008 from the crop; truth 1062.008), with the reader's confidence at 0.35 and 0.72.
+
+**The ladder id of the protocol (the box at the top right).** The team's reader has no field for it: its
+`ladder_id` is the serial or internal number (LE534306, 123, E122/001950), so against the box it is 0 of 8.
+Their prompt was not changed. Instead our adapter takes the box from the reader's own transcription of the
+label (`label_reading.label_text`) when exactly one id of the form L<number> is in it
+(`tools/photos_to_pdf.course_id`): **3 of 8 on whole photos, 4 of 8 on crops, none wrong**; the rest stay
+empty (the header was not transcribed on the far photos). No extra request. This is in
+`tools/photos_to_pdf.py`; the walk-by (`ssp/walkby.py`) still uses the reader's id.
