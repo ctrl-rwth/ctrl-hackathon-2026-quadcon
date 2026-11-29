@@ -36,7 +36,7 @@ if [ -n "${SNAP_FROM:-}" ]; then
     echo "1-2. frames taken from $SNAP_FROM"
     mkdir -p "$out/frames" && cp "$SNAP_FROM"/* "$out/frames/"
 else
-    [ -n "${ROBOT:-}" ] || { echo "ROBOT is not set (example: ROBOT=icom@192.168.123.18), and SNAP_FROM is not given" >&2; exit 2; }
+    [ -n "${ROBOT:-}" ] || { echo "ROBOT is not set (ROBOT=<user>@<address of the robot PC>), and SNAP_FROM is not given" >&2; exit 2; }
     remote="/tmp/ssp_snap_$stamp"
     echo "1. robot ($ROBOT): $seconds s of the colour camera -> $remote"
     ssh -o ConnectTimeout=8 "$ROBOT" "bash -c 'source ${ROS_SETUP:-/opt/ros/humble/setup.bash} && export ROS_DOMAIN_ID=1 && unset RMW_IMPLEMENTATION CYCLONEDDS_URI && python3 - --seconds $seconds --out $remote'" < ros/snap.py \

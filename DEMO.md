@@ -1,0 +1,76 @@
+# Demo runbook
+
+Four scenarios, each a list of commands. Every command is marked with the shell it runs in:
+
+| Mark | Shell | Set up with |
+|---|---|---|
+| **[LAPTOP]** | the laptop, repository root, `PY=.venv/bin/python` | `set -a; . ./.env; set +a` for the paid checkers and Telegram |
+| **[ROBOT]** | robot PC, Unitree topics: `ROS_DOMAIN_ID=0`, CycloneDDS on `eno1` | `source /opt/ros/humble/setup.bash; source ros/env_robot.sh` |
+| **[SENSOR]** | robot PC, LiDAR, camera, IMU: `ROS_DOMAIN_ID=1`, default RMW | `source /opt/ros/humble/setup.bash; source ros/env_sensors.sh` |
+
+A node lives in one domain. Scenarios 1 to 3 need no node that sees both; scenario 4 does (see there).
+Check a shell before anything else: `ros2 topic list --no-daemon | grep -E "sportmodestate|scan_cloud"`
+([ROBOT] must list `/sportmodestate`, [SENSOR] must list `/scan_cloud`).
+
+What has run on the real robot (28 Nov, state `demo-safe-0336`): scenario 1 completely, and scenario 2
+by hand (nudge, one camera frame, detector, German form, Telegram). `tools/snap_and_report.sh` replaces
+the hand steps of scenario 2 and has NOT run against the robot yet; scenario 3 has run on recorded bags;
+scenario 4 has only run in simulation.
+
+Speed: the settings file allows 0.3 m/s and 0.5 rad/s (`config/nav.b2.yaml`); only 0.2 m/s has been
+measured on the robot. The remote control stays in a hand for every motion. Stop: Ctrl-C in the bridge's
+terminal (it sends StopMove), or the remote control.
+
+## 1. Preflight, shadow, nudge
+
+| Step | Shell | Command | Right when | If it fails |
+|---|---|---|---|---|
+| 1.1 Preflight (sends nothing) | [ROBOT] | `python3 ros/preflight.py` | ends with `PREFLIGHT OK`, `/sportmodestate` at about 500 Hz, `error_code 0` | `FAILED` lists what is missing. `/sportmodestate` not visible: wrong shell (`echo $ROS_DOMAIN_ID $RMW_IMPLEMENTATION` must say `0 rmw_cyclonedds_cpp`), or the interface is not `eno1` (`SSP_ROBOT_IFACE=<name> source ros/env_robot.sh`). Stop here until it is OK |
+| 1.2 Shadow (sends nothing) | [ROBOT] terminal 1 | `python3 ros/unitree_bridge.py` | says `SHADOW MODE` | it must not say `ENABLED`: you added `--enable` |
+| | [ROBOT] terminal 2 | `ros2 topic pub -r 20 -t 40 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.1}}"` | terminal 1 prints `would send: Move {"x": 0.1, ...}`, then `StopMove` three times when the publisher ends | nothing printed: the two terminals are not in the same domain |
+| 1.3 Nudge forward. **First motion: 2 m free ahead, remote control in hand** | [ROBOT] terminal 1 | Ctrl-C, then `python3 ros/unitree_bridge.py --enable` | says `ENABLED` and the caps 0.30, 0.30 m/s, 0.50 rad/s | caps other than these: `config/nav.b2.yaml` was edited |
+| | [ROBOT] terminal 2 | `python3 ros/nudge.py --vx 0.2 --duration 1.0` | the robot walks about 0.17 m and stands. Measured on 28 Nov: delay 0.098 s, speed ratio 0.708, peak 0.26 m/s, 0.62 s to stand, 0.025 m after the last command | no motion: the robot is not standing in the mode the supervisor chose, or the bridge is still in shadow mode. Motion the wrong way or much further: Ctrl-C the bridge and tell us the printed numbers |
+| 1.4 Nudge turn | [ROBOT] terminal 2 | `python3 ros/nudge.py --wz 0.3 --duration 1.0` | turns left (counter-clockwise from above) by about 17 degrees and stands | a turn to the right: sign or unit is not what we assumed, stop |
+
+## 2. Nudge forward, one camera frame, form, Telegram
+
+| Step | Shell | Command | Right when | If it fails |
+|---|---|---|---|---|
+| 2.1 Drive to about 1.5 to 2.5 m in front of a ladder, the whole ladder in the picture | [ROBOT] | bridge enabled as in 1.3, then `python3 ros/nudge.py --vx 0.2 --duration 2.0` (repeat), or the remote control | the robot stands still | |
+| 2.2 Camera check | [SENSOR] | `ros2 topic hz /camera_depth/head/color/image_raw` | about 30 Hz | no messages: the sensor bring-up is not running, or this is not the sensor shell |
+| 2.3 Frame -> form (free) | [LAPTOP] | `ROBOT=<user>@<robot address> tools/snap_and_report.sh` | prints `1.` to `4.` and ends with `done: out/snap/<time>/report/pdf/`; the verdict is printed. Without `--paid` the checklist rows stay open and the label is not read | `FAILED at step 1`: ssh does not reach the robot (`ssh <user>@<address> true`), or no frame arrived: step 2.2. `FAILED at step 3`: the frames folder is empty. `FAILED at step 4`: read `out/snap/<time>/report/protocol_java.log` |
+| 2.4 The same with the two paid checkers and Telegram | [LAPTOP] | `set -a; . ./.env; set +a; ROBOT=<user>@<robot address> tools/snap_and_report.sh --paid --send` | 2 or 3 paid requests; the last lines say `Telegram: ok` and the PDF arrives in the chat | `REFUSED: TELEGRAM_BOT_TOKEN ...`: the variables are not in `.env`. `HTTP 401` in the output: the OpenAI key is not valid any more; the form still comes, with a note. No ladder box: the form says so and the whole picture is checked |
+| 2.5 Without ssh: frames that are on the laptop already | [LAPTOP] | `SNAP_FROM=<folder with pictures> tools/snap_and_report.sh [--paid] [--send]` | as 2.3 | |
+
+What the form can show from one frame: the verdict, the DO NOT USE block (found by colour and shape, free),
+type and material and the checklist rows (paid visual checker), and the label only if it is in the frame
+at about 370 px length or more, which means the camera about 0.45 m in front of it.
+
+## 3. Record a tour, copy, map, walk-by
+
+| Step | Shell | Command | Right when | If it fails |
+|---|---|---|---|---|
+| 3.1 Record while a person drives the robot around the ladders by remote control | [SENSOR] | `ros/record.sh tour_<n>` , Ctrl-C at the end | it lists `/scan_cloud`, the camera topics and `/imu/data` among the recorded topics | `/scan_cloud is not visible in this shell: not recording`: this is the robot shell; `source ros/env_sensors.sh` |
+| | | How to drive for a good result: each ladder whole in the picture from 1.5 to 2.5 m for a few seconds, then up to about 0.45 m in front of its label, stand still 2 s, then on | | |
+| 3.2 Copy the bag | [LAPTOP] | `scp -r <user>@<robot address>:<folder of the bag> bags_robot/ssp_bags/` | the folder holds `metadata.yaml` and the `.db3` file | a `.db3.zstd` file: unpack it first (`PROGRESS.md`, "the new bag", says how) |
+| 3.3 Frames, odometry, map, walk-by, one form per ladder (free) | [LAPTOP] | `tools/walk_by_bag.sh bags_robot/ssp_bags/tour_<n>` | ends with a summary: number of ladders, one PDF path per ladder under `out/walkby/tour_<n>/ladder_NN/pdf/`; the map picture is `out/bag/tour_<n>/map/top_view.png` | `REFUSED: ... jar`: `tools/rebuild_protocol_jar.sh` or `gradle -p protocol jar`. Fewer ladders than stand there: look for `not a ladder record` in the output. It takes about one minute per 100 frames on the laptop's GPU |
+| 3.4 The same with the paid checkers | [LAPTOP] | `set -a; . ./.env; set +a; tools/walk_by_bag.sh bags_robot/ssp_bags/tour_<n> --out out/walkby/tour_<n>_paid --paid` (add `--send` for Telegram) | at most two paid requests per ladder, 16 per run | as 2.4 |
+| 3.5 Video and map picture for the pitch | [LAPTOP] | `tools/make_demo_video.sh out/bag/tour_<n>` | `out/walkby/tour_<n>/demo/walk.mp4` and `map.png` | `tracks.json` missing: the walk-by of that folder is older than 29 Nov; run 3.3 again. Look at the video before showing it: a person the detector misses is not pixelated |
+
+## 4. Click-to-go
+
+Needs `/scan_cloud`, `/imu/data` (domain 1) and the bridge to the robot (domain 0) in ONE domain. As the
+robot is set up they are in two: first do `HANDOVER.md`, "Two ROS domains", way 1 or way 2, with the
+challenge lead. Until then this scenario runs only in simulation (4.0).
+
+| Step | Shell | Command | Right when | If it fails |
+|---|---|---|---|---|
+| 4.0 In simulation, no robot | [LAPTOP], ROS 2 sourced | `PYTHON=.venv/bin/python tools/click_to_go_sim.sh` | RViz opens with the map; click "2D Goal Pose" on the light floor: a green path appears and the yellow outline walks along it | no map in RViz: `out/click_sim/localize.log`; "could not build the map": kiss-icp is missing in that Python |
+| 4.1 A map of the room | [LAPTOP] | scenario 3.1 to 3.3 once; copy `out/bag/tour_<n>/map` to the robot PC | | |
+| 4.2 Shadow first: nothing is sent to the robot | one-domain shell | `ros2 launch ros/click_to_go.launch.py map:=<map folder> tf_topic:=/ssp/tf tf_static_topic:=/ssp/tf_static` | RViz: the map, the scan on the walls, the outline where the robot stands. The bridge says `SHADOW MODE`. A clicked goal draws a path and the bridge prints `would send: Move ...` | the scan does not lie on the walls: "2D Pose Estimate" where the robot really stands. Displays with "No transform": `ros/frames_node.py` is not running or the driver's `world` frame interferes (`HANDOVER.md`, "One TF tree") |
+| 4.3 Real: **free way, remote control in hand** | one-domain shell | the same command with `enable:=true` | the robot walks to the clicked goal at up to 0.3 m/s and stops by itself; it stops when something is within 0.70 m ahead | it does not move: read the follower's line in the terminal (`obstacle`, `localisation INVALID`, `turning first`). Ctrl-C ends everything; the bridge sends StopMove |
+
+## After the demo: what to send back
+
+The folder of the recorded bag, `out/snap/<time>/` of scenario 2, and the terminal output of any step that
+failed.

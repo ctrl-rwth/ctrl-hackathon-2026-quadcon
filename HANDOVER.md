@@ -93,7 +93,7 @@ map -> base_link                 ros/localize_node.py, every valid fix
 `base_link`), and RViz shows whichever came last. `world` is deliberately not attached to anything. Two
 ways to keep them apart, the first one needs nothing from the organisers:
 
-1. **Our tree on topics of its own** (tried on a replay of `tour3`, not on the robot):
+1. **Our tree on topics of its own** (not tried on the robot):
    `ros2 launch ros/click_to_go.launch.py map:=<map> tf_topic:=/ssp/tf tf_static_topic:=/ssp/tf_static`
    The localiser, the frames node and RViz then use `/ssp/tf` and `/ssp/tf_static`; the frames node copies the
    camera's inner frames over from the driver's `/tf_static`. Tools started by hand need the same two
