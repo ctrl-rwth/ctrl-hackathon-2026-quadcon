@@ -59,6 +59,15 @@ def test_nan_points_are_ignored():
     assert d.front == pytest.approx(1.0)
 
 
+def test_turn_room_uses_the_swept_circle():
+    sweep = math.hypot(HL, HW)                       # 0.65 m
+    beside = distances([[0.0, 0.50, 0.0]])           # wall 0.25 m beside the flank: corners hit it
+    assert beside.turn == pytest.approx(0.50 - sweep)
+    diagonal = distances([[0.70, 0.62, 0.0]])        # near a corner but outside the swept circle
+    assert diagonal.turn == pytest.approx(math.hypot(0.70, 0.62) - sweep)
+    assert diagonal.turn > 0.2
+
+
 def test_transform_lidar_to_body():
     # Lidar 0.3 m ahead of the body centre, turned 180 deg (looking backwards).
     rotation = quaternion_to_matrix(0.0, 0.0, 1.0, 0.0)
