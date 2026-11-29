@@ -7,10 +7,11 @@ about 50 minutes left at 33 W. Nothing in this job can plug it in. Every finishe
 committed and pushed to `origin oguz/nav`, so a switch-off loses at most the item in work.
 To continue after a switch-off: start from the first item below that is not `done`.
 
-**Paid OpenAI calls so far: 0 of 80.** `OPENAI_API_KEY` in the shell of this job is the three-character
+**Paid OpenAI calls: see the ledger `out/openai_calls.json` and the line at the end of each item.** Until 01:28 `OPENAI_API_KEY` in the shell of this job was the three-character
 placeholder `...`, not a key. Eight requests were sent before this was noticed (item 3); OpenAI refused each
-with `401 invalid_api_key`, 0 tokens, no cost. I did not look for a key anywhere else. Every paid step below
-is therefore **skipped**, and each item says what exactly.
+with `401 invalid_api_key`, 0 tokens, no cost. **At 01:28 Oguz gave a key of his own**; it is in `.env`
+(not in git) and the paid steps are being run now, within the 80. Items 3, 4 and 5 below were written before
+that and say "skipped"; what was run afterwards is under "After 01:28" further down.
 
 | # | Item | State |
 |---|---|---|
@@ -19,7 +20,7 @@ is therefore **skipped**, and each item says what exactly.
 | 3 | Label reading accuracy, crops against uncropped photos | **partly: paid part skipped, no usable key** |
 | 4 | PDF filled from the images; L4 overdue, "DO NOT USE" block | **partly**: adapter fixed and tested; reading from the image and the DO NOT USE case not shown |
 | 5 | Dirty is not defective: the question sent to the visual checker | **partly**: question changed, detector report done; before/after NOT measured (paid) |
-| 6 | Walk-by on the real bags again | not started |
+| 6 | Walk-by on the real bags again | two faults fixed; old bags re-run dry; new bag with labels: running paid |
 | 7 | Full patrol in simulation, one command | not started |
 | 8 | Robot handover: `env_robot.sh`, `env_sensors.sh`, `record.sh`, HANDOVER.md | done (taken before item 4, see log) |
 | 9 | README for jury and teammates; `tools/click_to_go_sim.sh` | not started |
@@ -212,3 +213,117 @@ full views = 27 images; sheets in `out/detector_thresholds/`; I judged the boxes
 Missed at every band: the step stool cut by the left image border in `conf_dry/ladder_01/000774_full`. So
 at 0.25 the detector misses the lying ladder and the low stool only when they are small in the background
 or cut by the border; 0.20 would recover two such sightings for 9 extra boxes, 0.15 adds 15 boxes and nothing.
+
+## After 01:28: Oguz awake — a new bag, the DO NOT USE pictures, a working key
+
+Three things arrived at 01:24..01:28: the bag `bags_robot/ssp_bags/all_20261128_214907` (labels stuck lower
+on the rails), two zip files with 73 phone photos of ladders with and without the "DO NOT USE" block
+(unpacked into `data/do_not_use/`, not in git), and an OpenAI key.
+
+### Item 4, second part — the DO NOT USE block (done 01:42, free; shown end to end)
+
+**What the block is** (from the 73 photos): a box clipped around a rail. One face is black with the white
+words DO NOT USE and a red rim; the other faces are plain red.
+
+**How it is found** (`ssp/tag_check.py`, colour and shape, no model): inside the ladder's box,
+(a) *red face*: pixels with hue within 6 of 0, saturation >= 140, value >= 80 (measured on the block:
+hue 0..5, saturation 166..255, value 143..217; the red-brown floor tiles are at 9..10, the orange label at
+11..14), connected, block-shaped (filled >= 60 %, sides at most 4:1, shorter side >= 8 px);
+(b) *black face*: very dark block (value < 45; the block's black measured 6..14, the dark carpet 55..69) that
+has red on its rim (>= 3 %) **and** bright pixels inside (1..35 %, the lettering). It does not read the words.
+
+**Measured on the 73 photos** (whole image, no ladder box; I judged hits by eye on 300 px thumbnails,
+`out/do_not_use/tag_sheet_0.jpg`, `tag_sheet_1.jpg`; boxes in `tag_boxes.json`):
+
+| | Photos | Flagged |
+|---|---|---|
+| Block visible | 53 | **47** |
+| No block in the photo | 20 | **0** |
+
+Missed (6): d09 and d19 (block a few pixels large), d16, d31, d39 (black face not found), d65 (cut by the
+image border). Extra boxes inside flagged photos: the red sign on the wall in d32, d42, d44 (outside the
+ladder; the walk-by only looks inside the ladder's box), one background object in d24. **Limits of this
+number:** the colour limits were set from five of these same photos, so this is not a test on unseen data;
+they are phone photos, not the robot's camera.
+
+**"Train the model": not done as a trained network, on purpose.** 53 positive photos with no boxes drawn
+are too few to train and honestly test a detector tonight, and at 2 m the block is about 30 x 50 px in the
+robot's image, where colour is the strongest cue anyway. The colour check is free, runs on every frame and
+can be read line by line. If a trained detector is wanted, these 73 photos with the boxes in
+`out/do_not_use/tag_boxes.json` are the start of its training set.
+
+**What a hit does: the ladder is NOT_OK, directly** (Oguz's decision of 01:28). The team's Java code is not
+edited and has no input "blocked by a tag", so the hit is handed over as a DEFECT on the hard row **Z1**
+("Keine Flickung oder Bandage am Holm", `RAILS_NO_PATCH`): the one hard row about a foreign object fixed
+around a rail. By the team's own rule a hard DEFECT with confidence >= 0.8 is NOT_OK. Confidence 0.9 is my
+reading of the table above (0 false alarms in 20 photos bounds the false-alarm rate at about 15 %); it is
+not a model's number. The form then prints: "Z1 ... – Sperrkennzeichnung DO NOT USE am Holm: Leiter ist
+gesperrt, nicht verwenden (per Farbe und Form erkannt ...)" and ticks "Leiter sofort aussondern".
+**To confirm with Paul and Mara: row Z1 is a borrowed row; a row of its own would be cleaner.**
+The paid visual checker is asked the same question as a second opinion (`OUT_OF_USE_TAG` in
+`ssp/site_prompt.py`) and is the only step that can read the words.
+
+**Shown:** `python tools/photos_to_pdf.py --full <d33> --out out/examples/DO_NOT_USE_dry` (no paid call):
+team detector box 0.83, block found (black face), verdict **NOT_OK**, reason as above, PDF written.
+Tests: `tests/test_tag_check.py`, three tests in `tests/test_walkby.py` (the real Java rules run in them).
+
+### Item 6 — walk-by on the real bags (01:42; old bags done dry, new bag running)
+
+**The two known faults, fixed and checked on the bags** (dry runs: no paid call, no Telegram):
+
+1. *One stepladder, two records.* Reproduced without the GPU by replaying the logged detector boxes
+   (`out/walkby/diag/replay.py`). Two causes, both in `ssp/tracker.merge_two_sided`:
+   - `ladderWithSticker`: the two tracks are 1.58 m apart (the halves of a tall two-sided ladder), over the
+     fixed limit of 1.5 m, and one track saw both halves in only 1 of 14 views ("unknown", not "step").
+     New second rule, "one box where two were expected": merged if one track is "step", the other "step" or
+     "unknown", and in at least 3 frames one of them got a box while the place of the other was in the
+     picture (within 35 degrees of the optical axis) and got none. Counts on the bag: 47 of 49 frames one
+     way, 1 of 4 the other. **Changed after seeing the data:** my first version asked for 3 frames in both
+     directions and did not merge (1 of 4); the duplicate is the small track, so asking it for the evidence
+     defeats the rule. The numbers 35 degrees and 3 were fixed before and not touched.
+   - `conferenceRoomNew` (all frames): both tracks are "step", 1.40 m apart, but the footprint test allowed
+     1.38 m: one track measured 1.39 m between the halves (65 views), the short one 0.46 m (4 views), and
+     each track was given its own half. Now both get the larger measured size (`same_ladder_reach`): one
+     ladder cannot put its two feet-lines further apart than its own spread plus the position uncertainty.
+     This loosens a guard: two real ladders closer than one ladder is wide, never boxed in one frame, would
+     be merged.
+
+   | Bag | Frames | Records before | Records now | What they are |
+   |---|---|---|---|---|
+   | `conferenceRoomNew` | 372 | 3 | **2** | the Layher step ladder (second pass: "the same ladder as number 1, already reported"), the step stool |
+   | `ladderWithSticker` | 165 | 3 | **2** | the tower at 2.8 m, the two-sided ladder (tracks 1 and 2 merged) |
+
+   Still weak: a ladder is reported 3 s after it was last seen; what a later pass sees of it is thrown away.
+   In `conferenceRoomNew` the record of the Layher ladder is from its first 12 sightings (type unknown, no
+   whole view); the better views of the second pass are not used.
+2. *Pixelation on the rail.* People are now pixelated outside the ladder's box only
+   (`ssp/privacy.blur_regions(keep=...)`), and the label crop is never pixelated. **One deliberate exception
+   to "never inside a ladder box":** head and shoulders of a person inside the box stay pixelated (top 30 % of
+   the person's box). Without it the first re-run showed a person at the window, inside the box of the
+   leaning ladder (`conf_v2/ladder_01/000174_full.jpg`), fully recognisable, and with `--paid` that crop goes
+   to OpenAI. Labels sit low and heads high, so this rarely touches a label. Switch:
+   `ssp.privacy.HEAD_FRACTION_IN_KEPT_BOX = 0.0`. Such photos are flagged `person_inside_ladder_box`.
+
+**Per ladder, old bags** (`out/walkby/conf_v2`, `out/walkby/lws_v2`; all PLEASE_CHECK, all dry):
+
+| Bag / ladder | Images kept | Label crop | Would be asked | PDF |
+|---|---|---|---|---|
+| conf 1 (Layher step ladder) | evidence photo 0.97 m, close-up frame 0.13 m | none found in any frame | label reader on the close-up + visual checker | `out/walkby/conf_v2/ladder_01/pdf/` |
+| conf 2 (step stool) | evidence photo 4.29 m | none | visual checker | `.../ladder_02/pdf/` |
+| lws 1 (tower) | evidence photo 2.84 m | none | visual checker | `out/walkby/lws_v2/ladder_01/pdf/` |
+| lws 2 (two-sided ladder) | full view 1.95 m | none | visual checker | `.../ladder_02/pdf/` |
+
+In these two bags no inspection label is in view at a size the cropper accepts, and no DO NOT USE block.
+They were not run paid: the label reader would have nothing to read.
+
+**The new bag `all_20261128_214907`** (270.8 s, zstd-compressed; unpacked to `out/bag_raw/`, every third
+colour frame extracted: 2677 frames, odometry and map built here):
+- Free scan of all 2677 frames with `ssp/label_crop.py` (`out/bag_labels/`): **a label candidate in 1153
+  frames**; label length in the image: 174 under 60 px, 107 at 60..100, 270 at 100..150, 627 at 150..250,
+  145 at 250..283 px; none longer than 283 px. On a sheet of the 14 longest along the walk
+  (`out/bag_labels/all_20261128_214907/_sheet.jpg`) I see the labels of L6 (HACA), L4 (blue sticker) and L3
+  (pink sticker), upright; 3 of the 14 are smeared by motion. At 283 px for a label about 30 cm long that is
+  under 1 px per mm: the header and the big sticker may be readable, the month boxes hardly. Measured next.
+- Because of the smeared ones, the walk-by now sends the sharpest of the crops that are at least 90 % as
+  long as the longest, not the longest.
+- Paid walk-by on this bag (every 2nd extracted frame, up to 16 requests): running; result below when done.
